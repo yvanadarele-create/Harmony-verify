@@ -15,6 +15,9 @@ const PREFIXES = {
   correction: "cor",
   evidence: "evd",
   audit: "aud",
+  contact: "otc",
+  outreachMessage: "otm",
+  outreachResponse: "otr",
 } as const;
 
 export type IdKind = keyof typeof PREFIXES;

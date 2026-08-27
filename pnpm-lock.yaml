@@ -167,6 +167,31 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  packages/outreach:
+    dependencies:
+      '@harmony/database':
+        specifier: workspace:*
+        version: link:../database
+      '@harmony/notifications':
+        specifier: workspace:*
+        version: link:../notifications
+      '@harmony/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@harmony/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@harmony/verification-engine':
+        specifier: workspace:*
+        version: link:../verification-engine
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   packages/payments:
     dependencies:
       '@harmony/pricing-engine':
@@ -254,6 +279,12 @@ importers:
       '@harmony/expert-matching':
         specifier: workspace:*
         version: link:../packages/expert-matching
+      '@harmony/notifications':
+        specifier: workspace:*
+        version: link:../packages/notifications
+      '@harmony/outreach':
+        specifier: workspace:*
+        version: link:../packages/outreach
       '@harmony/payments':
         specifier: workspace:*
         version: link:../packages/payments

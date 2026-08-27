@@ -11,13 +11,15 @@
     "@harmony/applications": "workspace:*",
     "@harmony/auth": "workspace:*",
     "@harmony/config": "workspace:*",
-    "@harmony/shared": "workspace:*",
     "@harmony/database": "workspace:*",
-    "@harmony/payments": "workspace:*",
-    "@harmony/verification-engine": "workspace:*",
+    "@harmony/deliverables": "workspace:*",
     "@harmony/expert-matching": "workspace:*",
+    "@harmony/notifications": "workspace:*",
+    "@harmony/outreach": "workspace:*",
+    "@harmony/payments": "workspace:*",
     "@harmony/pricing-engine": "workspace:*",
-    "@harmony/deliverables": "workspace:*"
+    "@harmony/shared": "workspace:*",
+    "@harmony/verification-engine": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

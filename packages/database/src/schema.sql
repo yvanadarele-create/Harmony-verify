@@ -190,3 +190,111 @@ CREATE TABLE IF NOT EXISTS expert_ratings (
   UNIQUE (review_id)
 );
 CREATE INDEX IF NOT EXISTS idx_ratings_expert ON expert_ratings(expert_id);
+
+-- Outreach ------------------------------------------------------------------
+--
+-- Two pipelines run over these tables and never mix: 'expert' recruits
+-- reviewers, 'customer' recruits pilot accounts. They have different messages,
+-- different qualification rules and different funnel targets, so `pipeline` is
+-- part of every query and every count.
+--
+-- Nothing here sends anything. A row reaches a mailbox only after a human moves
+-- its message from 'pending-approval' to 'approved' — the schema enforces the
+-- states, the queue enforces the transitions.
+
+CREATE TABLE IF NOT EXISTS outreach_contacts (
+  id             TEXT PRIMARY KEY,
+  pipeline       TEXT NOT NULL CHECK (pipeline IN ('expert','customer')),
+  full_name      TEXT NOT NULL,
+  email          TEXT COLLATE NOCASE,
+  title          TEXT,
+  organisation   TEXT,
+  country        TEXT,
+  domain         TEXT,
+  -- Mapped onto the platform's clinical taxonomy so a recruited reviewer can be
+  -- routed by the same specialty the submission pipeline already speaks.
+  specialty      TEXT CHECK (specialty IS NULL OR specialty IN
+                   ('cardiology','oncology','neurology','radiology','general-medicine','other')),
+  seniority      TEXT NOT NULL DEFAULT 'unknown' CHECK (seniority IN
+                   ('executive','professor','senior-faculty','faculty','researcher','clinician',
+                    'institutional','unknown')),
+  tier           TEXT NOT NULL DEFAULT 'c' CHECK (tier IN ('a','b','c')),
+  -- Where this contact came from, in words. Required: a contact with no stated
+  -- public source cannot be qualified, and therefore can never be mailed.
+  source         TEXT NOT NULL,
+  source_url     TEXT,
+  sourced_at     TEXT,
+  status         TEXT NOT NULL CHECK (status IN
+                   ('new','qualified','disqualified','queued','contacted','responded',
+                    'converted','closed')),
+  disqualified_reason TEXT,
+  -- Lower-cased email, or name+organisation when there is no email. One row per
+  -- real person: re-importing the same spreadsheet must not double-mail anyone.
+  dedupe_key     TEXT NOT NULL UNIQUE,
+  phone          TEXT,
+  notes          TEXT,
+  touch_count    INTEGER NOT NULL DEFAULT 0 CHECK (touch_count >= 0),
+  first_contacted_at TEXT,
+  last_touch_at  TEXT,
+  responded_at   TEXT,
+  outcome        TEXT,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_contacts_pipeline ON outreach_contacts(pipeline, status, tier);
+CREATE INDEX IF NOT EXISTS idx_contacts_email    ON outreach_contacts(email);
+
+CREATE TABLE IF NOT EXISTS outreach_messages (
+  id              TEXT PRIMARY KEY,
+  contact_id      TEXT NOT NULL REFERENCES outreach_contacts(id) ON DELETE CASCADE,
+  pipeline        TEXT NOT NULL CHECK (pipeline IN ('expert','customer')),
+  -- 0 is the first approach; 1 and 2 are follow-ups. There is no step 3.
+  step            INTEGER NOT NULL CHECK (step >= 0 AND step <= 2),
+  subject         TEXT NOT NULL,
+  body_text       TEXT NOT NULL,
+  body_html       TEXT NOT NULL,
+  status          TEXT NOT NULL CHECK (status IN
+                    ('draft','pending-approval','approved','rejected','sent','failed','cancelled')),
+  approved_by     TEXT,
+  approved_at     TEXT,
+  rejected_reason TEXT,
+  edited          INTEGER NOT NULL DEFAULT 0 CHECK (edited IN (0,1)),
+  scheduled_for   TEXT,
+  sent_at         TEXT,
+  provider_id     TEXT,
+  failure_reason  TEXT,
+  created_at      TEXT NOT NULL,
+  -- One message per contact per step: a re-run of the generator updates the draft
+  -- rather than queueing a second copy of the same approach.
+  UNIQUE (contact_id, step)
+);
+CREATE INDEX IF NOT EXISTS idx_messages_status ON outreach_messages(status, pipeline);
+
+CREATE TABLE IF NOT EXISTS outreach_responses (
+  id             TEXT PRIMARY KEY,
+  contact_id     TEXT NOT NULL REFERENCES outreach_contacts(id) ON DELETE CASCADE,
+  message_id     TEXT REFERENCES outreach_messages(id) ON DELETE SET NULL,
+  received_at    TEXT NOT NULL,
+  body           TEXT NOT NULL,
+  classification TEXT NOT NULL CHECK (classification IN
+                   ('interested','meeting-requested','referral','question','not-now',
+                    'not-interested','unsubscribe','bounce','auto-reply','unclear')),
+  confidence     REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+  next_action    TEXT NOT NULL CHECK (next_action IN
+                   ('schedule-call','send-materials','record-referral','follow-up-later',
+                    'close-lost','suppress','human-review')),
+  handled        INTEGER NOT NULL DEFAULT 0 CHECK (handled IN (0,1)),
+  handled_note   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_responses_contact ON outreach_responses(contact_id, received_at DESC);
+
+-- The list that outranks everything else. Checked immediately before every send,
+-- not merely at queue time, because an unsubscribe that arrives while a message
+-- sits in the approved queue must still stop it.
+CREATE TABLE IF NOT EXISTS outreach_suppressions (
+  email      TEXT PRIMARY KEY COLLATE NOCASE,
+  reason     TEXT NOT NULL CHECK (reason IN
+               ('unsubscribe','bounce','complaint','manual','do-not-contact')),
+  note       TEXT,
+  created_at TEXT NOT NULL
+);

@@ -121,6 +121,72 @@ export function sessionSecret(source: Env = env()): string {
   return required("SESSION_SECRET", "Signs session tokens; 32+ random bytes.", source);
 }
 
+/* --- Outreach ------------------------------------------------------------ */
+
+/**
+ * Identity and limits for the outreach pipelines.
+ *
+ * The sender identity is configuration rather than a constant because it appears in
+ * every message a real clinician reads: the name they reply to, the address they
+ * unsubscribe at, and the postal address that makes this outreach rather than spam.
+ * A missing unsubscribe URL is treated as a missing secret — it fails loudly, at the
+ * point of use, instead of quietly sending mail that offers no way out.
+ */
+export interface OutreachSender {
+  name: string;
+  role: string;
+  company: string;
+  from: string;
+  replyTo: string;
+  bookingUrl: string;
+  siteUrl: string;
+  unsubscribeUrl: string;
+  postalAddress: string;
+}
+
+export function outreachSender(source: Env = env()): OutreachSender {
+  const site = publicBaseUrl(source);
+  const from = required(
+    "OUTREACH_FROM",
+    "The From: address. Must be a mailbox you can receive replies at.",
+    source,
+  );
+  return {
+    name: required("OUTREACH_SENDER_NAME", "The human being written to signs off with this.", source),
+    role: optional("OUTREACH_SENDER_ROLE", "Founder", source),
+    company: optional("OUTREACH_COMPANY", "Harmony Verify", source),
+    from,
+    replyTo: optional("OUTREACH_REPLY_TO", from, source),
+    bookingUrl: optional("OUTREACH_BOOKING_URL", `${site}/contact`, source),
+    siteUrl: site,
+    unsubscribeUrl: required(
+      "OUTREACH_UNSUBSCRIBE_URL",
+      "Every message must carry a working opt-out. There is no default for this.",
+      source,
+    ),
+    postalAddress: required(
+      "OUTREACH_POSTAL_ADDRESS",
+      "A real postal address is required in commercial email in most jurisdictions.",
+      source,
+    ),
+  };
+}
+
+/** "console" prints instead of sending; "resend" sends over the Resend HTTP API. */
+export function outreachTransport(source: Env = env()): "console" | "resend" {
+  return optional("OUTREACH_TRANSPORT", "console", source) === "resend" ? "resend" : "console";
+}
+
+export function resendApiKey(source: Env = env()): string {
+  return required("RESEND_API_KEY", "Needed only when OUTREACH_TRANSPORT=resend.", source);
+}
+
+/** Hard ceiling on sends per day, whatever the caller asks for. */
+export function outreachDailyCap(source: Env = env()): number {
+  const raw = Number(optional("OUTREACH_DAILY_CAP", "20", source));
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 20;
+}
+
 /* --- Runtime ------------------------------------------------------------- */
 
 export function publicBaseUrl(source: Env = env()): string {
@@ -177,6 +243,10 @@ export function describeConfig(source: Env = env()): ConfigStatus[] {
     { key: "ANTHROPIC_API_KEY", present: has("ANTHROPIC_API_KEY"), requiredFor: "AI triage and the site assistant" },
     { key: "PAYOUT_ENCRYPTION_SECRET", present: has("PAYOUT_ENCRYPTION_SECRET"), requiredFor: "storing expert bank details" },
     { key: "SESSION_SECRET", present: has("SESSION_SECRET"), requiredFor: "signing sessions" },
+    { key: "OUTREACH_FROM", present: has("OUTREACH_FROM"), requiredFor: "sending outreach" },
+    { key: "OUTREACH_UNSUBSCRIBE_URL", present: has("OUTREACH_UNSUBSCRIBE_URL"), requiredFor: "the opt-out link every message carries" },
+    { key: "OUTREACH_POSTAL_ADDRESS", present: has("OUTREACH_POSTAL_ADDRESS"), requiredFor: "the postal address every message carries" },
+    { key: "RESEND_API_KEY", present: has("RESEND_API_KEY"), requiredFor: "delivering outreach when OUTREACH_TRANSPORT=resend" },
   ];
 }
 

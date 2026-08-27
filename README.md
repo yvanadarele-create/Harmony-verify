@@ -48,9 +48,10 @@ packages/
   analytics       Aggregate quality metrics                                 ✅ complete
   notifications   Email composition and delivery                            ✅ complete
   cognitive-data  Failure taxonomy and calibration set                      ✅ complete
+  outreach        Two-pipeline outreach with a human approval gate           ✅ complete
 
 docs/             Architecture, configuration and decision records
-tests/            Cross-package tests (160 passing)
+tests/            Cross-package tests (239 passing)
 scripts/          Repo tooling
 infrastructure/   Deployment configuration
 ```
@@ -95,6 +96,31 @@ environment, and no secret is ever a literal in this repository.
 
 See **[docs/configuration.md](docs/configuration.md)** for the full variable
 list, the rules the codebase enforces, and what to do if a key is ever exposed.
+
+## Outreach
+
+Two recruitment pipelines run out of `packages/outreach` and the
+`pnpm outreach` console: **Pipeline A** turns expert contacts into active
+reviewers, **Pipeline B** turns healthcare-AI companies into pilot customers.
+
+Contacts are imported from a spreadsheet, classified, personalised and queued —
+and then stop. Nothing reaches a mailbox until a person reads the draft and
+approves it by id. Sends are capped per day and per institution, every message
+carries a working opt-out, and an unsubscribe cancels whatever is still queued.
+
+```sh
+pnpm outreach import contacts/experts.xlsx --pipeline expert --source "…"
+pnpm outreach queue --pipeline expert
+pnpm outreach review --pipeline expert
+pnpm outreach approve otm_… --as you@example.com
+pnpm outreach send --pipeline expert            # dry run unless you add --live
+pnpm outreach metrics
+```
+
+The scoreboard is the funnel, not the send count: 2,000 contacts → 100 contacted
+→ 20 conversations → 10 active reviewers; 20 companies → 5 conversations → 1
+pilot. See **[docs/outreach.md](docs/outreach.md)** for the sourcing rules and
+the three tests a pipeline must pass before its caps are widened.
 
 ## Deployment
 

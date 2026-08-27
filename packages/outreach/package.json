@@ -1,0 +1,30 @@
+{
+  "name": "@harmony/outreach",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Two-pipeline outreach: import, classify, personalise, queue, human approval, send, track, follow up",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "@types/node": "^22.10.2"
+  },
+  "dependencies": {
+    "@harmony/shared": "workspace:*",
+    "@harmony/database": "workspace:*",
+    "@harmony/notifications": "workspace:*",
+    "@harmony/verification-engine": "workspace:*",
+    "@harmony/ui": "workspace:*"
+  }
+}

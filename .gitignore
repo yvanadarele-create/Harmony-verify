@@ -26,3 +26,13 @@ coverage/
 
 # i18n: generated report, not source
 apps/web/i18n/missing.*.json
+
+# outreach: contact lists and the outreach database hold real people's contact
+# details. They are operational data, never repository content.
+data/
+*.db
+*.db-wal
+*.db-shm
+contacts/
+*.contacts.csv
+*.contacts.xlsx
