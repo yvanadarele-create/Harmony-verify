@@ -26,3 +26,9 @@ coverage/
 
 # i18n: generated report, not source
 apps/web/i18n/missing.*.json
+
+# local databases
+data/
+*.db
+*.db-wal
+*.db-shm
