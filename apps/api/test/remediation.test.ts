@@ -10,6 +10,7 @@ import { createRequestHandler } from "../src/http/server.ts";
 import { createRateLimiter } from "../src/http/rate-limit.ts";
 import { createWorker } from "../src/jobs/worker.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
+import { ProviderError } from "../src/providers/index.ts";
 import { silentLogger } from "../src/lib/log.ts";
 import { runClinicalOutputEvaluation } from "../src/agent/clinical-output-agent.ts";
 import { assessApplicability, computeCalibration } from "../src/agent/scoring.ts";
@@ -1113,6 +1114,285 @@ describeDb("database-backed remediation", () => {
       const routes = await api(`/v1/organizations`, { cookie: a.cookie });
       assert.ok(routes.status === 404 || routes.status === 405,
         `the ceiling must not be editable over HTTP; got ${routes.status}`);
+    });
+  });
+
+  /* ---------------------------------------------------------------- R1 --- */
+
+  describe("R1 — retries against the real worker and ledger", () => {
+    /**
+     * The unit tests above prove the retry loop. These prove the three things
+     * requirement 5 asks about, which only the whole stack can show: that a
+     * retry cannot duplicate an evaluation or a result, that money spent on
+     * attempts which produced nothing still reaches the daily ceiling, and
+     * that the spend limit is respected across the retry loop rather than
+     * once in front of it.
+     *
+     * No live provider. Accrual is exercised by a provider that answers as a
+     * priced model, so the price list resolves and real money is computed.
+     */
+
+    const setLimit = (orgId: string, millicents: number | null) =>
+      owner.withSystem((tx) =>
+        tx.query(`UPDATE organizations SET daily_spend_limit_millicents = $2 WHERE id = $1`, [orgId, millicents]));
+
+    const pricedBody = (marker: string) => ({
+      ...EXAMPLE,
+      provider: "anthropic",
+      model: "claude-haiku-5-5",
+      taskContext: `${EXAMPLE.taskContext} Marker ${marker}.`,
+    });
+
+    /**
+     * Answers as a priced model, failing the first `failures` attempts in a
+     * way that was billed — HTTP 200, tokens charged, body unusable.
+     */
+    function flaky(marker: string, failures: number) {
+      const state = { calls: 0, billed: 0 };
+      const inner = createMockProvider();
+      const p: CompletionProvider = {
+        name: "anthropic",
+        model: "claude-haiku-5-5",
+        async complete(req, signal) {
+          if (!req.user.includes(marker)) return inner.complete(req, signal);
+          state.calls += 1;
+          if (state.calls <= failures) {
+            state.billed += 1;
+            throw new ProviderError("anthropic", "The completion was not usable JSON", {
+              retryable: true,
+              malformedResponse: true,
+              usage: { inputTokens: 200_000, outputTokens: 1_000 },
+            });
+          }
+          const r = await inner.complete(req, signal);
+          return { ...r, provider: "anthropic" as const, model: "claude-haiku-5-5" };
+        },
+      };
+      return { p, state };
+    }
+
+    async function drain(p: CompletionProvider, cfg: Partial<Config> = {}) {
+      const w = createWorker({
+        db,
+        config: { ...config, ...cfg, worker: { ...config.worker, enabled: false } },
+        log: silentLogger,
+        provider: p,
+      });
+      try { for (let i = 0; i < 20; i += 1) if ((await w.tick()) === "idle") break; }
+      finally { await w.stop(); }
+    }
+
+    /**
+     * Drives one evaluation's job until it is finished or dead.
+     *
+     * A failed job is requeued behind a backoff, so a single drain goes idle
+     * with the evaluation still 'running' — correct in production, and no use
+     * for asserting the outcome. The backoff is cleared between rounds, which
+     * is the one thing a test may fast-forward without changing what is being
+     * tested.
+     */
+    async function runToCompletion(p: CompletionProvider, id: string, cfg: Partial<Config> = {}) {
+      for (let round = 0; round < 6; round += 1) {
+        await drain(p, cfg);
+        const row = await owner.withSystem((tx) =>
+          tx.query<{ status: string; state: string | null }>(
+            `SELECT r.status,
+                    (SELECT j.state FROM evaluation_jobs j WHERE j.evaluation_request_id = r.id) AS state
+               FROM evaluation_requests r WHERE r.id = $1`, [id]));
+        const got = row.rows[0] as { status: string; state: string | null };
+        if (got.status === "completed" || got.status === "failed") return;
+        if (got.state === "pending") {
+          await owner.withSystem((tx) =>
+            tx.query(`UPDATE evaluation_jobs SET run_after = now() WHERE evaluation_request_id = $1`, [id]));
+          continue;
+        }
+        return;
+      }
+    }
+
+    const spendRow = (id: string) =>
+      owner.withSystem((tx) =>
+        tx.query<{ cost: string | null; wasted: string }>(
+          `SELECT (SELECT cost_millicents::text FROM evaluation_results WHERE evaluation_request_id = $1) AS cost,
+                  (SELECT wasted_cost_millicents::text FROM evaluation_requests WHERE id = $1) AS wasted`,
+          [id],
+        ));
+
+    test("a retried evaluation produces exactly one result, not one per attempt", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 100_000_000);
+      const marker = randomUUID();
+      const res = await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) });
+      assert.equal(res.status, 202);
+      const id = res.body.data.evaluation.id as string;
+
+      const { p, state } = flaky(marker, 2);
+      await drain(p);
+
+      assert.equal(state.calls, 3, "two billed failures, then the attempt that worked");
+      const counts = await owner.withSystem((tx) =>
+        tx.query<{ results: number; reports: number; jobs: number }>(
+          `SELECT (SELECT count(*)::int FROM evaluation_results WHERE evaluation_request_id = $1) AS results,
+                  (SELECT count(*)::int FROM evaluation_reports WHERE evaluation_request_id = $1) AS reports,
+                  (SELECT count(*)::int FROM evaluation_jobs WHERE evaluation_request_id = $1) AS jobs`,
+          [id]));
+      const got = counts.rows[0] as { results: number; reports: number; jobs: number };
+      assert.equal(got.results, 1, "one result");
+      assert.equal(got.reports, 1, "one report");
+      assert.equal(got.jobs, 1, "and one job: the retry happens inside the provider call, not by requeueing");
+
+      const final = (await api(`/v1/evaluations/${id}`, { cookie: a.cookie })).body.data;
+      assert.equal(final.evaluation.status, "completed");
+    });
+
+    test("the cost recorded includes the attempts that were billed and discarded", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 100_000_000);
+      const marker = randomUUID();
+      const id = (await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) }))
+        .body.data.evaluation.id as string;
+
+      const { p } = flaky(marker, 2);
+      await drain(p);
+
+      const row = (await spendRow(id)).rows[0] as { cost: string | null };
+      const recorded = Number.parseInt(row.cost ?? "0", 10);
+      // Two discarded attempts at 200k input + 1k output tokens each, priced
+      // at 10000/50000 millicents per Mtok: 2 * (2000 + 50) = 4100 millicents
+      // of pure waste, before the successful attempt's own cost.
+      assert.ok(recorded > 4000,
+        `the discarded attempts must be in the figure; recorded ${recorded} millicents`);
+    });
+
+    test("money spent on an evaluation that failed outright still reaches the ledger", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 100_000_000);
+      const marker = randomUUID();
+      const id = (await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) }))
+        .body.data.evaluation.id as string;
+
+      // Never succeeds: every attempt is billed and unusable.
+      const { p, state } = flaky(marker, 99);
+      await runToCompletion(p, id);
+
+      const row = (await spendRow(id)).rows[0] as { cost: string | null; wasted: string };
+      assert.equal(row.cost, null, "there is no result, so there is no result cost");
+      const wasted = Number.parseInt(row.wasted, 10);
+      assert.ok(wasted > 0,
+        `an evaluation with no result still cost money; ${state.billed} billed calls recorded ${wasted} millicents`);
+
+      const final = (await api(`/v1/evaluations/${id}`, { cookie: a.cookie })).body.data;
+      assert.equal(final.evaluation.status, "failed");
+      assert.match(final.evaluation.failureReason, /unusable response/i,
+        "and the customer is told what kind of failure it was");
+    });
+
+    test("...and that money counts against the daily ceiling", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 100_000_000);
+      const marker = randomUUID();
+      const id = (await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) }))
+        .body.data.evaluation.id as string;
+      const { p } = flaky(marker, 99);
+      await runToCompletion(p, id);
+
+      const wasted = Number.parseInt((await spendRow(id)).rows[0]!.wasted, 10);
+      assert.ok(wasted > 0);
+
+      // The ceiling set just under what the failed evaluation burned. Before
+      // this work the ledger summed evaluation_results only, so a failed
+      // evaluation spent real money and the next submission was waved through.
+      await setLimit(a.organizationId, wasted - 1);
+      const next = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(next.status, 429, "spend with nothing to show for it is still spend");
+      assert.equal(next.body.error.code, "spend_limit_reached");
+    });
+
+    test("a wrong API key fails the job once, not nine times", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 100_000_000);
+      const marker = randomUUID();
+      const id = (await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) }))
+        .body.data.evaluation.id as string;
+
+      const state = { calls: 0 };
+      const badKey: CompletionProvider = {
+        name: "anthropic", model: "claude-haiku-5-5",
+        async complete(req) {
+          if (req.user.includes(marker)) state.calls += 1;
+          throw new ProviderError("anthropic", "HTTP 401: invalid x-api-key", { retryable: true, status: 401 });
+        },
+      };
+      await drain(badKey);
+
+      // One provider attempt: the retry loop refuses to repeat an auth
+      // failure, and the worker refuses to requeue the job for one. Three job
+      // attempts times three provider attempts would have been nine.
+      assert.equal(state.calls, 1, "a wrong key will still be wrong on the ninth call");
+
+      const final = (await api(`/v1/evaluations/${id}`, { cookie: a.cookie })).body.data;
+      assert.equal(final.evaluation.status, "failed");
+      assert.match(final.evaluation.failureReason, /configuration fault on our side/,
+        "the customer must not be told their submission was at fault");
+      assert.ok(!/x-api-key|401/i.test(final.evaluation.failureReason),
+        "and the vendor's own message must not be passed through");
+    });
+
+    test("a transport failure is retried by the job as well, and can still succeed", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 100_000_000);
+      const marker = randomUUID();
+      const id = (await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) }))
+        .body.data.evaluation.id as string;
+
+      // Fails transport-wise on the first job attempt's three tries, then
+      // works. Unlike an auth failure this is exactly what job retries exist
+      // for, so the evaluation should come out completed.
+      let calls = 0;
+      const inner = createMockProvider();
+      const flakyTransport: CompletionProvider = {
+        name: "anthropic", model: "claude-haiku-5-5",
+        async complete(req, signal) {
+          if (!req.user.includes(marker)) return inner.complete(req, signal);
+          calls += 1;
+          if (calls <= 3) {
+            const err = new TypeError("fetch failed");
+            (err as { cause?: unknown }).cause = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+            throw err;
+          }
+          const r = await inner.complete(req, signal);
+          return { ...r, provider: "anthropic" as const, model: "claude-haiku-5-5" };
+        },
+      };
+      await runToCompletion(flakyTransport, id, { ai: { ...config.ai, maxAttempts: 3 } } as Partial<Config>);
+
+      const final = (await api(`/v1/evaluations/${id}`, { cookie: a.cookie })).body.data;
+      assert.equal(final.evaluation.status, "completed",
+        `a recoverable outage must not fail the evaluation; ${calls} provider calls were made`);
+      assert.ok(final.result, "and the result is there");
+      const row = (await spendRow(id)).rows[0] as { wasted: string };
+      assert.equal(row.wasted, "0", "a connection that never reached the vendor is not charged to the customer");
+    });
+
+    test("the spend ceiling forecasts the retry loop, not one attempt of it", async () => {
+      const a = await register();
+      const marker = randomUUID();
+      // Measured, not guessed: the pre-flight estimate for this submission at
+      // this model's seeded price is 420 millicents for one attempt and 1250
+      // for three. 800 is admitted by the old arithmetic and refused by the
+      // new — which is the whole difference being tested.
+      await setLimit(a.organizationId, 800);
+      const id = (await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) }))
+        .body.data.evaluation.id as string;
+
+      const { p, state } = flaky(marker, 0);
+      await runToCompletion(p, id);
+
+      assert.equal(state.calls, 0, "the ceiling must trip before the provider is called at all");
+      const final = (await api(`/v1/evaluations/${id}`, { cookie: a.cookie })).body.data;
+      assert.equal(final.evaluation.status, "failed");
+      assert.match(final.evaluation.failureReason, /worst case across 3 attempts/,
+        "and it must say that the forecast is for the whole retry loop");
     });
   });
 });

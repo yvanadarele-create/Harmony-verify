@@ -1,5 +1,5 @@
 import type { Logger } from "../lib/log.ts";
-import { costMillicents, type CompletionProvider, type ModelRates, type TokenUsage } from "../providers/index.ts";
+import { addUsage, costMillicents, type CompletionProvider, type ModelRates, type TokenUsage } from "../providers/index.ts";
 import { parseModelResponse, type ParsedFinding, type ParsedResponse } from "./guards.ts";
 import { AGENT_VERSION, buildUserPrompt, responseSchema, SYSTEM_PROMPT } from "./prompt.ts";
 import { criterionFor, RUBRIC, type DimensionKey, type RubricDefinition } from "./rubric.ts";
@@ -75,7 +75,14 @@ export interface AgentOutcome {
   missingInformation: string[];
   guardNotes: string[];
   notes: string;
+  /** Everything billed for this evaluation, failed attempts included. */
   usage: TokenUsage;
+  /** Only the attempt that produced the scored answer. */
+  successUsage: TokenUsage;
+  /** Attempts that were billed and discarded. */
+  wastedUsage: TokenUsage;
+  /** How many provider calls this evaluation took. */
+  attempts: number;
   costMillicents: number | null;
   provider: string;
   model: string;
@@ -94,10 +101,11 @@ export class AgentInputInvalid extends Error {
 }
 
 export class CostCeilingExceeded extends Error {
-  constructor(estimateMillicents: number, ceilingMillicents: number) {
+  constructor(estimateMillicents: number, ceilingMillicents: number, attempts = 1) {
     super(
-      `Estimated evaluation cost of ${(estimateMillicents / 1000).toFixed(2)} cents exceeds the ceiling of ` +
-        `${(ceilingMillicents / 1000).toFixed(2)} cents. The evaluation was not run.`,
+      `Estimated evaluation cost of ${(estimateMillicents / 1000).toFixed(2)} cents` +
+        (attempts > 1 ? ` (worst case across ${attempts} attempts)` : "") +
+        ` exceeds the ceiling of ${(ceilingMillicents / 1000).toFixed(2)} cents. The evaluation was not run.`,
     );
     this.name = "CostCeilingExceeded";
   }
@@ -111,6 +119,9 @@ export interface RunOptions {
   maxOutputTokens?: number;
   /** A single evaluation may never cost more than this. */
   maxCostMillicents?: number;
+  /** How many times the caller's provider wrapper may call the vendor. Used
+   *  only to make the pre-flight ceiling cover the worst case. */
+  maxAttempts?: number;
 }
 
 export async function runClinicalOutputEvaluation(
@@ -158,12 +169,20 @@ export async function runClinicalOutputEvaluation(
   if (opts.maxCostMillicents !== undefined && opts.maxCostMillicents > 0) {
     // Four characters per token is the usual rough figure; the point is a
     // ceiling that trips before the call, not an exact forecast.
+    //
+    // Multiplied by the attempts the caller says may happen. The provider is
+    // wrapped in a retry loop, so one submission can mean three billed calls —
+    // and a ceiling that forecasts one of them is not a ceiling on what the
+    // submission can cost. `maxAttempts` defaults to 1 so an unwrapped caller
+    // sees the old arithmetic.
+    const attempts = Math.max(1, opts.maxAttempts ?? 1);
     const estimate = costMillicents(
       { inputTokens: Math.ceil((SYSTEM_PROMPT.length + user.length) / 4), outputTokens: maxOutputTokens },
       opts.rates,
     );
-    if (estimate !== null && estimate > opts.maxCostMillicents) {
-      throw new CostCeilingExceeded(estimate, opts.maxCostMillicents);
+    const worstCase = estimate === null ? null : estimate * attempts;
+    if (worstCase !== null && worstCase > opts.maxCostMillicents) {
+      throw new CostCeilingExceeded(worstCase, opts.maxCostMillicents, attempts);
     }
   }
 
@@ -338,7 +357,13 @@ export async function runClinicalOutputEvaluation(
 
   const escalation = assessEscalation(dimensionScores, findings, overall);
 
-  const cost = costMillicents(completion.usage, opts.rates);
+  // Everything the provider billed for this evaluation, not only the attempt
+  // that worked. A response can arrive with HTTP 200, be charged for, and be
+  // unusable; three of those plus one success is four billed calls. Recording
+  // only the fourth understates the bill, and the daily ceiling reads what is
+  // recorded here.
+  const billedUsage = addUsage(completion.usage, completion.wastedUsage ?? null);
+  const cost = costMillicents(billedUsage, opts.rates);
   opts.log.info("evaluation complete", {
     provider: completion.provider,
     model: completion.model,
@@ -363,7 +388,10 @@ export async function runClinicalOutputEvaluation(
     ],
     guardNotes: parsed.guardNotes,
     notes: parsed.notes,
-    usage: completion.usage,
+    usage: billedUsage,
+    successUsage: completion.usage,
+    wastedUsage: completion.wastedUsage ?? { inputTokens: null, outputTokens: null },
+    attempts: completion.attempts ?? 1,
     costMillicents: cost,
     provider: completion.provider,
     model: completion.model,

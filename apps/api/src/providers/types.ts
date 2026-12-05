@@ -39,6 +39,17 @@ export interface CompletionResponse {
   /** Whatever version string the vendor reported, when it reports one. */
   modelVersion: string | null;
   rawTextLength: number;
+  /** How many attempts it took, set by `withResilience`. 1 when unwrapped. */
+  attempts?: number;
+  /**
+   * Tokens burned by attempts that failed before this one succeeded.
+   *
+   * A provider can return HTTP 200, bill for the tokens, and still send
+   * something unusable. Discarding that usage made recorded spend lower than
+   * real spend, which is the one direction a cost figure must never be wrong
+   * in — and the daily ceiling reads recorded spend.
+   */
+  wastedUsage?: TokenUsage;
 }
 
 export interface CompletionProvider {
@@ -47,23 +58,47 @@ export interface CompletionProvider {
   complete(req: CompletionRequest, signal: AbortSignal): Promise<CompletionResponse>;
 }
 
-/** Distinguishes "try again" from "this will fail the same way next time". */
+/**
+ * Distinguishes "try again" from "this will fail the same way next time".
+ *
+ * `classifyProviderFailure` in ./failures.ts is what decides retry policy now;
+ * this carries the facts that only the adapter can see. `usage` is the
+ * important one: an attempt that was billed and then discarded has to be
+ * accounted for somewhere, and this is the only point at which the token
+ * count still exists.
+ */
 export class ProviderError extends Error {
   readonly provider: ProviderName;
   readonly retryable: boolean;
   readonly status: number | null;
-  constructor(provider: ProviderName, message: string, opts: { retryable: boolean; status?: number | null }) {
-    super(message);
+  /** What this failed attempt cost, when the vendor said. */
+  readonly usage: TokenUsage | null;
+  /** From a Retry-After header, when the vendor sent one. */
+  readonly retryAfterMs: number | null;
+  /** The call succeeded and was paid for; the body was unusable. */
+  readonly malformedResponse: boolean;
+  constructor(
+    provider: ProviderName,
+    message: string,
+    opts: {
+      retryable: boolean;
+      status?: number | null;
+      usage?: TokenUsage | null;
+      retryAfterMs?: number | null;
+      malformedResponse?: boolean;
+      cause?: unknown;
+    },
+  ) {
+    super(message, opts.cause === undefined ? undefined : { cause: opts.cause });
     this.name = "ProviderError";
     this.provider = provider;
     this.retryable = opts.retryable;
     this.status = opts.status ?? null;
+    this.usage = opts.usage ?? null;
+    this.retryAfterMs = opts.retryAfterMs ?? null;
+    this.malformedResponse = opts.malformedResponse ?? false;
   }
 }
-
-/** 429 and 5xx are worth retrying. A 400 means our request is wrong and will
- *  stay wrong, so retrying it only burns time and money. */
-export const retryableStatus = (status: number): boolean => status === 429 || status === 408 || status >= 500;
 
 /** Extracts the first JSON object from a response that may be wrapped in prose
  *  or a code fence. Vendors differ and change; this tolerates all of it. */

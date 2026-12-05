@@ -3,9 +3,12 @@ import type { Logger } from "../lib/log.ts";
 import { createAnthropicProvider } from "./anthropic.ts";
 import { createMockProvider } from "./mock.ts";
 import { createOpenAiProvider } from "./openai.ts";
-import { ProviderError, type CompletionProvider, type CompletionRequest, type TokenUsage } from "./types.ts";
+import { type CompletionProvider, type CompletionRequest, type TokenUsage } from "./types.ts";
+import { addUsage, classifyProviderFailure, type ProviderFailureKind } from "./failures.ts";
 
 export * from "./types.ts";
+export * from "./failures.ts";
+export { postForJson, retryableStatus, truncated, unusable } from "./http.ts";
 export { createMockProvider } from "./mock.ts";
 export { asTriageProvider } from "./triage.ts";
 
@@ -48,23 +51,85 @@ export function createProvider(config: Config): CompletionProvider {
 }
 
 /**
- * Wraps any provider with the three things every call needs and no adapter
- * should have to re-implement: a hard deadline, bounded retries with backoff,
- * and a log line per attempt that never contains the prompt.
+ * Thrown when every attempt failed. Carries what the attempts cost.
+ *
+ * The underlying failure is the `cause`, so the worker's existing handling —
+ * which classifies by error type — keeps working unchanged. What is new is
+ * `wastedUsage`: three failed attempts against a real provider are three
+ * billed calls, and before this they were invisible to every cost figure in
+ * the system.
  */
-export function withResilience(
-  inner: CompletionProvider,
-  opts: { timeoutMs: number; maxAttempts: number; log: Logger; sleep?: (ms: number) => Promise<void> },
-): CompletionProvider {
+export class ProviderAttemptsExhausted extends Error {
+  readonly attempts: number;
+  readonly wastedUsage: TokenUsage;
+  readonly lastKind: ProviderFailureKind;
+  constructor(opts: { attempts: number; wastedUsage: TokenUsage; lastKind: ProviderFailureKind; cause: unknown }) {
+    const inner = opts.cause instanceof Error ? opts.cause.message : String(opts.cause);
+    super(`The provider failed ${opts.attempts} time(s) (${opts.lastKind}): ${inner}`, { cause: opts.cause });
+    this.name = "ProviderAttemptsExhausted";
+    this.attempts = opts.attempts;
+    this.wastedUsage = opts.wastedUsage;
+    this.lastKind = opts.lastKind;
+  }
+}
+
+export interface ResilienceOptions {
+  /** Deadline for one attempt. */
+  timeoutMs: number;
+  maxAttempts: number;
+  log: Logger;
+  sleep?: (ms: number) => Promise<void>;
+  /**
+   * Deadline across all attempts, including backoff. Without it, three
+   * 60-second attempts plus backoff is over three minutes holding a job whose
+   * stale window is five — too close to leave to arithmetic.
+   */
+  overallTimeoutMs?: number;
+  /** Injectable so the jitter test is not a coin toss. */
+  random?: () => number;
+}
+
+/**
+ * Wraps any provider with the things every call needs and no adapter should
+ * re-implement: a hard deadline, bounded retries with jittered backoff, a log
+ * line per attempt that never contains the prompt, and an honest account of
+ * what the failed attempts cost.
+ *
+ * Retry policy is decided by `classifyProviderFailure`, not by trusting each
+ * adapter to have wrapped every throw site. A provider that throws a raw
+ * `TypeError` from `fetch` — a socket reset, a DNS failure — is now retried on
+ * the strength of what the error is, rather than getting a single attempt
+ * because it was not a `ProviderError`.
+ *
+ * Two properties this holds that are easy to lose:
+ *
+ *   **Cancellation is never retried.** If the caller's own signal aborted, no
+ *   further attempt is made whatever the error looks like. The check is on the
+ *   caller's signal, not on the error, because an `AbortError` from our
+ *   per-attempt timeout and one from a customer cancelling are the same value.
+ *
+ *   **Nothing is retried after a success.** The loop returns inside the try,
+ *   so a provider is called at most once per attempt and exactly once on the
+ *   attempt that works. Retries here cannot duplicate an evaluation or a
+ *   result, because the result is written by the worker in one transaction
+ *   after this returns, and this returns one response.
+ */
+export function withResilience(inner: CompletionProvider, opts: ResilienceOptions): CompletionProvider {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const random = opts.random ?? Math.random;
 
   return {
     name: inner.name,
     model: inner.model,
     async complete(req: CompletionRequest, outer: AbortSignal) {
+      const startedAll = Date.now();
+      let wasted: TokenUsage = { inputTokens: null, outputTokens: null };
       let lastError: unknown;
+      let lastKind: ProviderFailureKind = "unknown";
+      let attempt = 0;
 
-      for (let attempt = 1; attempt <= opts.maxAttempts; attempt += 1) {
+      while (attempt < opts.maxAttempts) {
+        attempt += 1;
         const controller = new AbortController();
         const onAbort = () => controller.abort();
         outer.addEventListener("abort", onAbort, { once: true });
@@ -80,30 +145,67 @@ export function withResilience(
             ms: Date.now() - started,
             inputTokens: out.usage.inputTokens,
             outputTokens: out.usage.outputTokens,
+            wastedInputTokens: wasted.inputTokens,
+            wastedOutputTokens: wasted.outputTokens,
           });
-          return out;
+          return { ...out, attempts: attempt, wastedUsage: wasted };
         } catch (err) {
           lastError = err;
-          const timedOut = controller.signal.aborted && !outer.aborted;
-          const retryable = timedOut || (err instanceof ProviderError && err.retryable);
+          const failure = classifyProviderFailure(err, {
+            aborted: outer.aborted,
+            timedOut: controller.signal.aborted && !outer.aborted,
+          });
+          lastKind = failure.kind;
+          // Only a billed attempt adds to the ledger. A connection that never
+          // reached the vendor cost nothing we can know about.
+          if (failure.usage !== null) wasted = addUsage(wasted, failure.usage);
+
           opts.log.warn("provider call failed", {
             provider: inner.name,
             attempt,
             ms: Date.now() - started,
-            timedOut,
-            retryable,
+            kind: failure.kind,
+            retryable: failure.retryable,
+            reason: failure.reason,
             err,
           });
-          if (outer.aborted) throw err;
-          if (!retryable || attempt === opts.maxAttempts) throw err;
-          // 400ms, 800ms, 1600ms … far enough apart to clear a rate limit.
-          await sleep(400 * 2 ** (attempt - 1));
+
+          if (failure.kind === "cancelled") throw err;
+          if (!failure.retryable || attempt >= opts.maxAttempts) break;
+
+          // 400ms, 800ms, 1600ms, with up to 25% jitter so that several
+          // workers recovering from one outage do not return in lockstep. A
+          // vendor's own Retry-After wins when it sent one: it knows when its
+          // limit clears and we are guessing.
+          const backoff = 400 * 2 ** (attempt - 1);
+          const jittered = Math.round(backoff * (1 + random() * 0.25));
+          const wait = failure.retryAfterMs ?? jittered;
+
+          if (opts.overallTimeoutMs !== undefined) {
+            const elapsed = Date.now() - startedAll;
+            if (elapsed + wait + opts.timeoutMs > opts.overallTimeoutMs) {
+              opts.log.warn("provider retries abandoned: no time for another attempt", {
+                provider: inner.name,
+                attempt,
+                elapsedMs: elapsed,
+                overallTimeoutMs: opts.overallTimeoutMs,
+              });
+              break;
+            }
+          }
+          await sleep(wait);
         } finally {
           clearTimeout(timer);
           outer.removeEventListener("abort", onAbort);
         }
       }
-      throw lastError;
+
+      throw new ProviderAttemptsExhausted({
+        attempts: attempt,
+        wastedUsage: wasted,
+        lastKind,
+        cause: lastError,
+      });
     },
   };
 }

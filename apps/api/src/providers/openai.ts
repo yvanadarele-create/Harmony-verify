@@ -1,17 +1,10 @@
-import {
-  ProviderError,
-  extractJson,
-  retryableStatus,
-  type CompletionProvider,
-  type CompletionRequest,
-  type CompletionResponse,
-} from "./types.ts";
+import { extractJson, type CompletionProvider, type CompletionRequest, type CompletionResponse } from "./types.ts";
+import { postForJson, truncated, unusable } from "./http.ts";
 
 interface OpenAiBody {
-  choices?: { message?: { content?: string } }[];
+  choices?: { message?: { content?: string }; finish_reason?: string | null }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number };
   model?: string;
-  error?: { message?: string };
 }
 
 /** OpenAI Chat Completions. Mirrors the Anthropic adapter deliberately: the
@@ -26,59 +19,51 @@ export function createOpenAiProvider(opts: {
     model: opts.model,
 
     async complete(req: CompletionRequest, signal: AbortSignal): Promise<CompletionResponse> {
-      let res: Response;
-      try {
-        res = await fetch(`${opts.baseUrl.replace(/\/+$/, "")}/v1/chat/completions`, {
-          method: "POST",
-          signal,
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${opts.apiKey}`,
-          },
-          body: JSON.stringify({
-            model: opts.model,
-            max_completion_tokens: req.maxOutputTokens,
-            response_format: { type: "json_object" },
-            messages: [
-              {
-                role: "system",
-                content: `${req.system}\n\nReply with a single JSON object matching the ${req.schemaName} schema.`,
-              },
-              { role: "user", content: req.user },
-            ],
-          }),
-        });
-      } catch (err) {
-        throw new ProviderError("openai", `Request failed: ${(err as Error).message}`, { retryable: true });
+      const body = (await postForJson({
+        provider: "openai",
+        url: `${opts.baseUrl.replace(/\/+$/, "")}/v1/chat/completions`,
+        headers: { authorization: `Bearer ${opts.apiKey}` },
+        body: {
+          model: opts.model,
+          max_completion_tokens: req.maxOutputTokens,
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content: `${req.system}\n\nReply with a single JSON object matching the ${req.schemaName} schema.`,
+            },
+            { role: "user", content: req.user },
+          ],
+        },
+        signal,
+      })) as OpenAiBody;
+
+      const usage = {
+        inputTokens: body.usage?.prompt_tokens ?? null,
+        outputTokens: body.usage?.completion_tokens ?? null,
+      };
+
+      const choice = body.choices?.[0];
+      // "length" is this vendor's way of saying it hit the token limit.
+      if (choice?.finish_reason === "length") {
+        throw truncated("openai", "length", usage);
       }
 
-      const body = (await res.json().catch(() => ({}))) as OpenAiBody;
-
-      if (!res.ok) {
-        throw new ProviderError("openai", `HTTP ${res.status}: ${body.error?.message ?? res.statusText}`, {
-          retryable: retryableStatus(res.status),
-          status: res.status,
-        });
-      }
-
-      const text = body.choices?.[0]?.message?.content ?? "";
+      const text = choice?.message?.content ?? "";
       if (text.trim() === "") {
-        throw new ProviderError("openai", "Empty completion.", { retryable: true });
+        throw unusable("openai", "The completion contained no text.", usage);
       }
 
       let data: unknown;
       try {
         data = extractJson(text);
       } catch (err) {
-        throw new ProviderError("openai", (err as Error).message, { retryable: true });
+        throw unusable("openai", `The completion was not usable JSON: ${(err as Error).message}`, usage, err);
       }
 
       return {
         data,
-        usage: {
-          inputTokens: body.usage?.prompt_tokens ?? null,
-          outputTokens: body.usage?.completion_tokens ?? null,
-        },
+        usage,
         provider: "openai",
         model: opts.model,
         modelVersion: body.model ?? null,

@@ -373,6 +373,39 @@ checks before it starts and says so plainly if it was pointed at the wrong
 role, because the raw failure is `permission denied for table rubrics` and
 nothing else.
 
+### Failing a provider call
+
+Retry policy is one function over the error value — `classifyProviderFailure`
+in `src/providers/failures.ts` — rather than a decision each adapter makes at
+each of its own throw sites. The distinction it draws is not "did this fail"
+but "will the same request fail the same way next time":
+
+| Kind | Retried | Because |
+| ---- | ------- | ------- |
+| `transport` | yes | A socket reset, a refused connection, a DNS failure. Read from the error's `code`, walking the `cause` chain, because `fetch` surfaces these as a `TypeError` whose message is not stable across Node versions. |
+| `timeout` | yes | Our own deadline passed. Distinguished from a cancellation by which signal fired, since the `AbortError` is identical. |
+| `rate-limited` | yes | After the vendor's own `Retry-After` when it sent one: it knows when its limit clears and we are guessing. |
+| `server` | yes | A 5xx is about their state, not our request. |
+| `malformed-response` | yes | Models vary between calls, so another sample is worth taking — but it was billed, so it is counted. |
+| `auth` | no | A wrong key is wrong on the third try too. |
+| `invalid-request` | no | A 4xx, or a TLS failure: retrying hides a misconfiguration. |
+| `cancelled` | no | Nobody is waiting for the answer. Checked first and unconditionally. |
+| `unknown` | no | A retry loop over an error nobody has classified is how one bug becomes three bills. |
+
+An error from a client this codebase did not write — a vendor SDK's own error
+class — is read rather than assumed: an explicit `status`, `statusCode` or
+`retryable` is believed, so an adapter can be written against an SDK without
+this file knowing that SDK's class names. An adapter's own `retryable` may
+refuse a retry but cannot insist on one for a kind that is certain to fail
+again.
+
+Backoff is 400ms, 800ms, 1600ms with up to 25% jitter, so several workers
+recovering from one outage do not return in lockstep. Retries also stop early
+rather than overrun `overallTimeoutMs`, which the worker sets to three
+quarters of the window after which another worker treats its job as abandoned
+— without it, three 60-second attempts plus backoff is over three minutes
+against a five-minute window, and two workers would run the same evaluation.
+
 ### Spend has a ceiling
 
 Provider cost is recorded in millicents on every result, and — since the audit
@@ -387,6 +420,28 @@ actually binds, and lowers that evaluation's own ceiling to whatever is left so
 a single large run cannot overshoot the day either. A refusal there fails the
 evaluation permanently with a reason the customer can read, rather than three
 silent retries.
+
+Two things make that figure honest, both of which it previously was not.
+
+**Attempts that were billed are counted.** A provider can answer with HTTP
+200, charge for the tokens, and return something unusable — a reply that is
+not JSON, or one the vendor says it cut off at the token limit. The adapter
+raised its error before reading `usage`, so that spend reached no cost figure
+in the system. A billed failure now carries its token count, `withResilience`
+adds it up across attempts, and the total is what gets recorded. An evaluation
+that failed outright writes its spend to
+`evaluation_requests.wasted_cost_millicents`, which the daily total sums
+alongside `evaluation_results.cost_millicents` — otherwise an evaluation could
+spend real money, produce nothing, and leave the next submission waved
+through. That column is a floor rather than a total: a request that never
+reached the vendor may still have been billed on their side, and nothing we
+can observe would show it.
+
+**The pre-flight estimate forecasts the retry loop.** It covered a single
+call, while the provider sits inside a loop that may make three — so the
+ceiling was never a ceiling on what a submission could cost. It is now
+multiplied by the attempts the caller says may happen, and the refusal says
+so.
 
 Groups: tenancy (`organizations`, `users`, `roles`, `permissions`,
 `role_permissions`, `organization_memberships`), credentials (`sessions`,

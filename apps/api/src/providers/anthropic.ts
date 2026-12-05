@@ -1,17 +1,11 @@
-import {
-  ProviderError,
-  extractJson,
-  retryableStatus,
-  type CompletionProvider,
-  type CompletionRequest,
-  type CompletionResponse,
-} from "./types.ts";
+import { extractJson, type CompletionProvider, type CompletionRequest, type CompletionResponse } from "./types.ts";
+import { postForJson, truncated, unusable } from "./http.ts";
 
 interface AnthropicBody {
   content?: { type: string; text?: string }[];
   usage?: { input_tokens?: number; output_tokens?: number };
   model?: string;
-  error?: { message?: string };
+  stop_reason?: string | null;
 }
 
 /**
@@ -22,6 +16,9 @@ interface AnthropicBody {
  * the same way so that a schema failure means the same thing whichever
  * provider produced it; vendor-side schema enforcement can be added to either
  * adapter later without the agent noticing.
+ *
+ * Everything to do with the connection lives in ./http.ts. What is left here
+ * is the request shape and where this vendor puts the answer.
  */
 export function createAnthropicProvider(opts: {
   apiKey: string;
@@ -34,37 +31,33 @@ export function createAnthropicProvider(opts: {
     model: opts.model,
 
     async complete(req: CompletionRequest, signal: AbortSignal): Promise<CompletionResponse> {
-      let res: Response;
-      try {
-        res = await fetch(`${opts.baseUrl.replace(/\/+$/, "")}/v1/messages`, {
-          method: "POST",
-          signal,
-          headers: {
-            "content-type": "application/json",
-            "x-api-key": opts.apiKey,
-            "anthropic-version": opts.version ?? "2023-06-01",
-          },
-          body: JSON.stringify({
-            model: opts.model,
-            max_tokens: req.maxOutputTokens,
-            system: `${req.system}\n\nReply with a single JSON object matching the ${req.schemaName} schema. No prose, no code fence.`,
-            messages: [{ role: "user", content: req.user }],
-          }),
-        });
-      } catch (err) {
-        // Network failure or abort: worth another attempt.
-        throw new ProviderError("anthropic", `Request failed: ${(err as Error).message}`, { retryable: true });
-      }
+      const body = (await postForJson({
+        provider: "anthropic",
+        url: `${opts.baseUrl.replace(/\/+$/, "")}/v1/messages`,
+        headers: {
+          "x-api-key": opts.apiKey,
+          "anthropic-version": opts.version ?? "2023-06-01",
+        },
+        body: {
+          model: opts.model,
+          max_tokens: req.maxOutputTokens,
+          system: `${req.system}\n\nReply with a single JSON object matching the ${req.schemaName} schema. No prose, no code fence.`,
+          messages: [{ role: "user", content: req.user }],
+        },
+        signal,
+      })) as AnthropicBody;
 
-      const body = (await res.json().catch(() => ({}))) as AnthropicBody;
+      // Read first, raise second: every failure below has already been billed,
+      // and the token count only exists here.
+      const usage = {
+        inputTokens: body.usage?.input_tokens ?? null,
+        outputTokens: body.usage?.output_tokens ?? null,
+      };
 
-      if (!res.ok) {
-        throw new ProviderError(
-          "anthropic",
-          // The vendor's message is for our log, never for a customer.
-          `HTTP ${res.status}: ${body.error?.message ?? res.statusText}`,
-          { retryable: retryableStatus(res.status), status: res.status },
-        );
+      // The vendor saying it stopped at the token limit is better evidence of
+      // truncation than anything we could infer from the text.
+      if (body.stop_reason === "max_tokens") {
+        throw truncated("anthropic", "max_tokens", usage);
       }
 
       const text = (body.content ?? [])
@@ -72,22 +65,19 @@ export function createAnthropicProvider(opts: {
         .map((b) => b.text ?? "")
         .join("");
       if (text.trim() === "") {
-        throw new ProviderError("anthropic", "Empty completion.", { retryable: true });
+        throw unusable("anthropic", "The completion contained no text.", usage);
       }
 
       let data: unknown;
       try {
         data = extractJson(text);
       } catch (err) {
-        throw new ProviderError("anthropic", (err as Error).message, { retryable: true });
+        throw unusable("anthropic", `The completion was not usable JSON: ${(err as Error).message}`, usage, err);
       }
 
       return {
         data,
-        usage: {
-          inputTokens: body.usage?.input_tokens ?? null,
-          outputTokens: body.usage?.output_tokens ?? null,
-        },
+        usage,
         provider: "anthropic",
         model: opts.model,
         modelVersion: body.model ?? null,

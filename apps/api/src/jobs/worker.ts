@@ -12,6 +12,7 @@ import {
   findResult,
   loadEvaluationItems,
   loadEvaluationReferences,
+  addWastedSpend,
   recordAudit,
   saveReport,
   saveResult,
@@ -21,7 +22,12 @@ import {
 } from "../db/repositories.ts";
 import type { Logger } from "../lib/log.ts";
 import { buildReportDocument, renderReportText } from "../reports/build.ts";
-import { withResilience, type CompletionProvider } from "../providers/index.ts";
+import {
+  costMillicents,
+  ProviderAttemptsExhausted,
+  withResilience,
+  type CompletionProvider,
+} from "../providers/index.ts";
 import type { Config } from "../config.ts";
 import { formatMillicents } from "../lib/money.ts";
 
@@ -61,6 +67,12 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     timeoutMs: deps.config.ai.timeoutMs,
     maxAttempts: deps.config.ai.maxAttempts,
     log,
+    // Retries must finish inside the window after which another worker treats
+    // this job as abandoned. Three 60-second attempts plus backoff is over
+    // three minutes against a five-minute window — close enough that a slower
+    // vendor would have two workers running the same evaluation. Three
+    // quarters of the window leaves room for the transaction that follows.
+    overallTimeoutMs: Math.floor(deps.config.worker.staleAfterSeconds * 1000 * 0.75),
   });
 
   let stopped = false;
@@ -245,6 +257,9 @@ async function processJob(
       rates,
       log,
       maxCostMillicents: Math.min(deps.config.ai.maxCostCents * 1000, budget.remaining),
+      // So the pre-flight ceiling forecasts what the retry loop can actually
+      // spend, rather than one attempt of it.
+      maxAttempts: deps.config.ai.maxAttempts,
     },
   );
 
@@ -254,6 +269,19 @@ async function processJob(
   await deps.db.withOrg(job.organizationId, async (tx) => {
     const labelToId = new Map(loaded.references.map((r) => [r.label, r.id]));
     await saveResult(tx, loaded.evaluation.id, loaded.evaluation.rubricVersionId, outcome, labelToId);
+
+    // An evaluation that succeeded on its third attempt was billed three
+    // times. saveResult records the whole figure as this evaluation's cost, so
+    // the wasted portion is noted separately for the audit trail — subtracting
+    // it from the ledger would double-count it against the daily ceiling.
+    if (outcome.attempts > 1) {
+      log.info("evaluation needed more than one provider call", {
+        evaluationId: loaded.evaluation.id,
+        attempts: outcome.attempts,
+        wastedInputTokens: outcome.wastedUsage.inputTokens,
+        wastedOutputTokens: outcome.wastedUsage.outputTokens,
+      });
+    }
 
     const completedAt = new Date().toISOString();
     const doc = buildReportDocument(
@@ -293,17 +321,50 @@ async function processJob(
 
 async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, log: Logger): Promise<void> {
   const message = err instanceof Error ? err.message : String(err);
+
+  // Looked up here rather than threaded in from processJob: this path is also
+  // reached when processJob threw before it got as far as reading them.
+  const rates = await deps.db.withSystem(async (tx) => {
+    const profile = await findModelProfile(tx, deps.provider.name, deps.provider.model);
+    return {
+      inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
+      outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
+    };
+  });
   // An input that will never become valid, or a ceiling that will always be
   // exceeded, is not worth three attempts.
+  // A failure that will recur identically is not worth three job attempts on
+  // top of the provider's own three. A wrong API key is the clearest case:
+  // nine billed-or-refused calls and nine log lines say no more than one.
+  const exhausted = err instanceof ProviderAttemptsExhausted ? err : null;
+  const finalKind =
+    exhausted !== null && (exhausted.lastKind === "auth" || exhausted.lastKind === "invalid-request");
   const permanent =
     err instanceof AgentInputInvalid ||
     err instanceof CostCeilingExceeded ||
     err instanceof SpendLimitExceeded ||
-    err instanceof ModelResponseInvalid;
+    err instanceof ModelResponseInvalid ||
+    finalKind;
 
   log.error("job failed", { jobId: job.id, attempt: job.attempts, permanent, err });
 
   await deps.db.withOrg(job.organizationId, async (tx) => {
+    // Before anything else: what did this cost? A failed evaluation writes no
+    // result, so without this the provider calls it paid for would never reach
+    // any cost figure, and the organization's daily ceiling would not know the
+    // money had gone.
+    if (exhausted !== null) {
+      const spent = costMillicents(exhausted.wastedUsage, rates);
+      if (spent !== null && spent > 0) {
+        await addWastedSpend(tx, job.evaluationRequestId, spent);
+        log.warn("recorded provider spend on a failed evaluation", {
+          evaluationId: job.evaluationRequestId,
+          attempts: exhausted.attempts,
+          millicents: spent,
+        });
+      }
+    }
+
     const outcome = permanent
       ? await failJob(tx, { ...job, attempts: job.maxAttempts }, message)
       : await failJob(tx, job, message);
@@ -332,7 +393,45 @@ function customerFacing(err: unknown, message: string): string {
   if (err instanceof CostCeilingExceeded) return message;
   if (err instanceof SpendLimitExceeded) return message;
   if (err instanceof ModelResponseInvalid) {
-    return "The evaluator returned a malformed response three times. Nothing was scored. Please resubmit.";
+    // Not "three times": this is raised by the agent's own schema check, which
+    // runs after the provider wrapper has returned and is therefore attempted
+    // once. The adapter retries a reply that is not JSON at all; a reply that
+    // is JSON of the wrong shape reaches here on the first try. Saying three
+    // would be telling a customer something that did not happen.
+    return "The evaluator returned a response that did not match the expected structure. Nothing was scored. Please resubmit.";
+  }
+  if (err instanceof ProviderAttemptsExhausted) {
+    // What kind of failure it was, in terms that mean something to the person
+    // reading it, and never the vendor's own message — which may name a model,
+    // an account or an internal limit.
+    const failed: ProviderAttemptsExhausted = err;
+    switch (failed.lastKind) {
+      case "auth":
+        return (
+          "The evaluation service could not authenticate with its model provider. " +
+          "This is a configuration fault on our side, not a problem with your submission. " +
+          "Nothing was scored; our team has been notified."
+        );
+      case "rate-limited":
+        return (
+          `The model provider rate-limited this evaluation across ${failed.attempts} attempts. ` +
+          "Nothing was scored. Please resubmit shortly."
+        );
+      case "malformed-response":
+        return (
+          `The evaluator returned an unusable response on ${failed.attempts} attempts. ` +
+          "Nothing was scored. Please resubmit."
+        );
+      case "timeout":
+      case "transport":
+      case "server":
+        return (
+          `The model provider was unreachable across ${failed.attempts} attempts. ` +
+          "Nothing was scored and the evaluation can be resubmitted."
+        );
+      default:
+        return "The evaluation could not be completed. Our team has the details; please quote this evaluation id.";
+    }
   }
   return "The evaluation could not be completed. Our team has the details; please quote this evaluation id.";
 }

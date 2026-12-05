@@ -860,7 +860,14 @@ export async function spendToday(tx: OrgScope): Promise<SpendToday> {
   const { rows } = await tx.query<{ spent: string | null; limit: string | null }>(
     `SELECT
        (SELECT COALESCE(sum(cost_millicents), 0)::text
-          FROM evaluation_results
+          FROM (
+            -- Scored results, plus spend on attempts that produced nothing.
+            -- Leaving the second term out made the ceiling read a figure
+            -- lower than the bill, which is the only direction that matters.
+            SELECT cost_millicents, created_at FROM evaluation_results
+            UNION ALL
+            SELECT wasted_cost_millicents, created_at FROM evaluation_requests
+          ) AS all_spend
          WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC')) AS spent,
        (SELECT daily_spend_limit_millicents::text FROM organizations LIMIT 1) AS limit`,
   );
@@ -869,4 +876,21 @@ export async function spendToday(tx: OrgScope): Promise<SpendToday> {
     spentMillicents: Number.parseInt(r?.spent ?? "0", 10),
     limitMillicents: r?.limit == null ? null : Number.parseInt(r.limit, 10),
   };
+}
+
+/**
+ * Adds provider spend that produced no scored result to this request's tally.
+ *
+ * Additive rather than assigning: a job may be retried, so the second attempt
+ * must not erase what the first one cost. Called from the worker's failure
+ * path and from the success path when earlier attempts were billed.
+ */
+export async function addWastedSpend(tx: OrgScope, evaluationId: string, millicents: number): Promise<void> {
+  if (millicents <= 0) return;
+  await tx.query(
+    `UPDATE evaluation_requests
+        SET wasted_cost_millicents = wasted_cost_millicents + $2, updated_at = now()
+      WHERE id = $1`,
+    [evaluationId, millicents],
+  );
 }
