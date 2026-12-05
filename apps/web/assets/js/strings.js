@@ -24,6 +24,9 @@
       "chip.corrected": "Corrigé",
       "chip.verified": "Vérifié",
 
+      "nav.open": "Menu",
+      "nav.close": "Fermer le menu",
+
       "chat.launch": "Parler à une personne",
       "chat.title": "Discuter avec l'équipe",
       "chat.online": "Quelqu'un est là",
@@ -101,6 +104,9 @@
     },
 
     es: {
+      "nav.open": "Menú",
+      "nav.close": "Cerrar el menú",
+
       "chip.awaiting": "Pendiente de revisión",
       "chip.review": "Revisión en curso",
       "chip.corrected": "Corregido",

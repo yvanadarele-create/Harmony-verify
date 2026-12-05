@@ -17,35 +17,243 @@
     window.addEventListener("scroll", setScrolled, { passive: true });
   }
 
-  /* --- Mobile menu ------------------------------------------------------ */
+  /* --- Collapsed navigation panel --------------------------------------- */
+
+  /* The header collapses to a panel at 1400px, not at a phone width: eight
+     links, two buttons and the language switcher stop fitting on one row well
+     before that, and the list was being clipped by the fixed header rather
+     than wrapping. See the matching block in main.css.
+
+     That panel is `position: fixed`, which used to mean the page carried on
+     scrolling behind it: a reader opened the menu, scrolled, and watched the
+     site slide away underneath a panel that never went anywhere. The fix is in
+     four parts, and they only work together — locking the scroll without an
+     obvious way out would strand a reader more thoroughly, not less.
+
+       1. a labelled Close control inside the panel, not only a hamburger
+          that has quietly become an X in the far corner
+       2. a scrim, so tapping anywhere off the panel closes it, and so it is
+          visible that the page underneath is not the thing being interacted
+          with
+       3. the page scroll held while the panel is open, and released on every
+          path out of it — close, Escape, scrim, a link, a resize past the
+          breakpoint, a back navigation, a restore from the back/forward cache
+       4. focus kept inside the panel and handed back to the control that
+          opened it
+
+     The breakpoint is declared once, here, and must match main.css. The two
+     disagreeing is how the menu used to close itself on a resize between
+     821px and 1400px while the panel was still the layout in force. */
+  var NAV_BREAKPOINT = "(max-width: 1400px)";
 
   var toggle = document.querySelector(".nav-toggle");
   var links = document.querySelector(".nav-links");
 
   if (toggle && links) {
-    var setMenu = function (open) {
-      toggle.setAttribute("aria-expanded", String(open));
-      links.dataset.open = String(open);
+    var collapsed = window.matchMedia(NAV_BREAKPOINT);
+    var navOpen = false;
+    var scrollLocked = false;
+
+    var t = function (key, english) {
+      return window.HarmonyText ? window.HarmonyText(key, english) : english;
     };
 
+    /* --- the scrim ----------------------------------------------------- */
+
+    var scrim = document.createElement("div");
+    scrim.className = "nav-scrim";
+    scrim.hidden = true;
+    /* Not a button and not focusable: the Close control and Escape are the
+       advertised ways out, and a stray tab stop over the whole page is noise
+       for anyone using a keyboard. */
+    scrim.setAttribute("aria-hidden", "true");
+    document.body.appendChild(scrim);
+
+    /* --- the close control --------------------------------------------- */
+
+    /* Injected rather than added to seventeen pages of markup. The panel
+       cannot open without this script anyway, so a close control that arrives
+       with the script can never be missing when the panel is present. */
+    var closeRow = document.createElement("li");
+    closeRow.className = "nav-close-row";
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "nav-close";
+    closeBtn.innerHTML =
+      '<span class="nav-close-x" aria-hidden="true"></span><span class="nav-close-label"></span>';
+    closeRow.appendChild(closeBtn);
+    links.insertBefore(closeRow, links.firstChild);
+
+    var labelClose = function () {
+      var label = t("nav.close", "Close menu");
+      closeBtn.setAttribute("aria-label", label);
+      closeBtn.querySelector(".nav-close-label").textContent = label;
+    };
+    labelClose();
+
+    /* --- holding the page still ---------------------------------------- */
+
+    /* html and body both, because this stylesheet gives body its own
+       overflow-y and the viewport then scrolls from body rather than from
+       html — setting one alone leaves the page scrolling.
+
+       The scrollbar's width is written to a custom property and added back as
+       padding, so the page does not jump sideways as the bar disappears. */
+    function lockScroll() {
+      if (scrollLocked) return;
+      var barWidth = window.innerWidth - document.documentElement.clientWidth;
+      document.documentElement.style.setProperty("--scrollbar-width", barWidth + "px");
+      document.documentElement.dataset.navLocked = "true";
+      scrollLocked = true;
+    }
+
+    function unlockScroll() {
+      if (!scrollLocked) return;
+      delete document.documentElement.dataset.navLocked;
+      document.documentElement.style.removeProperty("--scrollbar-width");
+      scrollLocked = false;
+    }
+
+    /* --- the rest of the page ------------------------------------------ */
+
+    /* Everything behind the panel is taken out of the tab order and out of the
+       accessibility tree while it is open, so Tab cannot walk off into a page
+       the reader cannot see. */
+    var backdropRegions = [].slice.call(document.querySelectorAll("main, footer"));
+
+    function setBackdropInert(on) {
+      backdropRegions.forEach(function (region) {
+        if (on) region.setAttribute("inert", "");
+        else region.removeAttribute("inert");
+      });
+    }
+
+    function focusablesInPanel() {
+      return [].slice
+        .call(links.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        .filter(function (el) {
+          return el.offsetParent !== null || el === document.activeElement;
+        });
+    }
+
+    /* --- open and close -------------------------------------------------- */
+
+    var lastFocus = null;
+
+    function setMenu(open, opts) {
+      var options = opts || {};
+      // Nothing to open above the breakpoint: there the links are a row in the
+      // header and the panel is not the layout in force.
+      if (open && !collapsed.matches) return;
+      if (open === navOpen) return;
+
+      navOpen = open;
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? t("nav.close", "Close menu") : t("nav.open", "Menu"));
+      links.dataset.open = String(open);
+
+      if (open) {
+        lastFocus = document.activeElement;
+        scrim.hidden = false;
+        // Two frames: the element has to be in the layout before the class
+        // that transitions it can take effect.
+        requestAnimationFrame(function () {
+          scrim.dataset.on = "true";
+        });
+        lockScroll();
+        setBackdropInert(true);
+        labelClose();
+        if (!reduceMotion) links.dataset.stagger = "true";
+        /* After a frame, not in this tick: the panel is still
+           `visibility: hidden` until the style change is applied, and a hidden
+           element silently refuses focus. */
+        requestAnimationFrame(function () {
+          if (!navOpen) return;
+          closeBtn.focus({ preventScroll: true });
+        });
+      } else {
+        delete scrim.dataset.on;
+        delete links.dataset.stagger;
+        setBackdropInert(false);
+        unlockScroll();
+        // Hide the scrim only once it has faded, so closing is not a snap.
+        window.setTimeout(
+          function () {
+            if (!navOpen) scrim.hidden = true;
+          },
+          reduceMotion ? 0 : 260,
+        );
+        if (options.returnFocus !== false) {
+          var target = lastFocus && document.contains(lastFocus) ? lastFocus : toggle;
+          if (target && typeof target.focus === "function") target.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    /* Always safe to call: used on every path where the panel must not
+       survive, including ones that are not a close gesture. */
+    function forceClose() {
+      if (navOpen) setMenu(false, { returnFocus: false });
+      unlockScroll();
+      setBackdropInert(false);
+      scrim.hidden = true;
+      delete scrim.dataset.on;
+    }
+
     toggle.addEventListener("click", function () {
-      setMenu(toggle.getAttribute("aria-expanded") !== "true");
+      setMenu(!navOpen);
+    });
+
+    closeBtn.addEventListener("click", function () {
+      setMenu(false);
+    });
+
+    scrim.addEventListener("click", function () {
+      setMenu(false);
     });
 
     links.addEventListener("click", function (e) {
-      if (e.target.closest("a")) setMenu(false);
+      if (e.target.closest("a")) setMenu(false, { returnFocus: false });
     });
 
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+      if (!navOpen) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
         setMenu(false);
-        toggle.focus();
+        return;
+      }
+
+      if (e.key !== "Tab") return;
+
+      // Focus stays in the panel while it is the only thing a reader can see.
+      var items = focusablesInPanel();
+      if (items.length === 0) return;
+      var first = items[0];
+      var last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
       }
     });
 
-    // Menu is mobile-only; drop it if the viewport grows past the breakpoint.
-    window.matchMedia("(min-width: 821px)").addEventListener("change", function (e) {
-      if (e.matches) setMenu(false);
+    // Past the breakpoint the links are a header row again; anything left over
+    // from the panel has to go with it, scroll lock included.
+    collapsed.addEventListener("change", function (e) {
+      if (!e.matches) forceClose();
+    });
+
+    /* A back navigation, and a restore from the back/forward cache, must not
+       bring the panel back with the page — or worse, leave the scroll locked
+       on a page where nothing is open to explain it. */
+    window.addEventListener("popstate", forceClose);
+    window.addEventListener("pagehide", forceClose);
+    window.addEventListener("pageshow", function (e) {
+      if (e.persisted) forceClose();
     });
   }
 

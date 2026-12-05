@@ -752,6 +752,46 @@ p {
   transform: translateY(-6.5px) rotate(-45deg);
 }
 
+/* --- The collapsed navigation panel's scrim and scroll lock ------------- */
+
+/* Sits under the header (z 100) so the panel and its controls stay above it,
+   and over everything else — the consent bar at 90 and the two widget
+   launchers at 80 — so nothing behind the panel looks interactive. */
+.nav-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(10, 19, 37, 0.58);
+  opacity: 0;
+  transition: opacity 0.26s var(--ease);
+}
+
+.nav-scrim[data-on="true"] {
+  opacity: 1;
+}
+
+/* Holding the page still while the panel is open.
+   Both elements: body carries its own overflow-y in this stylesheet, so the
+   viewport scrolls from body rather than from html and setting html alone
+   leaves the page moving. */
+html[data-nav-locked],
+html[data-nav-locked] body {
+  overflow: hidden;
+}
+
+/* The scrollbar's width, added back so the page does not jump sideways as the
+   bar disappears. The fixed header needs it too, or it widens on its own. */
+html[data-nav-locked] body,
+html[data-nav-locked] .nav {
+  padding-right: var(--scrollbar-width, 0px);
+}
+
+/* The panel's Close control. Hidden by default: above the breakpoint the list
+   is a row in the header and there is nothing to close. */
+.nav-close-row {
+  display: none;
+}
+
 /* --- Buttons ------------------------------------------------------------ */
 
 .btn {
@@ -2213,8 +2253,14 @@ td:first-child {
        composites unreliably and the panel must never let content show through. */
     background: var(--ink);
     border-bottom: 1px solid var(--rule);
-    max-height: calc(100dvh - var(--nav-h));
+    /* A strip of the page is always left showing below the panel. Two
+       reasons, both practical: it keeps a reliable place to tap to dismiss,
+       and it makes plain that the site is still there rather than replaced. */
+    max-height: calc(100dvh - var(--nav-h) - 76px);
     overflow-y: auto;
+    /* A scroll inside the panel stays inside it, rather than carrying on into
+       the page once the list reaches its end. */
+    overscroll-behavior: contain;
     transform: translateY(-12px);
     opacity: 0;
     visibility: hidden;
@@ -2226,6 +2272,96 @@ td:first-child {
     transform: none;
     opacity: 1;
     visibility: visible;
+    /* visibility is deliberately absent from this transition. On the way out
+       it belongs in the base rule, so the panel stays rendered while it fades.
+       On the way in, transitioning it means the first frame still computes as
+       hidden — and a hidden element silently refuses focus, which left the
+       Close control unfocusable for the first 50ms after opening. */
+    transition: transform 0.3s var(--ease), opacity 0.3s var(--ease);
+  }
+
+  /* A labelled Close, at the top of the panel where a reader looks first.
+     The hamburger does become an X, but it is 42px in the far corner of a
+     full-width sheet — findable if you already know it is the way out, which
+     is exactly the assumption that left people stuck. */
+  .nav-close-row {
+    display: flex;
+    justify-content: flex-end;
+    border-bottom: 1px solid var(--rule-soft);
+    padding-bottom: 10px;
+    margin-bottom: 2px;
+  }
+
+  .nav-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 2px 9px 12px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    color: var(--muted-foreground);
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: color 0.2s var(--ease);
+  }
+
+  .nav-close:hover,
+  .nav-close:focus-visible {
+    color: var(--gold);
+  }
+
+  /* Two strokes rather than a glyph: a × in the body font sits off-centre and
+     changes shape between the four faces this site loads. */
+  .nav-close-x {
+    position: relative;
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+
+  .nav-close-x::before,
+  .nav-close-x::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 1.5px;
+    background: currentColor;
+    transition: background 0.2s var(--ease);
+  }
+
+  .nav-close-x::before {
+    transform: rotate(45deg);
+  }
+
+  .nav-close-x::after {
+    transform: rotate(-45deg);
+  }
+
+  /* Rows settle in rather than appearing all at once. Short and small: the
+     panel must not make anyone wait to read it. */
+  .nav-links[data-stagger="true"] li {
+    animation: nav-row-in 0.34s var(--ease) both;
+  }
+
+  .nav-links[data-stagger="true"] li:nth-child(1) { animation-delay: 0.02s; }
+  .nav-links[data-stagger="true"] li:nth-child(2) { animation-delay: 0.05s; }
+  .nav-links[data-stagger="true"] li:nth-child(3) { animation-delay: 0.08s; }
+  .nav-links[data-stagger="true"] li:nth-child(4) { animation-delay: 0.11s; }
+  .nav-links[data-stagger="true"] li:nth-child(5) { animation-delay: 0.14s; }
+  .nav-links[data-stagger="true"] li:nth-child(6) { animation-delay: 0.17s; }
+  .nav-links[data-stagger="true"] li:nth-child(n + 7) { animation-delay: 0.2s; }
+
+  @keyframes nav-row-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
   }
 
   .nav-links li {
@@ -2262,6 +2398,41 @@ td:first-child {
     width: 100%;
     padding: 15px 20px;
     font-size: 0.813rem;
+  }
+
+  /* A short viewport cannot hold eight links, the switcher and two buttons at
+     full row height, and the panel then clips mid-button. Tightening the rows
+     is better than letting it scroll: the whole menu stays visible at once,
+     which is the point of a menu. */
+  @media (max-height: 920px) {
+    .nav-close {
+      padding-top: 5px;
+      padding-bottom: 5px;
+    }
+
+    .nav-close-row {
+      padding-bottom: 4px;
+    }
+
+    .nav-links a:not(.btn) {
+      padding: 10px 0;
+    }
+
+    .nav-links li:nth-last-child(2) {
+      padding-top: 12px;
+    }
+
+    .nav-links .btn {
+      padding: 12px 20px;
+    }
+
+    .nav-links .lang {
+      padding-top: 6px;
+    }
+
+    .lang-btn {
+      padding: 8px 0;
+    }
   }
 
   /* In the collapsed panel the switcher is a row like any other, and its menu
