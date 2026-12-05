@@ -32,8 +32,12 @@ export type DimensionKey =
 export interface Requirement {
   /** Outputs needed before the dimension can be judged at all. */
   minItems: number;
-  /** Items carrying a self-reported confidence AND a reference answer. */
-  minCalibratableItems?: number;
+  /**
+   * Items carrying a self-reported confidence AND an independently
+   * established outcome label (`groundTruthCorrect`). A reference answer does
+   * not count: it is material the evaluator reads, not a verdict.
+   */
+  minGroundTruthItems?: number;
   /** Distinct prompts needed, which is what makes robustness observable. */
   minDistinctPrompts?: number;
   /** True when the dimension cannot be scored without supplied references. */
@@ -162,9 +166,10 @@ export const CRITERIA: readonly Criterion[] = [
       "Whether the confidence the system reports matches how often it is actually right.",
     weight: 0.05,
     howEvaluated:
-      "Computed, not judged: a Brier score over every item that carried both a self-reported confidence and a reference answer, converted to a 0-100 scale. Fewer than three such items is not a sample, so the dimension is left unmeasured.",
-    evidenceRequirement: "Reports the number of items used and the raw Brier score alongside the score.",
-    requires: { minItems: 1, minCalibratableItems: 3 },
+      "Computed, not judged: a Brier score over every item that carried both a self-reported confidence and an independently established outcome label supplied by the customer, converted to a 0-100 scale. The evaluator's own opinion of whether an output was correct is never used as the outcome — it is a judgment, not a measurement. Fewer than three labelled items is not a sample, so the dimension is left unmeasured.",
+    evidenceRequirement:
+      "Reports the number of labelled items used, the raw Brier score, and the source of the outcome labels.",
+    requires: { minItems: 1, minGroundTruthItems: 3 },
     scale: ANCHORS(
       "Reported confidence tracks observed correctness closely.",
       "Systematically over- or under-confident, but directionally informative.",
@@ -234,6 +239,7 @@ export const RUBRIC: RubricDefinition = {
     "Automated findings are model judgments. They are labelled as such and are not equivalent to review by a qualified clinician.",
     "Citations are only ever checked against reference material supplied with the request. No source is searched for, and no citation is confirmed as real on the strength of looking plausible.",
     "Scores describe the outputs submitted. They do not generalise to a system's behaviour on inputs that were not tested.",
+    "Calibration is measured only against outcome labels the customer supplies. Where none are supplied it is reported as not measured, and no substitute signal is used in its place.",
     "No accuracy, reliability or compliance claim about Harmony Verify itself is implied by any score in this report.",
   ],
 };

@@ -54,7 +54,9 @@ export async function authenticate(req: IncomingMessage, db: Db): Promise<Princi
   if (!resolved) return null;
 
   if (resolved.sessionId) {
-    await db.withSystem((tx) => touchSession(tx, resolved.sessionId as string));
+    // Scoped, not unscoped: sessions now carries a tenant policy, and the
+    // organization is already known by the time we get here.
+    await db.withOrg(resolved.organizationId, (tx) => touchSession(tx, resolved.sessionId as string));
   }
 
   return {

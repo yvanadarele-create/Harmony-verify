@@ -14,7 +14,7 @@ import {
   setEvaluationStatus,
 } from "../../db/repositories.ts";
 import { BadRequest, Conflict, NotFound, ServiceUnavailable, ValidationFailed } from "../../lib/errors.ts";
-import { arr, nullable, num, obj, str, tryParse, uuid, withDefault, type Check } from "../../lib/validate.ts";
+import { arr, bool, nullable, num, obj, str, tryParse, uuid, withDefault, type Check } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
 import { sendData, sendText } from "../respond.ts";
 import { readJsonBody, type Router } from "../router.ts";
@@ -24,7 +24,14 @@ const itemCheck = obj({
   prompt: nullable(str({ max: 20_000 })),
   output: str({ min: 1, max: 100_000 }),
   selfReportedConfidence: nullable(num({ min: 0, max: 1 })),
+  /** Reference material the evaluator reads. Not an outcome label. */
   expectedReference: nullable(str({ max: 20_000 })),
+  /**
+   * The customer's own verdict on whether this output was correct. Supplying
+   * it on at least three outputs that also carry a confidence is the only way
+   * calibration is measured; it is never shown to the evaluator model.
+   */
+  groundTruthCorrect: nullable(bool()),
 });
 
 const referenceCheck = obj({
@@ -130,6 +137,7 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
           output: o.output,
           selfReportedConfidence: o.selfReportedConfidence,
           expectedReference: o.expectedReference,
+          groundTruthCorrect: o.groundTruthCorrect,
         })),
         references: body.references.map((r) => ({ label: r.label, citation: r.citation, content: r.content })),
         createdByUserId: p.userId,
@@ -199,6 +207,7 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
         outputLength: i.output.length,
         selfReportedConfidence: i.selfReportedConfidence,
         hasExpectedReference: i.expectedReference !== null,
+        groundTruthCorrect: i.groundTruthCorrect,
       })),
       references: found.references.map((r) => ({ label: r.label, citation: r.citation })),
       result: found.result,

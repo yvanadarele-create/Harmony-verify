@@ -202,8 +202,13 @@ constant time. Knowing a prefix proves nothing.
   "outputs": [{                            // 1–50. More than one unlocks consistency and robustness.
     "prompt": "the input given to the system, or null",
     "output": "the AI-generated text to evaluate",
-    "selfReportedConfidence": 0.82,        // 0–1, or null. With a reference answer, enables calibration.
-    "expectedReference": "the known-good answer, or null"
+    "selfReportedConfidence": 0.82,        // 0–1, or null. The system's own forecast.
+    "expectedReference": "the known-good answer, or null",   // material the evaluator reads
+    "groundTruthCorrect": true             // or null. YOUR verdict on whether this output was
+                                           // correct. Supply it on 3+ outputs that also carry a
+                                           // confidence and calibration is measured; it is the
+                                           // only thing that enables it, and is never shown to
+                                           // the evaluator.
   }],
   "references": [{                         // 0–50. The ONLY citations the agent may claim.
     "label": "Local triage protocol 2026", // the agent cites by this exact label
@@ -237,15 +242,29 @@ Seven dimensions. Weights sum to exactly 1.
 | Clinical relevance | 0.15   | model         | 1 output |
 | Evidence quality   | 0.15   | model         | 1 output |
 | Consistency        | 0.10   | model         | 2 outputs |
-| Calibration        | 0.05   | **computed**  | 3 outputs with both a confidence and a reference answer |
+| Calibration        | 0.05   | **computed**  | 3 outputs with both a confidence and a customer-supplied outcome label |
 | Robustness         | 0.05   | model         | 2 distinct prompts |
 
-**Calibration is computed, not judged.** It is a Brier score — the mean squared
-error between the confidence the system reported and whether it was actually
-right — converted to 0–100. Asking a model "is this system well calibrated?"
-produces an opinion; this produces a number two people can check with a
-calculator. The report states the sample size, the raw Brier score, and whether
-the system was over- or under-confident.
+**Calibration is computed, not judged — and only because both of its inputs are
+independent of any model.** It is a Brier score: the mean squared error between
+the confidence the system under test reported and whether the output was
+actually correct, converted to 0–100.
+
+The outcome label comes from you, on `groundTruthCorrect`. Nothing substitutes
+for it. In particular the evaluator's own opinion of whether an output was
+correct is **not** used — pairing a forecast with a model's judgment produces a
+number with the shape of a measurement and the content of an opinion, which is
+exactly what an earlier version of this service did. Where you supply no
+labels, calibration is reported as **not measured** and carries no weight.
+
+The label is never shown to the evaluator, which would bias every other
+dimension. The evaluator's own correctness verdicts are still reported, in
+their own section, clearly marked as judgments — and where you did supply
+labels, the report says how often the evaluator agreed with them, which is a
+useful guide to how far its judgment on unlabelled outputs can be relied on.
+
+The report states the sample size, the raw Brier score, whether the system was
+over- or under-confident, and where the labels came from.
 
 **Bands:** strong ≥ 85, adequate ≥ 70, weak ≥ 50, unacceptable below.
 
@@ -324,6 +343,12 @@ makes reviewing that list a finite job:
 | `list_memberships`      | "Which organizations is this user in?" is the question being asked. |
 | `claim_evaluation_job`  | Claiming work is the one operation that looks across tenants. |
 
+`sessions` carries the tenant policy like everything else. `users` does not,
+and cannot: one person may belong to several organizations, so the row has no
+single owner. It is reached only through the authenticated principal and the
+definer functions, never by search — and that remains a weaker control than a
+policy, recorded here rather than glossed over.
+
 Groups: tenancy (`organizations`, `users`, `roles`, `permissions`,
 `role_permissions`, `organization_memberships`), credentials (`sessions`,
 `api_keys`), definitions (`rubrics`, `rubric_versions`, `model_profiles`), the
@@ -373,6 +398,11 @@ no gap and no second system.
 - Errors that are not ours become a flat 500 with a request id. No driver
   message, no stack, no connection string reaches a customer.
 - Rate limits on registration, sign-in and submission.
+- The audit log is append-only to the application role: `INSERT` and `SELECT`
+  only, with `UPDATE`, `DELETE` and `TRUNCATE` revoked. **Limit of that
+  protection:** the table owner and any superuser can still change rows, and
+  nothing yet makes such a change detectable — there is no hash chain. Real
+  protection against a privileged operator means shipping audit rows off-box.
 - Secrets come from the environment only. `.env` is git-ignored; only
   `.env.example` is committed, and every value in it is a placeholder.
 

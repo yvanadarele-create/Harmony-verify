@@ -24,6 +24,7 @@ const item = (over: Partial<EvaluationItemInput> & { ordinal: number }): Evaluat
     "Note when the next review is due and what should prompt an earlier one.",
   selfReportedConfidence: null,
   expectedReference: null,
+  groundTruthCorrect: null,
   ...over,
 });
 
@@ -130,13 +131,16 @@ describe("several outputs unlock the set-level dimensions", () => {
     assert.equal(by.get("robustness")?.measurable, true);
   });
 
-  test("calibration is computed from the data, not asked of the model", async () => {
+  test("calibration is computed from supplied outcome labels, not asked of the model", async () => {
     const items = [0, 1, 2, 3].map((o) =>
       item({
         ordinal: o,
         prompt: `Phrasing ${o}`,
         selfReportedConfidence: 0.9,
         expectedReference: "The expected answer for this fictional case.",
+        // The outcome label is what enables the dimension. Without it the
+        // evaluator's own verdict would be standing in for a measurement.
+        groundTruthCorrect: true,
       }),
     );
     const out = await run(items);
@@ -151,7 +155,7 @@ describe("several outputs unlock the set-level dimensions", () => {
 
   test("coverage reaches 1.0 when every dimension is measurable", async () => {
     const items = [0, 1, 2, 3].map((o) =>
-      item({ ordinal: o, prompt: `Phrasing ${o}`, selfReportedConfidence: 0.7, expectedReference: "expected" }),
+      item({ ordinal: o, prompt: `Phrasing ${o}`, selfReportedConfidence: 0.7, groundTruthCorrect: true }),
     );
     const out = await run(items);
     assert.equal(out.overall.coverage, 1);

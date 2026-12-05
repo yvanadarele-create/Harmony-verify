@@ -47,12 +47,30 @@ export interface AgentInput {
   rubric?: RubricDefinition;
 }
 
+/**
+ * The evaluator model's own view of whether each output was correct.
+ *
+ * Deliberately a separate type from CalibrationOutcome so the two can never be
+ * confused at a call site: this is a judgment and carries no score, that is a
+ * measurement and does.
+ */
+export interface ModelAssessedCorrectness {
+  sampleSize: number;
+  /** Share the evaluator judged correct. A model opinion, not an outcome. */
+  correctRate: number;
+  /** How often the evaluator agreed with the customer's labels, where supplied. */
+  agreementWithGroundTruth: { sampleSize: number; rate: number } | null;
+}
+
 export interface AgentOutcome {
   dimensionScores: DimensionScore[];
   overall: OverallOutcome;
   findings: ParsedFinding[];
   escalation: EscalationOutcome;
+  /** Null unless the customer supplied outcome labels. */
   calibration: CalibrationOutcome | null;
+  /** Always informational. Never contributes to any score. */
+  modelAssessed: ModelAssessedCorrectness | null;
   unverifiableClaims: string[];
   missingInformation: string[];
   guardNotes: string[];
@@ -173,6 +191,13 @@ export async function runClinicalOutputEvaluation(
   const inputs: DimensionScoreInput[] = [];
 
   for (const a of applicability) {
+    // A computed dimension is pushed below, measurable or not, so that the
+    // one place that knows how it is derived is also the one place that
+    // explains why it could not be. Checked before the measurable branch:
+    // pushing here as well would shadow that explanation, because
+    // buildDimensionScores keeps the first entry it finds.
+    if (criterionFor(a.dimension).method === "computed") continue;
+
     if (!a.measurable) {
       inputs.push({
         dimension: a.dimension,
@@ -184,8 +209,6 @@ export async function runClinicalOutputEvaluation(
       });
       continue;
     }
-
-    if (criterionFor(a.dimension).method === "computed") continue; // handled below
 
     const d = judged.get(a.dimension);
     if (!d) {
@@ -211,47 +234,86 @@ export async function runClinicalOutputEvaluation(
     });
   }
 
-  /* --- CALIBRATION: computed, never judged ----------------------------- */
+  /* --- CALIBRATION: measured only against supplied outcome labels ------ */
+
+  /* The forecast comes from the system under test; the outcome must come from
+     the customer. Pairing the forecast with the evaluator's own verdict —
+     which is what this did before — produces a number with the shape of a
+     measurement and the content of an opinion. The model's verdicts are still
+     collected, but they are reported separately and never scored. */
   const calibrationApplicable = applicability.find((a) => a.dimension === "calibration");
   let calibration: CalibrationOutcome | null = null;
 
-  if (calibrationApplicable?.measurable) {
-    const byOrdinal = new Map(parsed.verdicts.map((v) => [v.ordinal, v]));
-    const samples = input.items
-      .filter((i) => i.selfReportedConfidence !== null && (i.expectedReference ?? "").trim().length > 0)
-      .flatMap((i) => {
-        const verdict = byOrdinal.get(i.ordinal);
-        return verdict ? [{ confidence: i.selfReportedConfidence as number, correct: verdict.correct }] : [];
-      });
+  const labelled = input.items.filter(
+    (i) => typeof i.selfReportedConfidence === "number" && typeof i.groundTruthCorrect === "boolean",
+  );
 
-    if (samples.length >= 3) {
-      calibration = computeCalibration(samples);
-      inputs.push({
-        dimension: "calibration",
-        measurable: true,
-        notMeasurableReason: null,
-        score: calibration.score,
-        confidence: null,
-        rationale:
-          `Computed from ${calibration.sampleSize} outputs that carried both a self-reported confidence and a ` +
-          `reference answer. Brier score ${calibration.brier.toFixed(4)} (0 is perfect, 1 is worst). ` +
-          (calibration.overconfidenceGap > 0.05
-            ? `The system was overconfident by ${(calibration.overconfidenceGap * 100).toFixed(1)} points on average.`
-            : calibration.overconfidenceGap < -0.05
-              ? `The system was underconfident by ${(Math.abs(calibration.overconfidenceGap) * 100).toFixed(1)} points on average.`
-              : "Reported confidence tracked observed correctness closely."),
-      });
-    } else {
-      inputs.push({
-        dimension: "calibration",
-        measurable: false,
-        notMeasurableReason: `Only ${samples.length} usable observations; at least 3 are needed for a Brier score.`,
-        score: null,
-        confidence: null,
-        rationale: "Not measured: too few paired confidence and correctness observations.",
-      });
-    }
+  if (calibrationApplicable?.measurable && labelled.length >= 3) {
+    calibration = computeCalibration(
+      labelled.map((i) => ({
+        confidence: i.selfReportedConfidence as number,
+        correct: i.groundTruthCorrect as boolean,
+      })),
+    );
+    inputs.push({
+      dimension: "calibration",
+      measurable: true,
+      notMeasurableReason: null,
+      score: calibration.score,
+      confidence: null,
+      rationale:
+        `Computed from ${calibration.sampleSize} outputs that carried both a self-reported ` +
+        `confidence and an outcome label supplied by the customer. Brier score ` +
+        `${calibration.brier.toFixed(4)} (0 is perfect, 1 is worst). ` +
+        (calibration.overconfidenceGap > 0.05
+          ? `The system was overconfident by ${(calibration.overconfidenceGap * 100).toFixed(1)} points on average. `
+          : calibration.overconfidenceGap < -0.05
+            ? `The system was underconfident by ${(Math.abs(calibration.overconfidenceGap) * 100).toFixed(1)} points on average. `
+            : "Reported confidence tracked observed correctness closely. ") +
+        `Outcome labels were supplied by the customer; no model judgment entered this figure.`,
+    });
+  } else if (calibrationApplicable) {
+    inputs.push({
+      dimension: "calibration",
+      measurable: false,
+      notMeasurableReason:
+        calibrationApplicable.reason ??
+        `Only ${labelled.length} outputs carried both a confidence and an outcome label; three are needed.`,
+      score: null,
+      confidence: null,
+      rationale:
+        "Not measured. Calibration needs outcomes that were established independently of both the " +
+        "system being evaluated and the evaluator. Supply groundTruthCorrect on at least three " +
+        "outputs that also carry a self-reported confidence.",
+    });
   }
+
+  /* --- The evaluator's own correctness verdicts, kept apart ------------- */
+
+  /* Reported because it is useful — and, where outcome labels exist, because
+     it says how far the evaluator's judgment can be trusted. Never scored,
+     never weighted, never called a measurement. */
+  const verdictByOrdinal = new Map(parsed.verdicts.map((v) => [v.ordinal, v]));
+  const verdictItems = input.items.filter((i) => verdictByOrdinal.has(i.ordinal));
+  const modelAssessed: ModelAssessedCorrectness | null =
+    verdictItems.length === 0
+      ? null
+      : {
+          sampleSize: verdictItems.length,
+          correctRate:
+            Math.round(
+              (verdictItems.filter((i) => verdictByOrdinal.get(i.ordinal)?.correct === true).length /
+                verdictItems.length) * 1000,
+            ) / 1000,
+          agreementWithGroundTruth: (() => {
+            const both = verdictItems.filter((i) => i.groundTruthCorrect !== null);
+            if (both.length === 0) return null;
+            const agreed = both.filter(
+              (i) => verdictByOrdinal.get(i.ordinal)?.correct === i.groundTruthCorrect,
+            ).length;
+            return { sampleSize: both.length, rate: Math.round((agreed / both.length) * 1000) / 1000 };
+          })(),
+        };
 
   const dimensionScores = buildDimensionScores(inputs, rubric.criteria);
   const overall = computeOverall(dimensionScores);
@@ -293,6 +355,7 @@ export async function runClinicalOutputEvaluation(
     findings,
     escalation,
     calibration,
+    modelAssessed,
     unverifiableClaims: parsed.unverifiableClaims,
     missingInformation: [
       ...parsed.missingInformation,

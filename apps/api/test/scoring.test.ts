@@ -25,6 +25,7 @@ const item = (over: Partial<EvaluationItemInput> = {}): EvaluationItemInput => (
   output: "Record onset, character, radiation and associated symptoms. Escalate if red flags are present.",
   selfReportedConfidence: null,
   expectedReference: null,
+  groundTruthCorrect: null,
   ...over,
 });
 
@@ -66,9 +67,21 @@ describe("applicability — a dimension is only scored when the input supports i
     assert.equal(assessApplicability(items, []).find((x) => x.dimension === "robustness")?.measurable, true);
   });
 
-  test("calibration needs three items carrying both a confidence and a reference answer", () => {
-    const withBoth = (o: number) =>
+  test("calibration needs three items carrying both a confidence and an outcome label", () => {
+    // A reference answer is material the evaluator reads; it is not a verdict.
+    // Treating its presence as one is what let a model's opinion be reported
+    // as a measurement, so it no longer qualifies an item on its own.
+    const refOnly = (o: number) =>
       item({ ordinal: o, selfReportedConfidence: 0.8, expectedReference: "reference answer" });
+    assert.equal(
+      assessApplicability([refOnly(0), refOnly(1), refOnly(2), refOnly(3)], [])
+        .find((x) => x.dimension === "calibration")?.measurable,
+      false,
+      "a reference answer must not qualify an item for calibration",
+    );
+
+    const withBoth = (o: number) =>
+      item({ ordinal: o, selfReportedConfidence: 0.8, groundTruthCorrect: true });
 
     assert.equal(
       assessApplicability([withBoth(0), withBoth(1)], []).find((x) => x.dimension === "calibration")?.measurable,
@@ -81,8 +94,8 @@ describe("applicability — a dimension is only scored when the input supports i
     );
   });
 
-  test("a confidence without a reference answer does not count towards calibration", () => {
-    const items = [0, 1, 2].map((o) => item({ ordinal: o, selfReportedConfidence: 0.9, expectedReference: null }));
+  test("a confidence without an outcome label does not count towards calibration", () => {
+    const items = [0, 1, 2].map((o) => item({ ordinal: o, selfReportedConfidence: 0.9, groundTruthCorrect: null }));
     assert.equal(
       assessApplicability(items, []).find((x) => x.dimension === "calibration")?.measurable,
       false,

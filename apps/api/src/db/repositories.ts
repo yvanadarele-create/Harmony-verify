@@ -295,6 +295,8 @@ export interface NewEvaluationItem {
   output: string;
   selfReportedConfidence: number | null;
   expectedReference: string | null;
+  /** The customer's own outcome label. The only admissible calibration truth. */
+  groundTruthCorrect: boolean | null;
 }
 
 export interface NewEvaluationReference {
@@ -355,9 +357,11 @@ export async function createEvaluation(tx: OrgScope, input: CreateEvaluationInpu
   for (const item of input.items) {
     await tx.query(
       `INSERT INTO evaluation_items
-         (evaluation_request_id, organization_id, ordinal, prompt, output, self_reported_confidence, expected_reference)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [id, tx.organizationId, item.ordinal, item.prompt, item.output, item.selfReportedConfidence, item.expectedReference],
+         (evaluation_request_id, organization_id, ordinal, prompt, output,
+          self_reported_confidence, expected_reference, ground_truth_correct)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, tx.organizationId, item.ordinal, item.prompt, item.output,
+       item.selfReportedConfidence, item.expectedReference, item.groundTruthCorrect],
     );
   }
 
@@ -414,7 +418,8 @@ export async function listEvaluations(
 
 export async function loadEvaluationItems(tx: OrgScope, evaluationId: string) {
   const { rows } = await tx.query<Record<string, unknown>>(
-    `SELECT id, ordinal, prompt, output, self_reported_confidence, expected_reference
+    `SELECT id, ordinal, prompt, output, self_reported_confidence, expected_reference,
+            ground_truth_correct
        FROM evaluation_items WHERE evaluation_request_id = $1 ORDER BY ordinal`,
     [evaluationId],
   );
@@ -425,6 +430,7 @@ export async function loadEvaluationItems(tx: OrgScope, evaluationId: string) {
     output: r["output"] as string,
     selfReportedConfidence: (r["self_reported_confidence"] as number | null) ?? null,
     expectedReference: (r["expected_reference"] as string | null) ?? null,
+    groundTruthCorrect: (r["ground_truth_correct"] as boolean | null) ?? null,
   }));
 }
 

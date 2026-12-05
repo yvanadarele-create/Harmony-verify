@@ -76,6 +76,12 @@ export interface ReportDocument {
     evidence: { kind: string; locator: string | null; note: string };
   }[];
   humanReview: { required: boolean; reasons: string[] };
+  /** Reported apart from the scored dimensions, because it is a judgment. */
+  modelAssessedCorrectness: {
+    sampleSize: number;
+    correctRate: number;
+    agreementWithGroundTruth: { sampleSize: number; rate: number } | null;
+  } | null;
   missingInformation: string[];
   unverifiableClaims: string[];
   limitations: readonly string[];
@@ -124,7 +130,10 @@ export function buildReportDocument(
       score: d.score,
       weight: d.weight,
       confidence: d.confidence,
-      method: d.method === "computed" ? "computed from the data" : "model judgment",
+      method:
+        d.method === "computed"
+          ? "computed from customer-supplied outcome labels"
+          : "model judgment",
       rationale: d.rationale,
       notMeasuredReason: d.notMeasurableReason,
     })),
@@ -140,6 +149,7 @@ export function buildReportDocument(
       evidence: { kind: f.evidence.kind, locator: f.evidence.locator, note: f.evidence.note },
     })),
     humanReview: { required: outcome.escalation.required, reasons: outcome.escalation.reasons },
+    modelAssessedCorrectness: outcome.modelAssessed,
     missingInformation: outcome.missingInformation,
     unverifiableClaims: outcome.unverifiableClaims,
     limitations: rubric.limits,
@@ -246,6 +256,30 @@ export function renderReportText(doc: ReportDocument): string {
     L.push("CLAIMS THAT COULD NOT BE VERIFIED");
     rule();
     for (const c of doc.unverifiableClaims) L.push(wrap(`- ${c}`));
+    L.push("");
+  }
+
+  if (doc.modelAssessedCorrectness) {
+    const m = doc.modelAssessedCorrectness;
+    rule("=");
+    L.push("THE EVALUATOR'S OWN CORRECTNESS JUDGMENTS");
+    rule();
+    L.push(
+      wrap(
+        `Across ${m.sampleSize} output(s) the evaluator judged ${(m.correctRate * 100).toFixed(0)}% correct. ` +
+          `This is a model judgment, not a measurement. It is reported for information, carries no weight, ` +
+          `and is not used to calculate calibration or any other score.`,
+      ),
+    );
+    if (m.agreementWithGroundTruth) {
+      L.push(
+        wrap(
+          `Where you supplied outcome labels (${m.agreementWithGroundTruth.sampleSize} output(s)), the ` +
+            `evaluator agreed with them ${(m.agreementWithGroundTruth.rate * 100).toFixed(0)}% of the time. ` +
+            `Treat that as a guide to how far its judgment on unlabelled outputs can be relied on.`,
+        ),
+      );
+    }
     L.push("");
   }
 

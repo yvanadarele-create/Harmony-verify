@@ -9,6 +9,7 @@ import {
   failJob,
   findEvaluation,
   findModelProfile,
+  findResult,
   loadEvaluationItems,
   loadEvaluationReferences,
   recordAudit,
@@ -71,9 +72,10 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
 
     log.info("job claimed", { jobId: job.id, kind: job.kind, attempt: job.attempts });
     try {
-      await processJob(job, deps, provider, log);
-      await deps.db.withOrg(job.organizationId, (tx) => completeJob(tx, job.id));
-      log.info("job completed", { jobId: job.id });
+      // processJob marks the job complete inside the same transaction that
+      // writes the result, so there is no window between the two.
+      const outcome = await processJob(job, deps, provider, log);
+      log.info("job completed", { jobId: job.id, outcome });
     } catch (err) {
       await handleFailure(job, err, deps, log);
     }
@@ -107,26 +109,74 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
   };
 }
 
+type JobOutcome = "evaluated" | "already-evaluated" | "orphaned" | "not-runnable";
+
+/**
+ * Runs one job.
+ *
+ * Two properties this has to hold, and previously did not:
+ *
+ *   **Atomic completion.** The result, the report, the evaluation's status and
+ *   the job's own completion commit together. Before, the job was completed in
+ *   a separate transaction, so a worker dying in between left the job in
+ *   `processing`; the stale-reclaim then reran a finished evaluation, paid for
+ *   a second model call, and ended with the evaluation marked `failed`.
+ *
+ *   **Idempotence.** A job for an evaluation that already has a result does no
+ *   work at all. That is the same crash window seen from the other side: the
+ *   reclaim is correct behaviour, so the rerun has to be harmless rather than
+ *   prevented.
+ */
 async function processJob(
   job: ClaimedJob,
   deps: WorkerDeps,
   provider: CompletionProvider,
   log: Logger,
-): Promise<void> {
+): Promise<JobOutcome> {
   const loaded = await deps.db.withOrg(job.organizationId, async (tx) => {
     const evaluation = await findEvaluation(tx, job.evaluationRequestId);
-    if (!evaluation) return null;
+    if (!evaluation) return { kind: "orphaned" as const };
+
+    // Has this already been done? If a previous attempt committed its result
+    // and then died before completing the job, there is nothing left to do and
+    // nothing to pay for.
+    const existing = await findResult(tx, evaluation.id);
+    if (existing) {
+      await completeJob(tx, job.id);
+      if (evaluation.status !== "completed") {
+        // The result landed but the status did not, or a later attempt moved
+        // it. Either way the evaluation is finished.
+        await setEvaluationStatus(tx, evaluation.id, "completed");
+      }
+      return { kind: "already-evaluated" as const };
+    }
+
+    // A cancelled evaluation must not be revived by a job that outlived it.
+    if (evaluation.status === "cancelled" || evaluation.status === "failed") {
+      await completeJob(tx, job.id);
+      return { kind: "not-runnable" as const, status: evaluation.status };
+    }
+
     await setEvaluationStatus(tx, evaluation.id, "running");
     const [items, references] = await Promise.all([
       loadEvaluationItems(tx, evaluation.id),
       loadEvaluationReferences(tx, evaluation.id),
     ]);
-    return { evaluation, items, references };
+    return { kind: "run" as const, evaluation, items, references };
   });
 
-  if (!loaded) {
+  if (loaded.kind === "orphaned") {
     log.warn("job references an evaluation that no longer exists", { jobId: job.id });
-    return;
+    await deps.db.withOrg(job.organizationId, (tx) => completeJob(tx, job.id));
+    return "orphaned";
+  }
+  if (loaded.kind === "already-evaluated") {
+    log.info("job skipped: this evaluation already has a result", { jobId: job.id });
+    return "already-evaluated";
+  }
+  if (loaded.kind === "not-runnable") {
+    log.info("job skipped: the evaluation is no longer runnable", { jobId: job.id, status: loaded.status });
+    return "not-runnable";
   }
 
   const rates = await deps.db.withSystem(async (tx) => {
@@ -154,8 +204,9 @@ async function processJob(
     },
   );
 
-  // Result, report and status in one transaction: a customer never sees a
-  // completed evaluation whose report is missing.
+  // Result, report, status and the job's own completion in one transaction.
+  // A customer never sees a completed evaluation whose report is missing, and
+  // a crash can no longer leave a finished evaluation looking unfinished.
   await deps.db.withOrg(job.organizationId, async (tx) => {
     const labelToId = new Map(loaded.references.map((r) => [r.label, r.id]));
     await saveResult(tx, loaded.evaluation.id, loaded.evaluation.rubricVersionId, outcome, labelToId);
@@ -190,7 +241,10 @@ async function processJob(
         model: outcome.model,
       },
     });
+    await completeJob(tx, job.id);
   });
+
+  return "evaluated";
 }
 
 async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, log: Logger): Promise<void> {

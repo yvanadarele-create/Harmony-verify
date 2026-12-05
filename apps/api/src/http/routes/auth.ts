@@ -66,25 +66,24 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
       });
 
     const { token, tokenHash } = newSessionToken();
-    await deps.db.withSystem((tx) =>
-      createSession(tx, {
+    // One scoped transaction for both: the session row and the audit line
+    // belong to the organization that was just created.
+    await deps.db.withOrg(result.organizationId, async (tx) => {
+      await createSession(tx, {
         userId: result.userId,
         organizationId: result.organizationId,
         tokenHash,
         expiresAt: new Date(Date.now() + ttlSeconds * 1000),
-      }),
-    );
-
-    await deps.db.withOrg(result.organizationId, (tx) =>
-      recordAudit(tx, {
+      });
+      await recordAudit(tx, {
         actorType: "user",
         actorId: result.userId,
         action: "organization.register",
         targetType: "organization",
         targetId: result.organizationId,
         outcome: "allowed",
-      }),
-    );
+      });
+    });
 
     sendData(
       ctx.res,
@@ -125,24 +124,23 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
     }
 
     const { token, tokenHash } = newSessionToken();
-    await deps.db.withSystem((tx) =>
-      createSession(tx, {
+    await deps.db.withOrg(chosen.organizationId, async (tx) => {
+      await createSession(tx, {
         userId: user.id,
         organizationId: chosen.organizationId,
         tokenHash,
         expiresAt: new Date(Date.now() + ttlSeconds * 1000),
-      }),
-    );
-    await deps.db.withSystem((tx) =>
-      tx.query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [user.id]),
-    );
-    await deps.db.withOrg(chosen.organizationId, (tx) =>
-      recordAudit(tx, {
+      });
+      await recordAudit(tx, {
         actorType: "user",
         actorId: user.id,
         action: "auth.sign_in",
         outcome: "allowed",
-      }),
+      });
+    });
+    // users carries no tenant policy, so this one stays unscoped.
+    await deps.db.withSystem((tx) =>
+      tx.query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [user.id]),
     );
 
     sendData(
@@ -164,7 +162,9 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
     if (token) {
       const resolved = await deps.db.withSystem((tx) => resolveSession(tx, sha256(token)));
       if (resolved?.sessionId) {
-        await deps.db.withSystem((tx) => revokeSession(tx, resolved.sessionId as string));
+        await deps.db.withOrg(resolved.organizationId, (tx) =>
+          revokeSession(tx, resolved.sessionId as string),
+        );
       }
     }
     sendData(ctx.res, 200, { signedOut: true }, { "set-cookie": clearedSessionCookie(deps.config.cookieSecure) });

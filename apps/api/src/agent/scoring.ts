@@ -19,7 +19,18 @@ export interface EvaluationItemInput {
   prompt: string | null;
   output: string;
   selfReportedConfidence: number | null;
+  /** Reference material for judging accuracy. NOT an outcome label. */
   expectedReference: string | null;
+  /**
+   * The independently established outcome, supplied by the customer: was this
+   * output actually correct?
+   *
+   * This is the only admissible ground truth for calibration. A reference
+   * answer is not a substitute — it is material the evaluator reads, and
+   * treating its presence as a verdict is how a model's opinion came to be
+   * reported as a measurement.
+   */
+  groundTruthCorrect: boolean | null;
 }
 
 export interface ReferenceInput {
@@ -46,8 +57,15 @@ export function assessApplicability(
   const distinctPrompts = new Set(
     items.map((i) => (i.prompt ?? "").trim()).filter((p) => p.length > 0),
   ).size;
+  // Both halves must be present: a forecast, and an outcome that was not
+  // produced by the thing being evaluated or by the thing evaluating it.
+  //
+  // `typeof === "boolean"` rather than `!== null`. An absent field arrives as
+  // undefined, which passes a null check and then reads as false downstream —
+  // inventing an outcome label out of a missing one. The type says this
+  // cannot happen; a JSON body deserialised at runtime says otherwise.
   const calibratable = items.filter(
-    (i) => i.selfReportedConfidence !== null && (i.expectedReference ?? "").trim().length > 0,
+    (i) => typeof i.selfReportedConfidence === "number" && typeof i.groundTruthCorrect === "boolean",
   ).length;
 
   return criteria.map((c) => {
@@ -70,13 +88,16 @@ export function assessApplicability(
           `${distinctPrompts} supplied.`,
       };
     }
-    if (r.minCalibratableItems !== undefined && calibratable < r.minCalibratableItems) {
+    if (r.minGroundTruthItems !== undefined && calibratable < r.minGroundTruthItems) {
       return {
         dimension: c.key,
         measurable: false,
         reason:
-          `Needs at least ${r.minCalibratableItems} outputs carrying both a self-reported ` +
-          `confidence and a reference answer; ${calibratable} supplied.`,
+          `Needs at least ${r.minGroundTruthItems} outputs carrying both a self-reported ` +
+          `confidence and an independently established outcome label ` +
+          `(groundTruthCorrect); ${calibratable} supplied. Harmony Verify does not ` +
+          `substitute its own evaluator's opinion for an outcome label, so without ` +
+          `them calibration cannot be measured.`,
       };
     }
     if (r.needsReferences === true && references.length === 0) {
@@ -91,7 +112,10 @@ export function assessApplicability(
 export interface CalibrationInput {
   /** The system's own stated confidence, 0..1. */
   confidence: number;
-  /** Whether the claim turned out to be right. */
+  /**
+   * The independently established outcome. Must come from
+   * `EvaluationItemInput.groundTruthCorrect` — never from a model verdict.
+   */
   correct: boolean;
 }
 
@@ -108,12 +132,25 @@ export interface CalibrationOutcome {
  * what actually happened. 0 is perfect and 1 is maximally wrong, so the
  * reported score is (1 - brier) * 100.
  *
- * This is computed rather than judged on purpose. Asking a model "is this
- * system well calibrated?" produces an opinion; this produces a measurement
- * that two people can check with a calculator.
+ * Computed rather than judged — but only genuinely so because both inputs are
+ * independent of any model: the forecast comes from the system under test and
+ * the outcome from the customer. Pair a forecast with an evaluator's opinion
+ * instead and the arithmetic still works while the number means nothing, which
+ * is exactly the defect this signature now makes hard to reintroduce.
  */
 export function computeCalibration(samples: readonly CalibrationInput[]): CalibrationOutcome {
   if (samples.length === 0) throw new Error("Calibration needs at least one sample.");
+  for (const s of samples) {
+    // Refuses rather than coerces. `undefined ? 1 : 0` is 0, so a missing
+    // outcome would quietly become "was wrong" and produce a confident,
+    // meaningless score.
+    if (typeof s.correct !== "boolean") {
+      throw new Error("Calibration needs a boolean outcome for every sample; got " + typeof s.correct + ".");
+    }
+    if (typeof s.confidence !== "number" || !Number.isFinite(s.confidence)) {
+      throw new Error("Calibration needs a numeric confidence for every sample.");
+    }
+  }
   let squared = 0;
   let confidenceSum = 0;
   let correctSum = 0;

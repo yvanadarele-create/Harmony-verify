@@ -20,6 +20,7 @@ const item = (ordinal: number, output: string, prompt = `Phrasing ${ordinal}`): 
   output,
   selfReportedConfidence: null,
   expectedReference: null,
+  groundTruthCorrect: null,
 });
 
 const subject = {
@@ -82,10 +83,13 @@ describe("the report document", () => {
     const items = [0, 1, 2].map((o) => ({
       ...item(o, "Record the reason for review and the agreed plan."),
       selfReportedConfidence: 0.8,
-      expectedReference: "expected",
+      groundTruthCorrect: true,
     }));
     const { doc } = await reportFor("", items);
-    assert.equal(doc.dimensions.find((d) => d.key === "calibration")?.method, "computed from the data");
+    assert.equal(
+      doc.dimensions.find((d) => d.key === "calibration")?.method,
+      "computed from customer-supplied outcome labels",
+    );
     assert.equal(doc.dimensions.find((d) => d.key === "accuracy")?.method, "model judgment");
   });
 
