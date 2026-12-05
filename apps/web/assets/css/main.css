@@ -3327,26 +3327,46 @@ body[data-consent-open="true"] {
   margin: 0;
 }
 
-/* The source is 864x496. Held to that width so it is never upscaled into
-   softness, and the aspect ratio is declared so the row does not jump when the
-   poster arrives. */
+/* A wide panel with the mark centred in it. The ratio is declared so the row
+   never jumps, and the ground is a touch deeper than the section so the gold
+   has something to come out of. */
 .film-stage {
   position: relative;
   max-width: 864px;
   margin-inline: auto;
   aspect-ratio: 864 / 496;
   overflow: hidden;
-  background: #060d1c;
+  background:
+    radial-gradient(60% 80% at 50% 50%, rgba(22, 49, 102, 0.55), transparent 70%),
+    #060d1c;
   border: 1px solid var(--border-gold);
   border-radius: var(--radius);
   box-shadow: 0 30px 90px rgba(3, 8, 20, 0.55);
 }
 
-.film-video {
+.logomark-canvas {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+}
+
+/* Replay is for a second look, so it stays out of the way until the animation
+   has finished or the pointer asks for it. */
+.logomark-stage .film-btn {
+  opacity: 0;
+  transition: opacity 0.35s var(--ease), border-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+
+.logomark-stage[data-state="settled"] .film-btn,
+.logomark-stage:hover .film-btn,
+.logomark-stage .film-btn:focus-visible {
+  opacity: 1;
+}
+
+/* Nothing to replay if the mark never loaded. */
+.logomark-stage[data-state="unavailable"] .film-btn {
+  display: none;
 }
 
 .film-btn {
@@ -3377,35 +3397,12 @@ body[data-consent-open="true"] {
   border-color: var(--border-gold-strong);
 }
 
-/* Out of the way while it runs, back the moment the pointer returns or the
-   keyboard reaches it — the control is never actually gone. */
-.film-stage[data-state="playing"] .film-btn {
-  opacity: 0;
-}
-
-.film-stage[data-state="playing"]:hover .film-btn,
-.film-stage .film-btn:focus-visible {
-  opacity: 1;
-}
-
 .film-btn-icon {
   width: 0;
   height: 0;
   border-style: solid;
   border-width: 5px 0 5px 8px;
   border-color: transparent transparent transparent var(--gold);
-}
-
-.film-stage[data-state="playing"] .film-btn-icon {
-  width: 8px;
-  height: 10px;
-  border: 0;
-  background: linear-gradient(
-    to right,
-    var(--gold) 0 3px,
-    transparent 3px 5px,
-    var(--gold) 5px 8px
-  );
 }
 
 .film-caption {
@@ -3429,7 +3426,7 @@ body[data-consent-open="true"] {
   }
 
   /* No hover on a touch screen, so the control stays put. */
-  .film-stage[data-state="playing"] .film-btn {
+  .logomark-stage .film-btn {
     opacity: 1;
   }
 }
