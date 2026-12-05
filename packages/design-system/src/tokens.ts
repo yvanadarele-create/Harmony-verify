@@ -29,6 +29,10 @@ export const tokenGroups: readonly TokenGroup[] = [
       ["navy", "#101B36"],
       ["navy-mid", "#163166"],
       ["navy-light", "#1E3A78"],
+      ["slate", "#263F66", "Secondary surface. Diagrams and feature bands sit here, between the dark spine and the light sections."],
+      ["steel", "#45658A", "Depth inside diagrams and the second chart series. 1.75:1 on slate — a surface and a stroke, never text."],
+      ["warm", "#F8F7F3", "Light section ground. Evidence, method, tables, documentation."],
+      ["cool", "#E8EDF3", "The second light tone, for panels and specimens inset on warm."],
       ["paper", "#EDF1F7", "Clinical documents rendered inside the UI — a content surface, not brand chrome."],
     ],
   },
@@ -39,6 +43,8 @@ export const tokenGroups: readonly TokenGroup[] = [
       ["gold-light", "#E8C97A"],
       ["gold-dark", "#A8842A"],
       ["gold-grad", "linear-gradient(135deg, #D4AF37 0%, #A8842A 100%)"],
+      ["champagne", "#D2B477", "The accent on light ground — fills, rules, diagram strokes. 1.86:1 on warm, so never text there."],
+      ["bronze", "#7A5F22", "Gold when it has to BE text on a light ground: 5.62:1 on warm, 5.12:1 on cool."],
     ],
   },
   {
@@ -46,6 +52,9 @@ export const tokenGroups: readonly TokenGroup[] = [
     tokens: [
       ["foreground", "#E9EDF5"],
       ["muted-foreground", "#8595B0", "AA on navy-deep (6.11) and navy (5.62). On navy-mid it is 4.16 — use foreground there."],
+      ["graphite", "#172638", "Body text on warm and cool — 14.29:1 and 13.01:1."],
+      ["graphite-2", "#4A5A6E", "Secondary text on light — 6.58:1 on warm, 5.99:1 on cool."],
+      ["on-slate-2", "#A9B8CE", "Secondary text on slate. muted-foreground is 3.49:1 there and fails; this is 5.26:1."],
       ["text-on-paper", "#101B36"],
       ["text-on-paper-2", "rgba(16, 27, 54, 0.68)"],
     ],
@@ -56,6 +65,8 @@ export const tokenGroups: readonly TokenGroup[] = [
       ["border", "#172F55"],
       ["border-gold", "rgba(212, 175, 55, 0.22)"],
       ["border-gold-strong", "rgba(212, 175, 55, 0.4)"],
+      ["border-on-light", "rgba(23, 38, 56, 0.14)"],
+      ["border-champagne", "rgba(210, 180, 119, 0.55)"],
     ],
   },
   {
@@ -78,11 +89,24 @@ export const tokenGroups: readonly TokenGroup[] = [
     ],
   },
   {
-    label: "Type — Cinzel for display, Inter for body and UI",
+    label: "Type — Newsreader for headings, Cinzel for the wordmark, Inter for body, Plex Mono for data",
     tokens: [
-      ["font-display", '"Cinzel", "Iowan Old Style", Georgia, "Times New Roman", serif'],
+      [
+        "font-display",
+        '"Newsreader", "Iowan Old Style", Georgia, "Times New Roman", serif',
+        "Headings. Replaces Cinzel, which has no true lowercase and forced every heading into capitals.",
+      ],
+      [
+        "font-wordmark",
+        '"Cinzel", "Iowan Old Style", Georgia, "Times New Roman", serif',
+        "The Harmony Verify lockup and brand details only. Kept because it is the mark.",
+      ],
       ["font-sans", '"Inter", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif'],
-      ["font-mono", 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace'],
+      [
+        "font-mono",
+        '"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
+        "Now hosted. It used to fall back to the OS, so record IDs and labels differed per machine.",
+      ],
     ],
   },
   {

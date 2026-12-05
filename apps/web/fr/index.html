@@ -31,7 +31,7 @@
 <link rel="manifest" href="../site.webmanifest">
 <meta name="theme-color" content="#0A1325">
 
-<link rel="preload" href="../assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/newsreader-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/css/main.css">
 
@@ -179,7 +179,7 @@
 <main id="main">
 
   <!-- Hero -->
-  <section class="hero field">
+  <section class="hero field surface surface--ink">
     <div class="wrap hero-inner">
       <div data-reveal="0">
         <a class="hero-globe" href="experts.html"><span class="hero-globe-stage" data-globe="mini" aria-hidden="true"></span>
@@ -251,7 +251,7 @@
     back to an empty field every twelve seconds. film.js handles that, and stands
     down entirely when the visitor has asked for reduced motion.
   -->
-  <section class="film" id="film">
+  <section class="film surface surface--ink" id="film">
     <div class="wrap">
       <div class="film-head" data-reveal="0">
         <p class="eyebrow">L'idée, en un plan</p>
@@ -282,7 +282,7 @@
   </section>
 
   <!-- Brand lockup -->
-  <section class="brand-band">
+  <section class="brand-band surface surface--ink">
     <div class="wrap brand-band-inner">
       <img class="brand-lockup"
            src="../assets/img/harmony-lockup.jpg"
@@ -296,7 +296,7 @@
   </section>
 
   <!-- Commitments band -->
-  <section class="band">
+  <section class="band surface surface--slate">
     <div class="wrap">
       <dl class="band-grid">
         <div class="band-item" data-reveal="0">
@@ -320,7 +320,7 @@
   </section>
 
   <!-- Problem -->
-  <section class="section field">
+  <section class="section field surface surface--ink">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Le problème</p>
@@ -367,7 +367,7 @@
   </section>
 
   <!-- How it works -->
-  <section class="section section--mid section--line">
+  <section class="section section--line surface surface--slate">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Comment ça marche</p>
@@ -376,35 +376,39 @@
           toutes, un échantillon, ou seulement celles que votre propre score de confiance signale.</p>
       </div>
 
-      <div class="grid grid--2">
-        <div class="step-card" data-reveal="0">
-          <div class="step-num">01</div>
-          <h3>Soumettre</h3>
-          <p>Votre application transmet la production de l'IA, le contexte clinique dont elle est issue et
+      <div class="flow" data-reveal="1">
+        <p class="flow-ends"><span>Votre production de modèle entre ici</span>
+          <span>Un enregistrement signé en sort</span></p>
+        <ol class="flow-steps">
+          <li class="flow-step">
+            <span class="flow-num">01</span>
+            <h3>Soumettre</h3>
+            <p>Votre application transmet la production de l'IA, le contexte clinique dont elle est issue et
             la question posée. Un seul appel d'API. Les données de santé peuvent être tokenisées ou
             expurgées avant même de nous parvenir.</p>
-        </div>
-        <div class="step-card" data-reveal="1">
-          <div class="step-num">02</div>
-          <h3>Orienter</h3>
-          <p>Le dossier est apparié à un clinicien à l'ordre vérifié dans la spécialité concernée, avec
+          </li>
+          <li class="flow-step">
+            <span class="flow-num">02</span>
+            <h3>Orienter</h3>
+            <p>Le dossier est apparié à un clinicien à l'ordre vérifié dans la spécialité concernée, avec
             contrôle des conflits d'intérêts et de la charge de travail. Les niveaux d'urgence
             déterminent le délai.</p>
-        </div>
-        <div class="step-card" data-reveal="2">
-          <div class="step-num">03</div>
-          <h3>Vérifier</h3>
-          <p>Le relecteur suit une grille structurée — exactitude factuelle, conformité aux recommandations,
+          </li>
+          <li class="flow-step">
+            <span class="flow-num">03</span>
+            <h3>Vérifier</h3>
+            <p>Le relecteur suit une grille structurée — exactitude factuelle, conformité aux recommandations,
             sécurité, exhaustivité, nuance appropriée — et rattache chaque jugement à la source qui
             l'étaye.</p>
-        </div>
-        <div class="step-card" data-reveal="3">
-          <div class="step-num">04</div>
-          <h3>Restituer</h3>
-          <p>Vous recevez un verdict, les corrections éventuelles, les citations à l'appui et un
+          </li>
+          <li class="flow-step">
+            <span class="flow-num">04</span>
+            <h3>Restituer</h3>
+            <p>Vous recevez un verdict, les corrections éventuelles, les citations à l'appui et un
             enregistrement d'audit signé — via l'API et dans votre tableau de bord. Les désaccords
             sont transmis à un second relecteur.</p>
-        </div>
+          </li>
+        </ol>
       </div>
 
       <div class="btn-row" data-reveal="0">
@@ -413,8 +417,11 @@
     </div>
   </section>
 
-  <!-- Capabilities -->
-  <section class="section field">
+  <!-- What you get. The one long light stretch on the page: this is the
+       evidence, and evidence is read off a document, not off a dark screen.
+       The two record panels inside keep their own dark ground — instruments
+       sitting on the page rather than part of it. -->
+  <section class="section surface surface--warm">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Ce que vous obtenez</p>
@@ -502,7 +509,7 @@
   </section>
 
   <!-- Product preview -->
-  <section class="section field" id="product">
+  <section class="section field surface surface--navy" id="product">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Aperçu du produit</p>
@@ -566,7 +573,7 @@
   </section>
 
   <!-- Who it's for -->
-  <section class="section section--mid section--line">
+  <section class="section section--line surface surface--slate">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Pour qui nous construisons</p>
@@ -612,7 +619,7 @@
   </section>
 
   <!-- Founder note -->
-  <section class="section section--deep section--line">
+  <section class="section section--deep section--line surface surface--ink">
     <div class="wrap cols cols--split">
       <div data-reveal="0">
         <p class="eyebrow">Pourquoi nous existons</p>
@@ -638,7 +645,7 @@
   </section>
 
   <!-- CTA -->
-  <section class="cta field">
+  <section class="cta field surface surface--ink">
     <div class="wrap">
       <img class="cta-mark" src="../assets/img/mark.svg" alt="" width="62" height="62" data-reveal="0">
       <p class="eyebrow" data-reveal="0">Accès anticipé</p>
@@ -669,7 +676,7 @@
   </section>
 
   <!-- Newsletter -->
-  <section class="section section--mid section--line" id="newsletter">
+  <section class="section section--line surface surface--navy" id="newsletter">
     <div class="wrap">
       <div class="news" data-reveal="0">
         <div class="news-head">

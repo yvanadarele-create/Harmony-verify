@@ -6,6 +6,54 @@
 /* --- Fonts (self-hosted: no third-party request, no CDN dependency) ------ */
 
 @font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../fonts/newsreader-var-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../fonts/newsreader-var-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/ibm-plex-mono-400-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/ibm-plex-mono-400-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/ibm-plex-mono-500-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/ibm-plex-mono-500-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
   font-family: 'Cinzel';
   font-style: normal;
   font-weight: 400 700;
@@ -52,6 +100,14 @@
   --navy: #101B36;
   --navy-mid: #163166;
   --navy-light: #1E3A78;
+  /* Secondary surface. Diagrams and feature bands sit here, between the dark spine and the light sections. */
+  --slate: #263F66;
+  /* Depth inside diagrams and the second chart series. 1.75:1 on slate — a surface and a stroke, never text. */
+  --steel: #45658A;
+  /* Light section ground. Evidence, method, tables, documentation. */
+  --warm: #F8F7F3;
+  /* The second light tone, for panels and specimens inset on warm. */
+  --cool: #E8EDF3;
   /* Clinical documents rendered inside the UI — a content surface, not brand chrome. */
   --paper: #EDF1F7;
 
@@ -60,11 +116,21 @@
   --gold-light: #E8C97A;
   --gold-dark: #A8842A;
   --gold-grad: linear-gradient(135deg, #D4AF37 0%, #A8842A 100%);
+  /* The accent on light ground — fills, rules, diagram strokes. 1.86:1 on warm, so never text there. */
+  --champagne: #D2B477;
+  /* Gold when it has to BE text on a light ground: 5.62:1 on warm, 5.12:1 on cool. */
+  --bronze: #7A5F22;
 
   /* Text */
   --foreground: #E9EDF5;
   /* AA on navy-deep (6.11) and navy (5.62). On navy-mid it is 4.16 — use foreground there. */
   --muted-foreground: #8595B0;
+  /* Body text on warm and cool — 14.29:1 and 13.01:1. */
+  --graphite: #172638;
+  /* Secondary text on light — 6.58:1 on warm, 5.99:1 on cool. */
+  --graphite-2: #4A5A6E;
+  /* Secondary text on slate. muted-foreground is 3.49:1 there and fails; this is 5.26:1. */
+  --on-slate-2: #A9B8CE;
   --text-on-paper: #101B36;
   --text-on-paper-2: rgba(16, 27, 54, 0.68);
 
@@ -72,6 +138,8 @@
   --border: #172F55;
   --border-gold: rgba(212, 175, 55, 0.22);
   --border-gold-strong: rgba(212, 175, 55, 0.4);
+  --border-on-light: rgba(23, 38, 56, 0.14);
+  --border-champagne: rgba(210, 180, 119, 0.55);
 
   /* Status — gold carries attention, green resolves, red rejects */
   /* Fills and borders only — 2.71:1 on navy-deep, unreadable as text. */
@@ -88,10 +156,14 @@
   --chart-4: #9B7BD4;
   --chart-5: #FF7B6B;
 
-  /* Type — Cinzel for display, Inter for body and UI */
-  --font-display: "Cinzel", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  /* Type — Newsreader for headings, Cinzel for the wordmark, Inter for body, Plex Mono for data */
+  /* Headings. Replaces Cinzel, which has no true lowercase and forced every heading into capitals. */
+  --font-display: "Newsreader", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  /* The Harmony Verify lockup and brand details only. Kept because it is the mark. */
+  --font-wordmark: "Cinzel", "Iowan Old Style", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Now hosted. It used to fall back to the OS, so record IDs and labels differed per machine. */
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* Rhythm */
   --gutter: clamp(20px, 5vw, 64px);
@@ -251,31 +323,31 @@ a {
 
 /* --- Typography --------------------------------------------------------- */
 
+/* Newsreader is an editorial serif with optical sizes and a true lowercase, so
+   headings get sentence case and the slight negative tracking a modern serif
+   wants. Cinzel, which is Roman capitals and needed positive tracking, is now
+   only the wordmark. */
 h1,
 h2,
 h3,
 h4 {
   font-family: var(--font-display);
   font-weight: 400;
-  line-height: 1.18;
-  /* Cinzel is a Roman capitals face — it needs positive tracking, not the negative
-     tracking a modern serif wants, or the letterforms collide at display sizes. */
-  letter-spacing: 0.012em;
+  line-height: 1.12;
+  letter-spacing: -0.014em;
   text-wrap: balance;
 }
 
-h1,
-h2 {
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
 h1 {
-  font-size: clamp(2.4rem, 5.4vw, 4.35rem);
+  font-size: clamp(2.5rem, 5.6vw, 4.5rem);
+  line-height: 1.04;
+  letter-spacing: -0.021em;
 }
 
 h2 {
-  font-size: clamp(1.85rem, 3.6vw, 3rem);
+  font-size: clamp(1.9rem, 3.7vw, 3.05rem);
+  line-height: 1.08;
+  letter-spacing: -0.018em;
 }
 
 h3 {
@@ -470,7 +542,7 @@ p {
 }
 
 .brand-name {
-  font-family: var(--font-display);
+  font-family: var(--font-wordmark);
   font-size: 1.03rem;
   letter-spacing: 0.02em;
   color: var(--text);
@@ -3359,6 +3431,387 @@ body[data-consent-open="true"] {
   /* No hover on a touch screen, so the control stays put. */
   .film-stage[data-state="playing"] .film-btn {
     opacity: 1;
+  }
+}
+
+
+/* --- Surface system ------------------------------------------------------
+ *
+ * The site used to be one colour. Twelve sections of the home page ran on three
+ * near-identical navies, two of which sit at 1.09:1 — below the point where a
+ * reader sees a boundary at all — so the page read as one undifferentiated
+ * field and scroll depth never felt like progress.
+ *
+ * The fix is not more hairlines. It is a second register: dark carries the
+ * argument, light carries the evidence. A section declares which ground it is
+ * on, and every component inside reads its colours from that ground rather than
+ * from a global. That is what these custom properties are for — place a card,
+ * a table or an eyebrow on any surface and it comes out legible, because the
+ * surface answered for it.
+ *
+ * Each surface must define the whole contract. A partial surface inherits the
+ * previous one's text colour, which is the exact bug this prevents.
+ *
+ *   --sf          the ground itself
+ *   --sf-fg       body text on it
+ *   --sf-fg-2     secondary text, AA or better
+ *   --sf-rule     hairlines and dividers
+ *   --sf-accent   the accent WHEN IT IS TEXT — never champagne on light (1.86:1)
+ *   --sf-mark     the accent as a fill, rule or diagram stroke, where contrast
+ *                 rules do not apply because nothing is read off it
+ */
+
+.surface {
+  background: var(--sf);
+  color: var(--sf-fg);
+}
+
+.surface--ink {
+  --sf: var(--navy-deep);
+  --sf-fg: var(--foreground);
+  --sf-fg-2: var(--muted-foreground);
+  --sf-rule: var(--border);
+  --sf-accent: var(--gold);
+  --sf-mark: var(--gold);
+}
+
+.surface--navy {
+  --sf: var(--navy);
+  --sf-fg: var(--foreground);
+  --sf-fg-2: var(--muted-foreground);
+  --sf-rule: var(--border);
+  --sf-accent: var(--gold);
+  --sf-mark: var(--gold);
+}
+
+/* muted-foreground is 3.49:1 on slate and fails, which is why this surface
+   carries its own secondary text colour at 5.26:1. */
+.surface--slate {
+  --sf: var(--slate);
+  --sf-fg: var(--foreground);
+  --sf-fg-2: var(--on-slate-2);
+  --sf-rule: rgba(233, 237, 245, 0.14);
+  --sf-accent: var(--gold);
+  --sf-mark: var(--champagne);
+}
+
+.surface--warm {
+  --sf: var(--warm);
+  --sf-fg: var(--graphite);
+  --sf-fg-2: var(--graphite-2);
+  --sf-rule: var(--border-on-light);
+  --sf-accent: var(--bronze);
+  --sf-mark: var(--champagne);
+}
+
+.surface--cool {
+  --sf: var(--cool);
+  --sf-fg: var(--graphite);
+  --sf-fg-2: var(--graphite-2);
+  --sf-rule: var(--border-on-light);
+  --sf-accent: var(--bronze);
+  --sf-mark: var(--champagne);
+}
+
+/* Components that follow the ground they are placed on. Each of these had a
+   hard-coded dark-only colour before. */
+.surface h1,
+.surface h2,
+.surface h3,
+.surface h4 {
+  color: var(--sf-fg);
+}
+
+.surface p,
+.surface li,
+.surface dd {
+  color: var(--sf-fg-2);
+}
+
+.surface .lede {
+  color: var(--sf-fg);
+}
+
+.surface .eyebrow {
+  color: var(--sf-accent);
+}
+
+.surface .eyebrow::before {
+  background: var(--sf-mark);
+}
+
+/* Markers, rules and bullets follow the ground too. On ivory, #D4AF37 sits at
+   about 2:1 and looks washed out rather than deliberate; bronze holds. */
+.surface .checklist li::before {
+  border-color: var(--sf-accent);
+}
+
+.surface .checklist li {
+  color: var(--sf-fg-2);
+}
+
+.surface .link-arrow {
+  color: var(--sf-accent);
+}
+
+.surface .tag {
+  color: var(--sf-fg-2);
+  border-color: var(--sf-rule);
+}
+
+.surface .section-head {
+  border-color: var(--sf-rule);
+}
+
+/* On a light ground the gold rule is the section marker, in place of the gold
+   eyebrow text that does the job on dark. */
+.surface--warm .eyebrow::before,
+.surface--cool .eyebrow::before {
+  width: 34px;
+  height: 2px;
+}
+
+/* Driven by the contract rather than by surface name, so each of these also
+   comes out right inside an island that re-declares it. */
+.surface a:not(.btn) {
+  color: var(--sf-accent);
+}
+
+.surface .table-scroll {
+  border-color: var(--sf-rule);
+}
+
+.surface table th {
+  color: var(--sf-fg-2);
+  border-color: var(--sf-rule);
+}
+
+.surface table td {
+  color: var(--sf-fg);
+  border-color: var(--sf-rule);
+}
+
+/* Islands.
+ *
+ * A verification record is a dark instrument, and on an ivory page that is the
+ * point: the document is the page, the instrument sits on it. So it keeps its
+ * own ground and re-declares the whole contract, and everything inside — table
+ * text, chips, links, rules — resolves against dark again instead of inheriting
+ * graphite onto navy, which would be unreadable. */
+.surface--warm .record,
+.surface--cool .record,
+.surface--warm .prev-win,
+.surface--cool .prev-win,
+.surface--warm .note,
+.surface--cool .note {
+  --sf-fg: var(--foreground);
+  --sf-fg-2: var(--muted-foreground);
+  --sf-rule: var(--border);
+  --sf-accent: var(--gold);
+  --sf-mark: var(--gold);
+  color: var(--foreground);
+}
+
+/* The clinical note is the one island that is light on a light page, so it
+   takes the paper contract rather than the dark one. */
+.surface--warm .note,
+.surface--cool .note {
+  --sf-fg: var(--text-on-paper);
+  --sf-fg-2: var(--text-on-paper-2);
+  --sf-rule: rgba(16, 27, 54, 0.14);
+  --sf-accent: var(--bronze);
+  color: var(--text-on-paper);
+}
+
+.surface--warm .btn--ghost,
+.surface--cool .btn--ghost {
+  color: var(--graphite);
+  border-color: rgba(23, 38, 56, 0.28);
+}
+
+.surface--warm .btn--ghost:hover,
+.surface--cool .btn--ghost:hover {
+  border-color: var(--bronze);
+  color: var(--bronze);
+}
+
+.surface--warm .btn--plain,
+.surface--cool .btn--plain {
+  color: var(--graphite);
+}
+
+/* The grid texture is drawn for a dark ground; on light it reads as dirt. */
+.surface--warm.field::before,
+.surface--cool.field::before {
+  display: none;
+}
+
+
+/* --- Flow diagram --------------------------------------------------------
+ *
+ * The four steps were four cards in a 2x2 grid, which says "here are four
+ * things" and not "this is a pipeline". Drawn as a flow it says what it is:
+ * output enters at one end, a signed record leaves at the other, and the
+ * boundary between the customer's system and ours is marked.
+ *
+ * HTML and CSS rather than an SVG, deliberately. The step names and copy stay
+ * real text, so they are selectable, read by a screen reader, picked up by the
+ * translation build, and reflowable — an SVG would have cost all four and
+ * needed a sideways scroller on a phone.
+ */
+
+.flow {
+  margin-top: clamp(30px, 4vw, 46px);
+}
+
+.flow-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sf-fg-2);
+  margin-bottom: 14px;
+}
+
+.flow-ends span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.flow-ends span::before,
+.flow-ends span::last-child {
+  content: "";
+}
+
+.flow-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: flow;
+}
+
+.flow-step {
+  position: relative;
+  counter-increment: flow;
+  padding: 34px clamp(14px, 1.8vw, 24px) 4px;
+  border-left: 1px solid var(--sf-rule);
+  min-width: 0;
+}
+
+.flow-step:last-child {
+  border-right: 1px solid var(--sf-rule);
+}
+
+/* The rail. One line across the whole row, with a node punched onto it at each
+   step, so the eye reads a single path rather than four separate columns. */
+.flow-step::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--sf-mark);
+  opacity: 0.45;
+}
+
+.flow-step::after {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: clamp(14px, 1.8vw, 24px);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--sf);
+  border: 2px solid var(--sf-mark);
+}
+
+/* The last node is filled: that is where the signed record comes out. */
+.flow-step:last-child::after {
+  background: var(--sf-mark);
+}
+
+.flow-num {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: var(--sf-accent);
+  margin-bottom: 9px;
+}
+
+.flow-step h3 {
+  margin: 0 0 9px;
+  font-size: clamp(1.1rem, 1.5vw, 1.35rem);
+  color: var(--sf-fg);
+}
+
+.flow-step p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.62;
+  color: var(--sf-fg-2);
+}
+
+@media (max-width: 900px) {
+  .flow-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .flow-step:nth-child(2n) {
+    border-right: 1px solid var(--sf-rule);
+  }
+
+  .flow-step:nth-child(n + 3) {
+    margin-top: 26px;
+  }
+}
+
+/* On a phone the rail turns and runs down the left edge, which is the same
+   diagram rotated rather than a different one. */
+@media (max-width: 560px) {
+  .flow-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .flow-step {
+    border-left: 1px solid var(--sf-rule);
+    border-right: 0 !important;
+    padding: 2px 0 26px 26px;
+    margin-top: 0 !important;
+  }
+
+  .flow-step:last-child {
+    padding-bottom: 0;
+  }
+
+  .flow-step::before {
+    top: 0;
+    bottom: 0;
+    left: -1px;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+
+  .flow-step::after {
+    top: 4px;
+    left: -6px;
+  }
+
+  .flow-ends {
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 18px;
   }
 }
 
