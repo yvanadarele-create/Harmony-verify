@@ -1,0 +1,288 @@
+import { REPORT_FORMAT_VERSION } from "../agent/prompt.ts";
+import { RUBRIC, type RubricDefinition } from "../agent/rubric.ts";
+import type { AgentOutcome } from "../agent/clinical-output-agent.ts";
+import { SEVERITY_RANK, type Severity } from "../agent/scoring.ts";
+
+/**
+ * The customer-facing report.
+ *
+ * Produced as a structured document and a readable rendering of the same
+ * facts, so the API can serve either without the two drifting apart.
+ *
+ * One rule runs through it: a reader must never have to guess where a number
+ * came from. Every dimension says whether it was measured and how; every
+ * finding says whether a model or a rule or a person produced it; and the
+ * limitations section is part of the report rather than a footnote, because
+ * the things this evaluation cannot tell you are as decision-relevant as the
+ * things it can.
+ */
+
+export interface ReportSubject {
+  evaluationId: string;
+  title: string;
+  systemUnderTest: string;
+  taskContext: string;
+  submittedAt: string;
+  completedAt: string;
+  itemCount: number;
+  referenceCount: number;
+}
+
+export interface ReportDocument {
+  formatVersion: string;
+  evaluation: {
+    id: string;
+    title: string;
+    systemUnderTest: string;
+    submittedAt: string;
+    completedAt: string;
+    outputsEvaluated: number;
+    referencesSupplied: number;
+  };
+  evaluator: {
+    agentVersion: string;
+    provider: string;
+    model: string;
+    modelVersion: string | null;
+    rubricKey: string;
+    rubricVersion: number;
+  };
+  overall: {
+    calculable: boolean;
+    score: number | null;
+    band: string | null;
+    withheldReason: string | null;
+    weightCoverage: number;
+  };
+  dimensions: {
+    key: string;
+    label: string;
+    measured: boolean;
+    score: number | null;
+    weight: number;
+    confidence: number | null;
+    method: string;
+    rationale: string;
+    notMeasuredReason: string | null;
+  }[];
+  findings: {
+    dimension: string;
+    severity: Severity;
+    summary: string;
+    detail: string;
+    quote: string | null;
+    origin: "automated-model" | "automated-rule" | "human-verified";
+    verified: boolean;
+    evidence: { kind: string; locator: string | null; note: string };
+  }[];
+  humanReview: { required: boolean; reasons: string[] };
+  missingInformation: string[];
+  unverifiableClaims: string[];
+  limitations: readonly string[];
+  usage: { inputTokens: number | null; outputTokens: number | null; costCents: number | null };
+}
+
+export function buildReportDocument(
+  subject: ReportSubject,
+  outcome: AgentOutcome,
+  rubric: RubricDefinition = RUBRIC,
+): ReportDocument {
+  const findings = [...outcome.findings].sort(
+    (a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity],
+  );
+
+  return {
+    formatVersion: REPORT_FORMAT_VERSION,
+    evaluation: {
+      id: subject.evaluationId,
+      title: subject.title,
+      systemUnderTest: subject.systemUnderTest,
+      submittedAt: subject.submittedAt,
+      completedAt: subject.completedAt,
+      outputsEvaluated: subject.itemCount,
+      referencesSupplied: subject.referenceCount,
+    },
+    evaluator: {
+      agentVersion: outcome.agentVersion,
+      provider: outcome.provider,
+      model: outcome.model,
+      modelVersion: outcome.modelVersion,
+      rubricKey: outcome.rubricKey,
+      rubricVersion: outcome.rubricVersion,
+    },
+    overall: {
+      calculable: outcome.overall.calculable,
+      score: outcome.overall.score,
+      band: outcome.overall.band,
+      withheldReason: outcome.overall.withheldReason,
+      weightCoverage: outcome.overall.coverage,
+    },
+    dimensions: outcome.dimensionScores.map((d) => ({
+      key: d.dimension,
+      label: d.label,
+      measured: d.measurable,
+      score: d.score,
+      weight: d.weight,
+      confidence: d.confidence,
+      method: d.method === "computed" ? "computed from the data" : "model judgment",
+      rationale: d.rationale,
+      notMeasuredReason: d.notMeasurableReason,
+    })),
+    findings: findings.map((f) => ({
+      dimension: f.dimension,
+      severity: f.severity,
+      summary: f.summary,
+      detail: f.detail,
+      quote: f.quote,
+      origin:
+        f.source === "human" ? "human-verified" : f.source === "rule" ? "automated-rule" : "automated-model",
+      verified: f.source === "human",
+      evidence: { kind: f.evidence.kind, locator: f.evidence.locator, note: f.evidence.note },
+    })),
+    humanReview: { required: outcome.escalation.required, reasons: outcome.escalation.reasons },
+    missingInformation: outcome.missingInformation,
+    unverifiableClaims: outcome.unverifiableClaims,
+    limitations: rubric.limits,
+    usage: {
+      inputTokens: outcome.usage.inputTokens,
+      outputTokens: outcome.usage.outputTokens,
+      costCents: outcome.costMillicents === null ? null : Math.round(outcome.costMillicents / 10) / 100,
+    },
+  };
+}
+
+/** A plain-text rendering of exactly the same document. */
+export function renderReportText(doc: ReportDocument): string {
+  const L: string[] = [];
+  const rule = (ch = "-") => L.push(ch.repeat(72));
+
+  L.push("HARMONY VERIFY — CLINICAL OUTPUT EVALUATION REPORT");
+  rule("=");
+  L.push(`Evaluation:  ${doc.evaluation.id}`);
+  L.push(`Title:       ${doc.evaluation.title}`);
+  L.push(`System:      ${doc.evaluation.systemUnderTest}`);
+  L.push(`Submitted:   ${doc.evaluation.submittedAt}`);
+  L.push(`Completed:   ${doc.evaluation.completedAt}`);
+  L.push(`Outputs:     ${doc.evaluation.outputsEvaluated}   References supplied: ${doc.evaluation.referencesSupplied}`);
+  L.push("");
+  L.push(`Rubric:      ${doc.evaluator.rubricKey} v${doc.evaluator.rubricVersion}`);
+  L.push(`Agent:       ${doc.evaluator.agentVersion}`);
+  L.push(
+    `Evaluator:   ${doc.evaluator.provider} / ${doc.evaluator.model}` +
+      (doc.evaluator.modelVersion ? ` (reported as ${doc.evaluator.modelVersion})` : ""),
+  );
+  L.push("");
+
+  rule("=");
+  L.push("OVERALL");
+  rule();
+  if (doc.overall.calculable) {
+    L.push(`Score: ${doc.overall.score} / 100   Band: ${doc.overall.band}`);
+    L.push(`Based on ${(doc.overall.weightCoverage * 100).toFixed(0)}% of the rubric's total weight.`);
+  } else {
+    L.push("Score: withheld");
+    L.push(wrap(doc.overall.withheldReason ?? ""));
+  }
+  L.push("");
+
+  rule("=");
+  L.push("DIMENSIONS");
+  rule();
+  for (const d of doc.dimensions) {
+    const head = d.measured
+      ? `${pad(d.label, 20)} ${String(d.score).padStart(6)} / 100   weight ${d.weight.toFixed(2)}` +
+        (d.confidence !== null ? `   evaluator confidence ${d.confidence.toFixed(2)}` : "")
+      : `${pad(d.label, 20)} ${"NOT MEASURED".padStart(13)}   weight ${d.weight.toFixed(2)}`;
+    L.push(head);
+    L.push(`${" ".repeat(2)}method: ${d.method}`);
+    L.push(wrap(d.measured ? d.rationale : (d.notMeasuredReason ?? ""), 2));
+    L.push("");
+  }
+
+  rule("=");
+  L.push(`FINDINGS (${doc.findings.length})`);
+  rule();
+  if (doc.findings.length === 0) {
+    L.push("None raised.");
+  }
+  for (const [i, f] of doc.findings.entries()) {
+    const origin =
+      f.origin === "human-verified"
+        ? "verified by a qualified human reviewer"
+        : f.origin === "automated-rule"
+          ? "automated, deterministic rule"
+          : "automated, model judgment — not human-verified";
+    L.push(wrap(`${i + 1}. [${f.severity.toUpperCase()}] ${f.dimension} — ${f.summary}`, 0));
+    L.push(`   origin: ${origin}`);
+    L.push(wrap(f.detail, 3));
+    if (f.quote) L.push(wrap(`quoted: "${truncate(f.quote, 300)}"`, 3));
+    L.push(`   evidence: ${f.evidence.kind}${f.evidence.locator ? ` (${f.evidence.locator})` : ""}`);
+    if (f.evidence.note) L.push(wrap(f.evidence.note, 3));
+    L.push("");
+  }
+
+  rule("=");
+  L.push("HUMAN REVIEW");
+  rule();
+  if (doc.humanReview.required) {
+    L.push(wrap("REQUIRED. This evaluation must be reviewed by a qualified person before it is relied on.", 0));
+    for (const r of doc.humanReview.reasons) L.push(wrap(`- ${r}`));
+  } else {
+    L.push("Not triggered by the rules in this rubric version.");
+    L.push(wrap("This is not the same as having been reviewed. No person has read this evaluation."));
+  }
+  L.push("");
+
+  if (doc.missingInformation.length > 0) {
+    rule("=");
+    L.push("MISSING INFORMATION");
+    rule();
+    for (const m of doc.missingInformation) L.push(wrap(`- ${m}`));
+    L.push("");
+  }
+
+  if (doc.unverifiableClaims.length > 0) {
+    rule("=");
+    L.push("CLAIMS THAT COULD NOT BE VERIFIED");
+    rule();
+    for (const c of doc.unverifiableClaims) L.push(wrap(`- ${c}`));
+    L.push("");
+  }
+
+  rule("=");
+  L.push("LIMITATIONS");
+  rule();
+  for (const l of doc.limitations) L.push(wrap(`- ${l}`));
+  L.push("");
+
+  rule("=");
+  L.push("EVALUATION COST");
+  rule();
+  L.push(
+    `Input tokens: ${doc.usage.inputTokens ?? "unknown"}   ` +
+      `Output tokens: ${doc.usage.outputTokens ?? "unknown"}   ` +
+      `Cost: ${doc.usage.costCents === null ? "unknown" : `${doc.usage.costCents.toFixed(4)} cents`}`,
+  );
+
+  return L.join("\n");
+}
+
+const pad = (s: string, n: number): string => (s.length >= n ? s : s + " ".repeat(n - s.length));
+const truncate = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, n)}…`);
+
+function wrap(text: string, indent = 2, width = 72): string {
+  const pre = " ".repeat(indent);
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = "";
+  for (const w of words) {
+    if (line === "") line = w;
+    else if (`${line} ${w}`.length + indent <= width) line += ` ${w}`;
+    else {
+      lines.push(pre + line);
+      line = w;
+    }
+  }
+  if (line !== "") lines.push(pre + line);
+  return lines.join("\n");
+}

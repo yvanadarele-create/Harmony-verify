@@ -1,0 +1,240 @@
+import { hostname } from "node:os";
+import { runClinicalOutputEvaluation, AgentInputInvalid, CostCeilingExceeded } from "../agent/clinical-output-agent.ts";
+import { RUBRIC } from "../agent/rubric.ts";
+import { ModelResponseInvalid } from "../agent/guards.ts";
+import type { Db } from "../db/pool.ts";
+import {
+  claimJob,
+  completeJob,
+  failJob,
+  findEvaluation,
+  findModelProfile,
+  loadEvaluationItems,
+  loadEvaluationReferences,
+  recordAudit,
+  saveReport,
+  saveResult,
+  setEvaluationStatus,
+  type ClaimedJob,
+} from "../db/repositories.ts";
+import type { Logger } from "../lib/log.ts";
+import { buildReportDocument, renderReportText } from "../reports/build.ts";
+import { withResilience, type CompletionProvider } from "../providers/index.ts";
+import type { Config } from "../config.ts";
+
+/**
+ * The job worker.
+ *
+ * It runs in the same process as the API for now, which is the right shape at
+ * this size: one deployment, one log stream, no cross-service contract to keep
+ * in sync. It is written so that separating it later is a change to
+ * `src/index.ts` and nothing else — the loop takes its dependencies as
+ * arguments and shares no state with the HTTP layer.
+ *
+ * The important property is recovery. A job is claimed with a lock and a
+ * timestamp; if this process dies mid-evaluation the row stays in 'processing'
+ * until the stale window passes, and the next worker picks it up. Nothing has
+ * to be cleaned up by hand and nothing is lost.
+ */
+
+export interface WorkerHandle {
+  stop(): Promise<void>;
+  /** Runs one tick. Exposed so tests can drive it without a timer. */
+  tick(): Promise<"idle" | "worked">;
+  readonly id: string;
+}
+
+export interface WorkerDeps {
+  db: Db;
+  config: Config;
+  log: Logger;
+  provider: CompletionProvider;
+}
+
+export function createWorker(deps: WorkerDeps): WorkerHandle {
+  const id = `${hostname()}:${process.pid}:${Math.random().toString(36).slice(2, 8)}`;
+  const log = deps.log.child({ worker: id });
+  const provider = withResilience(deps.provider, {
+    timeoutMs: deps.config.ai.timeoutMs,
+    maxAttempts: deps.config.ai.maxAttempts,
+    log,
+  });
+
+  let stopped = false;
+  let running: Promise<void> | null = null;
+
+  async function tick(): Promise<"idle" | "worked"> {
+    const job = await deps.db.withSystem((tx) =>
+      claimJob(tx, id, deps.config.worker.staleAfterSeconds),
+    );
+    if (!job) return "idle";
+
+    log.info("job claimed", { jobId: job.id, kind: job.kind, attempt: job.attempts });
+    try {
+      await processJob(job, deps, provider, log);
+      await deps.db.withOrg(job.organizationId, (tx) => completeJob(tx, job.id));
+      log.info("job completed", { jobId: job.id });
+    } catch (err) {
+      await handleFailure(job, err, deps, log);
+    }
+    return "worked";
+  }
+
+  async function loop(): Promise<void> {
+    while (!stopped) {
+      try {
+        const outcome = await tick();
+        if (outcome === "idle") await sleep(deps.config.worker.pollIntervalMs);
+      } catch (err) {
+        // A failure in the loop itself (the database went away) must not kill
+        // the worker; back off and try again.
+        log.error("worker loop error", { err });
+        await sleep(Math.max(2000, deps.config.worker.pollIntervalMs));
+      }
+    }
+  }
+
+  running = loop();
+
+  return {
+    id,
+    tick,
+    async stop() {
+      stopped = true;
+      await running;
+      log.info("worker stopped");
+    },
+  };
+}
+
+async function processJob(
+  job: ClaimedJob,
+  deps: WorkerDeps,
+  provider: CompletionProvider,
+  log: Logger,
+): Promise<void> {
+  const loaded = await deps.db.withOrg(job.organizationId, async (tx) => {
+    const evaluation = await findEvaluation(tx, job.evaluationRequestId);
+    if (!evaluation) return null;
+    await setEvaluationStatus(tx, evaluation.id, "running");
+    const [items, references] = await Promise.all([
+      loadEvaluationItems(tx, evaluation.id),
+      loadEvaluationReferences(tx, evaluation.id),
+    ]);
+    return { evaluation, items, references };
+  });
+
+  if (!loaded) {
+    log.warn("job references an evaluation that no longer exists", { jobId: job.id });
+    return;
+  }
+
+  const rates = await deps.db.withSystem(async (tx) => {
+    const profile = await findModelProfile(tx, provider.name, provider.model);
+    return {
+      inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
+      outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
+    };
+  });
+
+  const outcome = await runClinicalOutputEvaluation(
+    {
+      title: loaded.evaluation.title,
+      systemUnderTest: loaded.evaluation.systemUnderTest,
+      taskContext: loaded.evaluation.taskContext,
+      items: loaded.items,
+      references: loaded.references,
+      rubric: RUBRIC,
+    },
+    {
+      provider,
+      rates,
+      log,
+      maxCostMillicents: deps.config.ai.maxCostCents * 1000,
+    },
+  );
+
+  // Result, report and status in one transaction: a customer never sees a
+  // completed evaluation whose report is missing.
+  await deps.db.withOrg(job.organizationId, async (tx) => {
+    const labelToId = new Map(loaded.references.map((r) => [r.label, r.id]));
+    await saveResult(tx, loaded.evaluation.id, loaded.evaluation.rubricVersionId, outcome, labelToId);
+
+    const completedAt = new Date().toISOString();
+    const doc = buildReportDocument(
+      {
+        evaluationId: loaded.evaluation.id,
+        title: loaded.evaluation.title,
+        systemUnderTest: loaded.evaluation.systemUnderTest,
+        taskContext: loaded.evaluation.taskContext,
+        submittedAt: loaded.evaluation.createdAt,
+        completedAt,
+        itemCount: loaded.items.length,
+        referenceCount: loaded.references.length,
+      },
+      outcome,
+    );
+    await saveReport(tx, loaded.evaluation.id, doc, renderReportText(doc));
+    await setEvaluationStatus(tx, loaded.evaluation.id, "completed");
+    await recordAudit(tx, {
+      actorType: "system",
+      actorId: "worker",
+      action: "evaluation.complete",
+      targetType: "evaluation",
+      targetId: loaded.evaluation.id,
+      outcome: "allowed",
+      metadata: {
+        overallCalculable: outcome.overall.calculable,
+        requiresHumanReview: outcome.escalation.required,
+        provider: outcome.provider,
+        model: outcome.model,
+      },
+    });
+  });
+}
+
+async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, log: Logger): Promise<void> {
+  const message = err instanceof Error ? err.message : String(err);
+  // An input that will never become valid, or a ceiling that will always be
+  // exceeded, is not worth three attempts.
+  const permanent =
+    err instanceof AgentInputInvalid ||
+    err instanceof CostCeilingExceeded ||
+    err instanceof ModelResponseInvalid;
+
+  log.error("job failed", { jobId: job.id, attempt: job.attempts, permanent, err });
+
+  await deps.db.withOrg(job.organizationId, async (tx) => {
+    const outcome = permanent
+      ? await failJob(tx, { ...job, attempts: job.maxAttempts }, message)
+      : await failJob(tx, job, message);
+
+    if (outcome.state === "dead") {
+      // A dead job is never silently dropped: the evaluation is marked failed
+      // so the customer sees a reason rather than a request stuck on 'queued'.
+      await setEvaluationStatus(tx, job.evaluationRequestId, "failed", customerFacing(err, message));
+      await recordAudit(tx, {
+        actorType: "system",
+        actorId: "worker",
+        action: "evaluation.failed",
+        targetType: "evaluation",
+        targetId: job.evaluationRequestId,
+        outcome: "error",
+        reason: message.slice(0, 500),
+      });
+    }
+  });
+}
+
+/** Our own validation messages are useful to a customer; a vendor's or a
+ *  driver's are not, and may carry internals. */
+function customerFacing(err: unknown, message: string): string {
+  if (err instanceof AgentInputInvalid) return message;
+  if (err instanceof CostCeilingExceeded) return message;
+  if (err instanceof ModelResponseInvalid) {
+    return "The evaluator returned a malformed response three times. Nothing was scored. Please resubmit.";
+  }
+  return "The evaluation could not be completed. Our team has the details; please quote this evaluation id.";
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));

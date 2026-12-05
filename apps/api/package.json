@@ -1,0 +1,30 @@
+{
+  "name": "@harmony/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Harmony Verify backend — evaluation API, job worker and the Clinical Output Evaluation Agent",
+  "main": "./dist/index.js",
+  "scripts": {
+    "dev": "node --experimental-strip-types --watch src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:migrate": "node --experimental-strip-types src/db/cli.ts migrate",
+    "db:status": "node --experimental-strip-types src/db/cli.ts status",
+    "db:bootstrap": "node --experimental-strip-types src/db/cli.ts bootstrap",
+    "db:seed": "node --experimental-strip-types src/db/cli.ts seed",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@harmony/shared": "workspace:*",
+    "@harmony/config": "workspace:*",
+    "@harmony/ai-engine": "workspace:*",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10"
+  }
+}

@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: typecheck, build and test
+    runs-on: ubuntu-latest
+
+    services:
+      # A real PostgreSQL, not a stand-in. The organization-isolation tests
+      # assert on row-level security, which only a real server enforces.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: harmony
+          POSTGRES_PASSWORD: harmony_ci
+          POSTGRES_DB: harmony_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U harmony"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # The owner, used only to migrate.
+      ADMIN_DATABASE_URL: postgresql://harmony:harmony_ci@localhost:5432/harmony_test
+      # The application role. Not the owner: row-level security does not apply
+      # to a table's owner, so running the suite as the owner would pass while
+      # proving nothing about tenant isolation.
+      DATABASE_URL: postgresql://harmony_app:harmony_ci_app@localhost:5432/harmony_test
+      APP_DB_PASSWORD: harmony_ci_app
+      # Deterministic, offline, free. No CI run may call a paid model.
+      AI_PROVIDER: mock
+      AI_MODEL: mock-deterministic-v1
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          # node:sqlite needs 22.5; the API runs TypeScript directly.
+          node-version: "22.11"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Prepare the database
+        run: |
+          pnpm db:migrate
+          pnpm db:bootstrap
+          pnpm db:seed
+
+      - name: Test
+        run: pnpm test
+
+      - name: Assert no live provider key reached CI
+        # A green run must never have depended on a paid call. If a key is
+        # present the job fails rather than quietly billing someone.
+        run: |
+          if [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -n "${OPENAI_API_KEY:-}" ]; then
+            echo "A provider API key is present in CI. Tests must run on the mock provider."
+            exit 1
+          fi
+
+  secrets:
+    name: no committed secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan the working tree for credential-shaped strings
+        run: |
+          set -euo pipefail
+          # Patterns that are always a secret, never a placeholder.
+          PATTERN='sk_live_[0-9A-Za-z]{16,}|sk-ant-api[0-9]{2}-[0-9A-Za-z_-]{20,}|sk-proj-[0-9A-Za-z_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+          if grep -rInE "$PATTERN" --exclude-dir=.git --exclude-dir=node_modules . ; then
+            echo "::error::A credential-shaped string is present in the working tree."
+            exit 1
+          fi
+          echo "No credential-shaped strings found."
+
+      - name: Refuse a committed .env
+        run: |
+          if git ls-files --error-unmatch .env apps/api/.env 2>/dev/null; then
+            echo "::error::A .env file is tracked. Remove it and keep only .env.example."
+            exit 1
+          fi
+          echo "No .env file is tracked."

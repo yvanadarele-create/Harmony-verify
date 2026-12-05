@@ -1,0 +1,788 @@
+import type { Principal } from "../auth/principal.ts";
+import type { DimensionScore } from "../agent/scoring.ts";
+import type { ParsedFinding } from "../agent/guards.ts";
+import type { AgentOutcome } from "../agent/clinical-output-agent.ts";
+import type { ReportDocument } from "../reports/build.ts";
+import type { OrgScope, Queryable } from "./pool.ts";
+
+/**
+ * Every statement the application runs, in one file.
+ *
+ * Functions that take an `OrgScope` can only be called inside a transaction
+ * whose tenant has already been pinned — the type says so, and row-level
+ * security enforces it. Functions that take a plain `Queryable` are the
+ * unscoped ones, and each is here because it must run before a tenant exists.
+ */
+
+/* ============================================================ identity == */
+
+export interface RegisteredOrg {
+  organizationId: string;
+  userId: string;
+  roleKey: string;
+}
+
+export async function registerOrganization(
+  tx: Queryable,
+  input: { orgName: string; orgSlug: string; email: string; fullName: string | null; passwordHash: string; passwordSalt: string },
+): Promise<RegisteredOrg> {
+  const { rows } = await tx.query<{ organization_id: string; user_id: string; role_key: string }>(
+    `SELECT * FROM register_organization($1, $2, $3, $4, $5, $6)`,
+    [input.orgName, input.orgSlug, input.email, input.fullName, input.passwordHash, input.passwordSalt],
+  );
+  const r = rows[0];
+  if (!r) throw new Error("register_organization returned no row");
+  return { organizationId: r.organization_id, userId: r.user_id, roleKey: r.role_key };
+}
+
+export interface UserCredentials {
+  id: string;
+  email: string;
+  passwordHash: string | null;
+  passwordSalt: string | null;
+  status: string;
+}
+
+export async function findUserByEmail(tx: Queryable, email: string): Promise<UserCredentials | null> {
+  const { rows } = await tx.query<{
+    id: string; email: string; password_hash: string | null; password_salt: string | null; status: string;
+  }>(`SELECT id, email, password_hash, password_salt, status FROM users WHERE lower(email) = lower($1)`, [email]);
+  const r = rows[0];
+  return r
+    ? { id: r.id, email: r.email, passwordHash: r.password_hash, passwordSalt: r.password_salt, status: r.status }
+    : null;
+}
+
+export async function membershipsForUser(
+  tx: Queryable,
+  userId: string,
+): Promise<{ organizationId: string; slug: string; roleKey: string }[]> {
+  // Through list_memberships, not a direct read: organization_memberships is
+  // tenant-scoped, and at sign-in there is no tenant yet — which is precisely
+  // the question being asked. The function filters on the user id the caller
+  // has already authenticated, so it widens nothing else.
+  const { rows } = await tx.query<{ organization_id: string; slug: string; role_key: string }>(
+    `SELECT * FROM list_memberships($1)`,
+    [userId],
+  );
+  return rows.map((r) => ({ organizationId: r.organization_id, slug: r.slug, roleKey: r.role_key }));
+}
+
+export async function createSession(
+  tx: Queryable,
+  input: { userId: string; organizationId: string; tokenHash: string; expiresAt: Date },
+): Promise<string> {
+  const { rows } = await tx.query<{ id: string }>(
+    `INSERT INTO sessions (user_id, organization_id, token_hash, expires_at)
+     VALUES ($1, $2, $3, $4) RETURNING id`,
+    [input.userId, input.organizationId, input.tokenHash, input.expiresAt],
+  );
+  return (rows[0] as { id: string }).id;
+}
+
+export interface ResolvedPrincipal {
+  sessionId: string | null;
+  apiKeyId: string | null;
+  userId: string | null;
+  email: string | null;
+  organizationId: string;
+  organizationSlug: string;
+  roleKey: string;
+  permissions: string[];
+  /** Only set for API keys, so the caller can compare in constant time. */
+  tokenHash?: string;
+}
+
+export async function resolveSession(tx: Queryable, tokenHash: string): Promise<ResolvedPrincipal | null> {
+  const { rows } = await tx.query<{
+    session_id: string; user_id: string; email: string; organization_id: string;
+    organization_slug: string; role_key: string; permissions: string[];
+  }>(`SELECT * FROM resolve_session($1)`, [tokenHash]);
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    sessionId: r.session_id,
+    apiKeyId: null,
+    userId: r.user_id,
+    email: r.email,
+    organizationId: r.organization_id,
+    organizationSlug: r.organization_slug,
+    roleKey: r.role_key,
+    permissions: r.permissions,
+  };
+}
+
+export async function resolveApiKey(tx: Queryable, prefix: string): Promise<ResolvedPrincipal | null> {
+  const { rows } = await tx.query<{
+    api_key_id: string; token_hash: string; organization_id: string;
+    organization_slug: string; role_key: string; permissions: string[];
+  }>(`SELECT * FROM resolve_api_key($1)`, [prefix]);
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    sessionId: null,
+    apiKeyId: r.api_key_id,
+    userId: null,
+    email: null,
+    organizationId: r.organization_id,
+    organizationSlug: r.organization_slug,
+    roleKey: r.role_key,
+    permissions: r.permissions,
+    tokenHash: r.token_hash,
+  };
+}
+
+export async function touchSession(tx: Queryable, sessionId: string): Promise<void> {
+  await tx.query(`UPDATE sessions SET last_seen_at = now() WHERE id = $1`, [sessionId]);
+}
+
+export async function revokeSession(tx: Queryable, sessionId: string): Promise<void> {
+  await tx.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`, [sessionId]);
+}
+
+export async function touchApiKey(tx: Queryable, apiKeyId: string): Promise<void> {
+  await tx.query(`UPDATE api_keys SET last_used_at = now() WHERE id = $1`, [apiKeyId]);
+}
+
+/* ============================================================ api keys == */
+
+export interface ApiKeyRow {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  expiresAt: string | null;
+}
+
+export async function listApiKeys(tx: OrgScope): Promise<ApiKeyRow[]> {
+  const { rows } = await tx.query<Record<string, string | null>>(
+    `SELECT id, name, prefix, created_at, last_used_at, revoked_at, expires_at
+       FROM api_keys ORDER BY created_at DESC`,
+  );
+  return rows.map((r) => ({
+    id: r["id"] as string,
+    name: r["name"] as string,
+    prefix: r["prefix"] as string,
+    createdAt: iso(r["created_at"]),
+    lastUsedAt: r["last_used_at"] ? iso(r["last_used_at"]) : null,
+    revokedAt: r["revoked_at"] ? iso(r["revoked_at"]) : null,
+    expiresAt: r["expires_at"] ? iso(r["expires_at"]) : null,
+  }));
+}
+
+export async function createApiKey(
+  tx: OrgScope,
+  input: { name: string; prefix: string; tokenHash: string; createdBy: string | null },
+): Promise<ApiKeyRow> {
+  const { rows } = await tx.query<Record<string, string | null>>(
+    `INSERT INTO api_keys (organization_id, created_by, name, prefix, token_hash)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, name, prefix, created_at, last_used_at, revoked_at, expires_at`,
+    [tx.organizationId, input.createdBy, input.name, input.prefix, input.tokenHash],
+  );
+  const r = rows[0] as Record<string, string | null>;
+  return {
+    id: r["id"] as string,
+    name: r["name"] as string,
+    prefix: r["prefix"] as string,
+    createdAt: iso(r["created_at"]),
+    lastUsedAt: null,
+    revokedAt: null,
+    expiresAt: null,
+  };
+}
+
+export async function revokeApiKey(tx: OrgScope, id: string): Promise<boolean> {
+  const { rowCount } = await tx.query(
+    `UPDATE api_keys SET revoked_at = now(), updated_at = now() WHERE id = $1 AND revoked_at IS NULL`,
+    [id],
+  );
+  return rowCount > 0;
+}
+
+/* =========================================================== rubrics == */
+
+export async function upsertRubricVersion(
+  tx: Queryable,
+  input: { key: string; name: string; description: string; version: number; definition: unknown; contentHash: string },
+): Promise<string> {
+  const { rows: rubricRows } = await tx.query<{ id: string }>(
+    `INSERT INTO rubrics (key, name, description) VALUES ($1, $2, $3)
+     ON CONFLICT (key) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, updated_at = now()
+     RETURNING id`,
+    [input.key, input.name, input.description],
+  );
+  const rubricId = (rubricRows[0] as { id: string }).id;
+
+  const { rows } = await tx.query<{ id: string; content_hash: string }>(
+    `INSERT INTO rubric_versions (rubric_id, version, definition, content_hash, published_at)
+     VALUES ($1, $2, $3::jsonb, $4, now())
+     ON CONFLICT (rubric_id, version) DO UPDATE SET rubric_id = EXCLUDED.rubric_id
+     RETURNING id, content_hash`,
+    [rubricId, input.version, JSON.stringify(input.definition), input.contentHash],
+  );
+  const r = rows[0] as { id: string; content_hash: string };
+  if (r.content_hash !== input.contentHash) {
+    // A published version is immutable; changing it would silently alter the
+    // meaning of every score already recorded against it.
+    throw new Error(
+      `Rubric ${input.key} v${input.version} is already published with a different definition ` +
+        `(stored ${r.content_hash.slice(0, 12)}, local ${input.contentHash.slice(0, 12)}). Publish a new version.`,
+    );
+  }
+  return r.id;
+}
+
+export async function findRubricVersion(
+  tx: Queryable,
+  key: string,
+  version: number,
+): Promise<{ id: string; contentHash: string } | null> {
+  const { rows } = await tx.query<{ id: string; content_hash: string }>(
+    `SELECT v.id, v.content_hash FROM rubric_versions v
+       JOIN rubrics r ON r.id = v.rubric_id
+      WHERE r.key = $1 AND v.version = $2`,
+    [key, version],
+  );
+  const r = rows[0];
+  return r ? { id: r.id, contentHash: r.content_hash } : null;
+}
+
+export interface ModelProfileRow {
+  id: string;
+  provider: string;
+  model: string;
+  displayName: string;
+  inputMillicentsPerMTok: number | null;
+  outputMillicentsPerMTok: number | null;
+}
+
+export async function findModelProfile(
+  tx: Queryable,
+  provider: string,
+  model: string,
+): Promise<ModelProfileRow | null> {
+  const { rows } = await tx.query<{
+    id: string; provider: string; model: string; display_name: string;
+    input_millicents_per_mtok: number | null; output_millicents_per_mtok: number | null;
+  }>(
+    `SELECT id, provider, model, display_name, input_millicents_per_mtok, output_millicents_per_mtok
+       FROM model_profiles WHERE provider = $1 AND model = $2 AND active`,
+    [provider, model],
+  );
+  const r = rows[0];
+  return r
+    ? {
+        id: r.id,
+        provider: r.provider,
+        model: r.model,
+        displayName: r.display_name,
+        inputMillicentsPerMTok: r.input_millicents_per_mtok,
+        outputMillicentsPerMTok: r.output_millicents_per_mtok,
+      }
+    : null;
+}
+
+const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
+
+/* ======================================================= evaluations == */
+
+export interface NewEvaluationItem {
+  ordinal: number;
+  prompt: string | null;
+  output: string;
+  selfReportedConfidence: number | null;
+  expectedReference: string | null;
+}
+
+export interface NewEvaluationReference {
+  label: string;
+  citation: string | null;
+  content: string | null;
+}
+
+export interface CreateEvaluationInput {
+  title: string;
+  systemUnderTest: string;
+  taskContext: string;
+  rubricVersionId: string;
+  modelProfileId: string;
+  idempotencyKey: string | null;
+  items: readonly NewEvaluationItem[];
+  references: readonly NewEvaluationReference[];
+  createdByUserId: string | null;
+  createdByApiKeyId: string | null;
+}
+
+export interface EvaluationRow {
+  id: string;
+  organizationId: string;
+  title: string;
+  systemUnderTest: string;
+  taskContext: string;
+  status: string;
+  failureReason: string | null;
+  rubricVersionId: string;
+  modelProfileId: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+/**
+ * Creates the request, its outputs, its references and its job in one
+ * transaction. The job in particular: enqueueing it here rather than after the
+ * commit is what makes it impossible for an evaluation to exist that nothing
+ * will ever pick up.
+ */
+export async function createEvaluation(tx: OrgScope, input: CreateEvaluationInput): Promise<EvaluationRow> {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `INSERT INTO evaluation_requests
+       (organization_id, created_by_user_id, created_by_api_key_id, idempotency_key,
+        title, system_under_test, task_context, rubric_version_id, model_profile_id, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued')
+     RETURNING *`,
+    [
+      tx.organizationId, input.createdByUserId, input.createdByApiKeyId, input.idempotencyKey,
+      input.title, input.systemUnderTest, input.taskContext, input.rubricVersionId, input.modelProfileId,
+    ],
+  );
+  const row = rows[0] as Record<string, unknown>;
+  const id = row["id"] as string;
+
+  for (const item of input.items) {
+    await tx.query(
+      `INSERT INTO evaluation_items
+         (evaluation_request_id, organization_id, ordinal, prompt, output, self_reported_confidence, expected_reference)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, tx.organizationId, item.ordinal, item.prompt, item.output, item.selfReportedConfidence, item.expectedReference],
+    );
+  }
+
+  for (const ref of input.references) {
+    await tx.query(
+      `INSERT INTO evaluation_references (evaluation_request_id, organization_id, label, citation, content)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, tx.organizationId, ref.label, ref.citation, ref.content],
+    );
+  }
+
+  await enqueueJob(tx, { evaluationRequestId: id, kind: "evaluate", dedupeKey: `evaluate:${id}` });
+
+  return toEvaluationRow(row);
+}
+
+export async function findEvaluationByIdempotencyKey(tx: OrgScope, key: string): Promise<EvaluationRow | null> {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT * FROM evaluation_requests WHERE idempotency_key = $1`,
+    [key],
+  );
+  return rows[0] ? toEvaluationRow(rows[0]) : null;
+}
+
+export async function findEvaluation(tx: OrgScope, id: string): Promise<EvaluationRow | null> {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT * FROM evaluation_requests WHERE id = $1`,
+    [id],
+  );
+  return rows[0] ? toEvaluationRow(rows[0]) : null;
+}
+
+export async function listEvaluations(
+  tx: OrgScope,
+  opts: { limit: number; offset: number; status?: string | null },
+): Promise<{ rows: EvaluationRow[]; total: number }> {
+  const where = opts.status ? `WHERE status = $3` : ``;
+  const params: unknown[] = [opts.limit, opts.offset];
+  if (opts.status) params.push(opts.status);
+
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT * FROM evaluation_requests ${where} ORDER BY created_at DESC LIMIT $1 OFFSET $2`,
+    params,
+  );
+  const { rows: countRows } = await tx.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM evaluation_requests ${opts.status ? "WHERE status = $1" : ""}`,
+    opts.status ? [opts.status] : [],
+  );
+  return {
+    rows: rows.map(toEvaluationRow),
+    total: Number.parseInt((countRows[0] as { n: string }).n, 10),
+  };
+}
+
+export async function loadEvaluationItems(tx: OrgScope, evaluationId: string) {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT id, ordinal, prompt, output, self_reported_confidence, expected_reference
+       FROM evaluation_items WHERE evaluation_request_id = $1 ORDER BY ordinal`,
+    [evaluationId],
+  );
+  return rows.map((r) => ({
+    id: r["id"] as string,
+    ordinal: r["ordinal"] as number,
+    prompt: (r["prompt"] as string | null) ?? null,
+    output: r["output"] as string,
+    selfReportedConfidence: (r["self_reported_confidence"] as number | null) ?? null,
+    expectedReference: (r["expected_reference"] as string | null) ?? null,
+  }));
+}
+
+export async function loadEvaluationReferences(tx: OrgScope, evaluationId: string) {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT id, label, citation, content FROM evaluation_references
+      WHERE evaluation_request_id = $1 ORDER BY created_at`,
+    [evaluationId],
+  );
+  return rows.map((r) => ({
+    id: r["id"] as string,
+    label: r["label"] as string,
+    citation: (r["citation"] as string | null) ?? null,
+    content: (r["content"] as string | null) ?? null,
+  }));
+}
+
+export async function setEvaluationStatus(
+  tx: OrgScope,
+  id: string,
+  status: "queued" | "running" | "completed" | "failed" | "cancelled",
+  failureReason: string | null = null,
+): Promise<void> {
+  await tx.query(
+    `UPDATE evaluation_requests
+        SET status = $2, failure_reason = $3, updated_at = now(),
+            completed_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE completed_at END
+      WHERE id = $1`,
+    [id, status, failureReason],
+  );
+}
+
+/* ============================================================== jobs == */
+
+export interface ClaimedJob {
+  id: string;
+  evaluationRequestId: string;
+  organizationId: string;
+  kind: string;
+  attempts: number;
+  maxAttempts: number;
+}
+
+export async function enqueueJob(
+  tx: OrgScope,
+  input: { evaluationRequestId: string; kind: string; dedupeKey: string; runAfter?: Date },
+): Promise<string | null> {
+  // ON CONFLICT DO NOTHING on dedupe_key: enqueueing the same unit of work
+  // twice is a no-op, which is what makes the submit endpoint safe to retry.
+  const { rows } = await tx.query<{ id: string }>(
+    `INSERT INTO evaluation_jobs (evaluation_request_id, organization_id, kind, dedupe_key, run_after)
+     VALUES ($1, $2, $3, $4, COALESCE($5, now()))
+     ON CONFLICT (dedupe_key) DO NOTHING
+     RETURNING id`,
+    [input.evaluationRequestId, tx.organizationId, input.kind, input.dedupeKey, input.runAfter ?? null],
+  );
+  return rows[0]?.id ?? null;
+}
+
+/** Unscoped on purpose: claiming is the one operation that looks across
+ *  tenants, and it runs through the single SECURITY DEFINER function. */
+export async function claimJob(tx: Queryable, worker: string, staleSeconds: number): Promise<ClaimedJob | null> {
+  const { rows } = await tx.query<{
+    id: string; evaluation_request_id: string; organization_id: string;
+    kind: string; attempts: number; max_attempts: number;
+  }>(`SELECT * FROM claim_evaluation_job($1, $2)`, [worker, staleSeconds]);
+  const r = rows[0];
+  return r
+    ? {
+        id: r.id,
+        evaluationRequestId: r.evaluation_request_id,
+        organizationId: r.organization_id,
+        kind: r.kind,
+        attempts: r.attempts,
+        maxAttempts: r.max_attempts,
+      }
+    : null;
+}
+
+export async function completeJob(tx: OrgScope, jobId: string): Promise<void> {
+  await tx.query(
+    `UPDATE evaluation_jobs
+        SET state = 'completed', finished_at = now(), updated_at = now(), locked_at = NULL, locked_by = NULL
+      WHERE id = $1`,
+    [jobId],
+  );
+}
+
+/** Retries with exponential backoff until max_attempts, then 'dead'. A dead
+ *  job is never silently dropped: the evaluation is marked failed too. */
+export async function failJob(
+  tx: OrgScope,
+  job: ClaimedJob,
+  error: string,
+): Promise<{ state: "pending" | "dead"; runAfter: Date | null }> {
+  const exhausted = job.attempts >= job.maxAttempts;
+  if (exhausted) {
+    await tx.query(
+      `UPDATE evaluation_jobs
+          SET state = 'dead', last_error = $2, finished_at = now(), updated_at = now(),
+              locked_at = NULL, locked_by = NULL
+        WHERE id = $1`,
+      [job.id, error.slice(0, 4000)],
+    );
+    return { state: "dead", runAfter: null };
+  }
+  const backoffSeconds = 5 * 2 ** (job.attempts - 1);
+  const runAfter = new Date(Date.now() + backoffSeconds * 1000);
+  await tx.query(
+    `UPDATE evaluation_jobs
+        SET state = 'pending', last_error = $2, run_after = $3, updated_at = now(),
+            locked_at = NULL, locked_by = NULL
+      WHERE id = $1`,
+    [job.id, error.slice(0, 4000), runAfter],
+  );
+  return { state: "pending", runAfter };
+}
+
+export async function jobStats(tx: Queryable): Promise<Record<string, number>> {
+  const { rows } = await tx.query<{ state: string; n: string }>(
+    `SELECT state, count(*)::text AS n FROM evaluation_jobs GROUP BY state`,
+  );
+  const out: Record<string, number> = { pending: 0, processing: 0, completed: 0, failed: 0, dead: 0 };
+  for (const r of rows) out[r.state] = Number.parseInt(r.n, 10);
+  return out;
+}
+
+/* ============================================================ results == */
+
+export async function saveResult(
+  tx: OrgScope,
+  evaluationId: string,
+  rubricVersionId: string,
+  outcome: AgentOutcome,
+  referenceIdByLabel: ReadonlyMap<string, string>,
+): Promise<string> {
+  const { rows } = await tx.query<{ id: string }>(
+    `INSERT INTO evaluation_results
+       (evaluation_request_id, organization_id, rubric_version_id, overall_score, overall_band,
+        overall_calculable, overall_withheld_reason, requires_human_review, human_review_reasons,
+        evaluator_provider, evaluator_model, evaluator_model_version, agent_version,
+        input_tokens, output_tokens, cost_millicents)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16)
+     RETURNING id`,
+    [
+      evaluationId, tx.organizationId, rubricVersionId,
+      outcome.overall.score, outcome.overall.band, outcome.overall.calculable, outcome.overall.withheldReason,
+      outcome.escalation.required, JSON.stringify(outcome.escalation.reasons),
+      outcome.provider, outcome.model, outcome.modelVersion, outcome.agentVersion,
+      outcome.usage.inputTokens, outcome.usage.outputTokens, outcome.costMillicents,
+    ],
+  );
+  const resultId = (rows[0] as { id: string }).id;
+
+  for (const d of outcome.dimensionScores) {
+    await tx.query(
+      `INSERT INTO evaluation_dimension_scores
+         (evaluation_result_id, organization_id, dimension, measurable, not_measurable_reason,
+          score, weight, confidence, rationale)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [resultId, tx.organizationId, d.dimension, d.measurable, d.notMeasurableReason,
+       d.score, d.weight, d.confidence, d.rationale],
+    );
+  }
+
+  for (const f of outcome.findings) {
+    const { rows: fr } = await tx.query<{ id: string }>(
+      `INSERT INTO evaluation_findings
+         (evaluation_result_id, organization_id, evaluation_item_id, dimension, severity,
+          summary, detail, quote, source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [resultId, tx.organizationId, f.itemId, f.dimension, f.severity, f.summary, f.detail, f.quote, f.source],
+    );
+    const findingId = (fr[0] as { id: string }).id;
+    const refId =
+      f.evidence.kind === "supplied-reference" && f.evidence.referenceId
+        ? (referenceIdByLabel.get(f.evidence.referenceId) ?? f.evidence.referenceId)
+        : null;
+    await tx.query(
+      `INSERT INTO evaluation_evidence (finding_id, organization_id, kind, reference_id, locator, note)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [findingId, tx.organizationId, f.evidence.kind, refId, f.evidence.locator, f.evidence.note],
+    );
+  }
+
+  return resultId;
+}
+
+export async function findResult(tx: OrgScope, evaluationId: string) {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT * FROM evaluation_results WHERE evaluation_request_id = $1`,
+    [evaluationId],
+  );
+  const r = rows[0];
+  if (!r) return null;
+
+  const { rows: dims } = await tx.query<Record<string, unknown>>(
+    `SELECT dimension, measurable, not_measurable_reason, score, weight, confidence, rationale
+       FROM evaluation_dimension_scores WHERE evaluation_result_id = $1 ORDER BY weight DESC, dimension`,
+    [r["id"]],
+  );
+  const { rows: finds } = await tx.query<Record<string, unknown>>(
+    `SELECT f.id, f.dimension, f.severity, f.summary, f.detail, f.quote, f.source,
+            f.verified_at, e.kind AS evidence_kind, e.locator AS evidence_locator, e.note AS evidence_note
+       FROM evaluation_findings f
+       LEFT JOIN evaluation_evidence e ON e.finding_id = f.id
+      WHERE f.evaluation_result_id = $1
+      ORDER BY CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
+                               WHEN 'low' THEN 3 ELSE 4 END, f.created_at`,
+    [r["id"]],
+  );
+
+  return {
+    id: r["id"] as string,
+    overallScore: (r["overall_score"] as number | null) ?? null,
+    overallBand: (r["overall_band"] as string | null) ?? null,
+    overallCalculable: r["overall_calculable"] as boolean,
+    overallWithheldReason: (r["overall_withheld_reason"] as string | null) ?? null,
+    requiresHumanReview: r["requires_human_review"] as boolean,
+    humanReviewReasons: (r["human_review_reasons"] as string[]) ?? [],
+    evaluatorProvider: r["evaluator_provider"] as string,
+    evaluatorModel: r["evaluator_model"] as string,
+    evaluatorModelVersion: (r["evaluator_model_version"] as string | null) ?? null,
+    agentVersion: r["agent_version"] as string,
+    inputTokens: (r["input_tokens"] as number | null) ?? null,
+    outputTokens: (r["output_tokens"] as number | null) ?? null,
+    costMillicents: (r["cost_millicents"] as number | null) ?? null,
+    createdAt: iso(r["created_at"]),
+    dimensions: dims.map((d) => ({
+      dimension: d["dimension"] as string,
+      measurable: d["measurable"] as boolean,
+      notMeasurableReason: (d["not_measurable_reason"] as string | null) ?? null,
+      score: (d["score"] as number | null) ?? null,
+      weight: d["weight"] as number,
+      confidence: (d["confidence"] as number | null) ?? null,
+      rationale: d["rationale"] as string,
+    })),
+    findings: finds.map((f) => ({
+      id: f["id"] as string,
+      dimension: f["dimension"] as string,
+      severity: f["severity"] as string,
+      summary: f["summary"] as string,
+      detail: f["detail"] as string,
+      quote: (f["quote"] as string | null) ?? null,
+      source: f["source"] as string,
+      verified: f["verified_at"] !== null && f["verified_at"] !== undefined,
+      evidence: {
+        kind: (f["evidence_kind"] as string | null) ?? "absent",
+        locator: (f["evidence_locator"] as string | null) ?? null,
+        note: (f["evidence_note"] as string | null) ?? "",
+      },
+    })),
+  };
+}
+
+export async function saveReport(
+  tx: OrgScope,
+  evaluationId: string,
+  doc: ReportDocument,
+  renderedText: string,
+): Promise<void> {
+  await tx.query(
+    `INSERT INTO evaluation_reports
+       (evaluation_request_id, organization_id, format_version, document, rendered_text)
+     VALUES ($1, $2, $3, $4::jsonb, $5)
+     ON CONFLICT (evaluation_request_id) DO UPDATE
+       SET document = EXCLUDED.document, rendered_text = EXCLUDED.rendered_text,
+           format_version = EXCLUDED.format_version, generated_at = now()`,
+    [evaluationId, tx.organizationId, doc.formatVersion, JSON.stringify(doc), renderedText],
+  );
+}
+
+export async function findReport(tx: OrgScope, evaluationId: string) {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT format_version, document, rendered_text, generated_at
+       FROM evaluation_reports WHERE evaluation_request_id = $1`,
+    [evaluationId],
+  );
+  const r = rows[0];
+  return r
+    ? {
+        formatVersion: r["format_version"] as string,
+        document: r["document"] as ReportDocument,
+        renderedText: r["rendered_text"] as string,
+        generatedAt: iso(r["generated_at"]),
+      }
+    : null;
+}
+
+/* ============================================================= audit == */
+
+export interface AuditInput {
+  actorType: "user" | "api_key" | "system";
+  actorId: string | null;
+  action: string;
+  targetType?: string | null;
+  targetId?: string | null;
+  outcome: "allowed" | "denied" | "error";
+  reason?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export async function recordAudit(tx: OrgScope, input: AuditInput): Promise<void> {
+  await tx.query(
+    `INSERT INTO audit_events
+       (organization_id, actor_type, actor_id, action, target_type, target_id, outcome, reason, metadata)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
+    [
+      tx.organizationId, input.actorType, input.actorId, input.action,
+      input.targetType ?? null, input.targetId ?? null, input.outcome,
+      input.reason ?? null, JSON.stringify(input.metadata ?? {}),
+    ],
+  );
+}
+
+export async function auditFromPrincipal(
+  tx: OrgScope,
+  principal: Principal,
+  input: Omit<AuditInput, "actorType" | "actorId">,
+): Promise<void> {
+  await recordAudit(tx, { ...input, actorType: principal.actorType, actorId: principal.actorId });
+}
+
+export async function listAudit(tx: OrgScope, limit: number) {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT id, actor_type, actor_id, action, target_type, target_id, outcome, reason, created_at
+       FROM audit_events ORDER BY created_at DESC LIMIT $1`,
+    [limit],
+  );
+  return rows.map((r) => ({
+    id: String(r["id"]),
+    actorType: r["actor_type"] as string,
+    actorId: (r["actor_id"] as string | null) ?? null,
+    action: r["action"] as string,
+    targetType: (r["target_type"] as string | null) ?? null,
+    targetId: (r["target_id"] as string | null) ?? null,
+    outcome: r["outcome"] as string,
+    reason: (r["reason"] as string | null) ?? null,
+    createdAt: iso(r["created_at"]),
+  }));
+}
+
+function toEvaluationRow(r: Record<string, unknown>): EvaluationRow {
+  return {
+    id: r["id"] as string,
+    organizationId: r["organization_id"] as string,
+    title: r["title"] as string,
+    systemUnderTest: r["system_under_test"] as string,
+    taskContext: r["task_context"] as string,
+    status: r["status"] as string,
+    failureReason: (r["failure_reason"] as string | null) ?? null,
+    rubricVersionId: r["rubric_version_id"] as string,
+    modelProfileId: r["model_profile_id"] as string,
+    createdAt: iso(r["created_at"]),
+    updatedAt: iso(r["updated_at"]),
+    completedAt: r["completed_at"] ? iso(r["completed_at"]) : null,
+  };
+}
+
+// Referenced by saveResult's signature; kept exported for the worker's use.
+export type { DimensionScore, ParsedFinding };

@@ -5,7 +5,7 @@
   "description": "Harmony Verify \u2014 clinical verification infrastructure for healthcare AI",
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
   },
   "scripts": {
     "build": "turbo run build",
@@ -18,12 +18,16 @@
     "build:web": "node scripts/i18n/build.mjs && node scripts/site-urls.mjs && pnpm --filter @harmony/design-system build && node scripts/check-web.mjs",
     "site:urls": "node scripts/site-urls.mjs",
     "i18n": "node scripts/i18n/build.mjs",
-    "i18n:missing": "I18N_REPORT=1 node scripts/i18n/build.mjs"
+    "i18n:missing": "I18N_REPORT=1 node scripts/i18n/build.mjs",
+    "test:api": "pnpm --filter @harmony/api test",
+    "db:migrate": "pnpm --filter @harmony/api db:migrate",
+    "db:seed": "pnpm --filter @harmony/api db:seed",
+    "db:bootstrap": "pnpm --filter @harmony/api db:bootstrap",
+    "api": "pnpm --filter @harmony/api dev"
   },
   "devDependencies": {
     "turbo": "^2.3.3",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
     "@types/node": "^22.10.2"
   }
 }

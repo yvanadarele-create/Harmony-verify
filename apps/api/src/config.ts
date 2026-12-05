@@ -1,0 +1,134 @@
+/**
+ * Runtime configuration, read once from the environment.
+ *
+ * Nothing in this file has a secret default. A missing secret is an error at
+ * boot rather than a surprise at the first request, and `describe()` exists so
+ * an operator can see what is configured without ever printing a value.
+ */
+
+function str(name: string, fallback?: string): string {
+  const raw = process.env[name];
+  if (raw !== undefined && raw !== "") return raw;
+  if (fallback !== undefined) return fallback;
+  throw new MissingConfig(name);
+}
+
+function int(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n)) throw new Error(`${name} must be an integer, got ${JSON.stringify(raw)}`);
+  return n;
+}
+
+function bool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  return raw === "1" || raw.toLowerCase() === "true";
+}
+
+export class MissingConfig extends Error {
+  readonly variable: string;
+  constructor(variable: string) {
+    super(
+      `Missing required environment variable ${variable}. ` +
+        `Copy .env.example to .env and fill it in; never commit the result.`,
+    );
+    this.name = "MissingConfig";
+    this.variable = variable;
+  }
+}
+
+export type ProviderName = "anthropic" | "openai" | "mock";
+
+const PROVIDERS: readonly ProviderName[] = ["anthropic", "openai", "mock"];
+
+function providerName(): ProviderName {
+  const raw = (process.env["AI_PROVIDER"] ?? "mock").toLowerCase();
+  if ((PROVIDERS as readonly string[]).includes(raw)) return raw as ProviderName;
+  throw new Error(`AI_PROVIDER must be one of ${PROVIDERS.join(", ")}, got ${JSON.stringify(raw)}`);
+}
+
+export interface Config {
+  nodeEnv: string;
+  isProduction: boolean;
+  port: number;
+  host: string;
+  databaseUrl: string;
+  /** Used only by `db:bootstrap`, which needs rights the app role does not have. */
+  adminDatabaseUrl: string | null;
+  sessionTtlHours: number;
+  cookieSecure: boolean;
+  worker: {
+    enabled: boolean;
+    pollIntervalMs: number;
+    /** A job claimed longer ago than this is treated as abandoned and retried. */
+    staleAfterSeconds: number;
+  };
+  ai: {
+    provider: ProviderName;
+    model: string;
+    timeoutMs: number;
+    maxAttempts: number;
+    /** A single evaluation may never cost more than this. */
+    maxCostCents: number;
+    anthropicApiKey: string | null;
+    anthropicBaseUrl: string;
+    openaiApiKey: string | null;
+    openaiBaseUrl: string;
+  };
+  rateLimit: {
+    /** Requests per window, per principal or address, on protected public routes. */
+    max: number;
+    windowMs: number;
+  };
+}
+
+export function loadConfig(): Config {
+  const nodeEnv = str("NODE_ENV", "development");
+  const provider = providerName();
+  return {
+    nodeEnv,
+    isProduction: nodeEnv === "production",
+    port: int("PORT", 4000),
+    host: str("HOST", "127.0.0.1"),
+    databaseUrl: str("DATABASE_URL"),
+    adminDatabaseUrl: process.env["ADMIN_DATABASE_URL"] || null,
+    sessionTtlHours: int("SESSION_TTL_HOURS", 24 * 14),
+    cookieSecure: bool("COOKIE_SECURE", nodeEnv === "production"),
+    worker: {
+      enabled: bool("WORKER_ENABLED", true),
+      pollIntervalMs: int("WORKER_POLL_MS", 1000),
+      staleAfterSeconds: int("WORKER_STALE_SECONDS", 300),
+    },
+    ai: {
+      provider,
+      model: str("AI_MODEL", provider === "mock" ? "mock-deterministic-v1" : ""),
+      timeoutMs: int("AI_TIMEOUT_MS", 60_000),
+      maxAttempts: int("AI_MAX_ATTEMPTS", 3),
+      maxCostCents: int("AI_MAX_COST_CENTS", 100),
+      anthropicApiKey: process.env["ANTHROPIC_API_KEY"] || null,
+      anthropicBaseUrl: str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+      openaiApiKey: process.env["OPENAI_API_KEY"] || null,
+      openaiBaseUrl: str("OPENAI_BASE_URL", "https://api.openai.com"),
+    },
+    rateLimit: {
+      max: int("RATE_LIMIT_MAX", 30),
+      windowMs: int("RATE_LIMIT_WINDOW_MS", 60_000),
+    },
+  };
+}
+
+/** Safe to log: says whether each secret is present, never what it is. */
+export function describeConfig(c: Config): Record<string, string | number | boolean> {
+  return {
+    nodeEnv: c.nodeEnv,
+    port: c.port,
+    database: c.databaseUrl ? "configured" : "missing",
+    aiProvider: c.ai.provider,
+    aiModel: c.ai.model || "(unset)",
+    anthropicKey: c.ai.anthropicApiKey ? "configured" : "absent",
+    openaiKey: c.ai.openaiApiKey ? "configured" : "absent",
+    workerEnabled: c.worker.enabled,
+  };
+}
