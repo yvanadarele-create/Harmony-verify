@@ -1083,19 +1083,36 @@ describeDb("database-backed remediation", () => {
       assert.equal(allowed.status, 202, "one organization's ceiling must not stop another's work");
     });
 
-    test("a customer cannot raise its own limit", async () => {
+    test("the limited party cannot raise its own limit", async () => {
       const a = await register();
       await setLimit(a.organizationId, 0);
-      // organizations is tenant-scoped and the row is the caller's own, so the
-      // policy permits the write. Nothing else does: the column is not exposed
-      // on any route, and this is the residual to be aware of — an owner with
-      // direct database access could change it. That is true of the whole
-      // schema and is not what this finding was about.
       const res = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
       assert.equal(res.status, 429);
+
+      // organizations carries the tenant policy, and the policy is satisfied
+      // for the caller's own row — so until migration 010 this UPDATE returned
+      // 1 and the ceiling became whatever the application role wanted. A limit
+      // the limited party can raise is not a limit, and "no route exposes it"
+      // is not a privilege boundary.
+      await assert.rejects(
+        () => db.withOrg(a.organizationId, (tx) =>
+          tx.query(`UPDATE organizations SET daily_spend_limit_millicents = 999999999`)),
+        /permission denied/i,
+      );
+      const still = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(still.status, 429, "and the ceiling still holds afterwards");
+
+      // Reading it is still allowed; only writing is gone.
+      const read = await db.withOrg(a.organizationId, (tx) =>
+        tx.query<{ l: string }>(`SELECT daily_spend_limit_millicents::text AS l FROM organizations`));
+      assert.equal((read.rows[0] as { l: string }).l, "0");
+    });
+
+    test("no route exposes the ceiling either", async () => {
+      const a = await register();
       const routes = await api(`/v1/organizations`, { cookie: a.cookie });
       assert.ok(routes.status === 404 || routes.status === 405,
-        "there is no route through which a customer can edit its own ceiling");
+        `the ceiling must not be editable over HTTP; got ${routes.status}`);
     });
   });
 });

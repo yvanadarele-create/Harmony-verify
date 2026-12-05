@@ -378,7 +378,9 @@ nothing else.
 Provider cost is recorded in millicents on every result, and — since the audit
 found it recorded but never read — it is now also enforced. Each organization
 has a daily ceiling (`organizations.daily_spend_limit_millicents`, or
-`ORG_DAILY_SPEND_LIMIT_CENTS` when it has set none). Submission refuses with
+`ORG_DAILY_SPEND_LIMIT_CENTS` when it has set none) — and `organizations` is
+read-only to the application role, so the party being limited cannot raise its
+own ceiling. Submission refuses with
 `429 spend_limit_reached` and a `Retry-After` once the day's spend is used up;
 the worker checks again immediately before the provider call, which is where it
 actually binds, and lowers that evaluation's own ceiling to whatever is left so
