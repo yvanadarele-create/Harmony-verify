@@ -19,7 +19,8 @@ import type { CompletionProvider } from "../src/providers/types.ts";
 import type { EvaluationItemInput } from "../src/agent/scoring.ts";
 
 /**
- * Regression tests for the four high-severity audit findings.
+ * Regression tests for the audit findings: H1-H4, then M1, M2, M3, M5 and the
+ * users-table exposure.
  *
  * Each one reproduces the original failure first and then shows it prevented.
  * A test that only asserts the fixed behaviour would pass against a codebase
@@ -446,7 +447,13 @@ describeDb("database-backed remediation", () => {
       const a = await register();
       const marker = randomUUID();
       const id = (await api("/v1/evaluations", { cookie: a.cookie, body: fixture(marker) })).body.data.evaluation.id;
-      await api(`/v1/evaluations/${id}/cancel`, { method: "POST", cookie: a.cookie });
+      const cancelled = await api(`/v1/evaluations/${id}/cancel`, { method: "POST", cookie: a.cookie });
+      // Asserted, not assumed. This test used to take the cancellation on
+      // trust; when another test file's worker claimed the job first the
+      // cancel was refused, the precondition quietly did not hold, and the
+      // failure surfaced three assertions later as a provider call that
+      // looked like the bug this test exists to catch.
+      assert.equal(cancelled.status, 200, "the cancellation this test depends on must have succeeded");
       // Put the job back in the queue, as a stale reclaim would.
       await owner.withSystem((tx) =>
         tx.query("UPDATE evaluation_jobs SET state = 'pending', run_after = now() WHERE evaluation_request_id = $1", [id]));
@@ -564,6 +571,531 @@ describeDb("database-backed remediation", () => {
           )),
         /null value in column "organization_id"|violates not-null/i,
       );
+    });
+  });
+
+  /* ---------------------------------------------------------------- M1/M2 */
+
+  describe("M1 and M2 — published rubrics and model pricing are read-only", () => {
+    /**
+     * Migration 002 granted the application role every write on every table
+     * and then revoked the writes on two of them. Four were missed, and two of
+     * those four are what make a recorded score mean anything: the rubric
+     * version it was scored against, and the price list its cost was computed
+     * from. A role that can rewrite either can rewrite history.
+     */
+
+    test("a published rubric version cannot be rewritten", async () => {
+      const a = await register();
+      await assert.rejects(
+        () => db.withOrg(a.organizationId, (tx) =>
+          tx.query(`UPDATE rubric_versions SET definition = '{}'::jsonb`)),
+        /permission denied/i,
+        "rewriting a published rubric would silently change what every historical score meant",
+      );
+    });
+
+    test("a rubric version cannot be deleted or added", async () => {
+      const a = await register();
+      await assert.rejects(
+        () => db.withOrg(a.organizationId, (tx) => tx.query(`DELETE FROM rubric_versions`)),
+        /permission denied/i,
+      );
+      await assert.rejects(
+        () => db.withOrg(a.organizationId, (tx) =>
+          tx.query(`INSERT INTO rubrics (key, name, description) VALUES ('forged', 'forged', 'forged')`)),
+        /permission denied/i,
+      );
+    });
+
+    test("model prices cannot be changed", async () => {
+      const a = await register();
+      // The exploit this closes: set the input price to zero and every cost
+      // figure the platform reports afterwards is a lie, including the ones a
+      // customer is invoiced against and the ones the new spend limit reads.
+      await assert.rejects(
+        () => db.withOrg(a.organizationId, (tx) =>
+          tx.query(`UPDATE model_profiles SET input_millicents_per_mtok = 0, output_millicents_per_mtok = 0`)),
+        /permission denied/i,
+      );
+      await assert.rejects(
+        () => db.withOrg(a.organizationId, (tx) =>
+          tx.query(`INSERT INTO model_profiles (provider, model, display_name) VALUES ('mock', 'forged', 'forged')`)),
+        /permission denied/i,
+      );
+    });
+
+    test("the real prices are still there afterwards", async () => {
+      const row = await owner.withSystem((tx) =>
+        tx.query<{ input: string }>(
+          `SELECT input_millicents_per_mtok::text AS input FROM model_profiles
+            WHERE provider = 'anthropic' AND model = 'claude-haiku-5-5'`));
+      assert.equal((row.rows[0] as { input: string }).input, "10000",
+        "the seeded price must be intact; a test that leaves it at zero would hide the next regression");
+    });
+
+    test("migration history cannot be rewritten", async () => {
+      const a = await register();
+      for (const sql of [
+        `UPDATE schema_migrations SET checksum = 'forged'`,
+        `DELETE FROM schema_migrations`,
+      ]) {
+        await assert.rejects(
+          () => db.withOrg(a.organizationId, (tx) => tx.query(sql)),
+          /permission denied/i,
+          `${sql} must be refused: a role that can edit this table can make an unapplied migration look applied`,
+        );
+      }
+    });
+
+    test("reading still works, and a submission still resolves both", async () => {
+      const a = await register();
+      const res = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(res.status, 202,
+        "the privilege change must not break submission, which reads the rubric and the price list on every call");
+      const read = await db.withOrg(a.organizationId, (tx) =>
+        tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM rubric_versions`));
+      assert.ok((read.rows[0] as { n: number }).n > 0, "SELECT must still be allowed");
+    });
+  });
+
+  /* ------------------------------------------------------------- users --- */
+
+  describe("the users table is not reachable by the application role", () => {
+    /**
+     * users cannot carry a tenant column — one person may belong to several
+     * organizations, so the row has no single owner and a policy has nothing
+     * to compare. The audit showed the consequence: the application role read
+     * every address in the table, from inside any organization's scope.
+     *
+     * The table is now closed and the two things the application genuinely
+     * needs go through SECURITY DEFINER functions that each answer one
+     * question. That is a narrower surface than a policy would have given.
+     */
+
+    test("the original exposure: counting and harvesting are both refused", async () => {
+      const a = await register();
+      const b = await register();
+      // Before: this returned every user row in the deployment, to a caller
+      // scoped to organization B.
+      await assert.rejects(
+        () => db.withOrg(b.organizationId, (tx) => tx.query(`SELECT count(*) FROM users`)),
+        /permission denied/i,
+      );
+      await assert.rejects(
+        () => db.withOrg(b.organizationId, (tx) => tx.query(`SELECT email FROM users`)),
+        /permission denied/i,
+        "an address list is the exact thing this finding was about",
+      );
+      // And the unscoped escape hatch is no better, which is the point: the
+      // privilege is gone, not merely unused on one code path.
+      await assert.rejects(
+        () => db.withSystem((tx) => tx.query(`SELECT email, password_hash FROM users`)),
+        /permission denied/i,
+      );
+      assert.ok(a.organizationId && b.organizationId);
+    });
+
+    test("writes to users are refused as well", async () => {
+      const a = await register();
+      for (const sql of [
+        `UPDATE users SET status = 'active'`,
+        `DELETE FROM users`,
+        `INSERT INTO users (email, password_hash, password_salt, status) VALUES ('f@example.test', 'x', 'y', 'active')`,
+      ]) {
+        await assert.rejects(
+          () => db.withOrg(a.organizationId, (tx) => tx.query(sql)),
+          /permission denied/i,
+          `${sql.slice(0, 24)}… must be refused`,
+        );
+      }
+    });
+
+    test("sign-in still works, which is what the definer functions are for", async () => {
+      const a = await register();
+      const res = await api("/v1/auth/session", {
+        body: { email: a.email, password: "remediation-password-long" },
+      });
+      assert.equal(res.status, 200, "closing the table must not close the door");
+      assert.equal(res.body.data.organizationId, a.organizationId);
+    });
+
+    test("a wrong password is still refused, and says nothing about the account", async () => {
+      const a = await register();
+      const res = await api("/v1/auth/session", { body: { email: a.email, password: "the-wrong-password-entirely" } });
+      assert.equal(res.status, 401);
+      const unknown = await api("/v1/auth/session", {
+        body: { email: `nobody-${randomUUID()}@example.test`, password: "the-wrong-password-entirely" },
+      });
+      assert.equal(unknown.status, 401, "an unknown address must not be distinguishable from a wrong password");
+      assert.equal(res.body.error.code, unknown.body.error.code);
+    });
+
+    test("the sign-in timestamp is still recorded", async () => {
+      const a = await register();
+      const before = await owner.withSystem((tx) =>
+        tx.query<{ at: string | null }>(`SELECT last_login_at AS at FROM users WHERE id = $1`, [a.userId]));
+      await api("/v1/auth/session", { body: { email: a.email, password: "remediation-password-long" } });
+      const after = await owner.withSystem((tx) =>
+        tx.query<{ at: string | null }>(`SELECT last_login_at AS at FROM users WHERE id = $1`, [a.userId]));
+      assert.notEqual((after.rows[0] as { at: string | null }).at, null,
+        "record_user_login must still stamp the row");
+      assert.ok(before.rowCount === 1 && after.rowCount === 1);
+    });
+
+    test("find_user_credentials answers for one address only", async () => {
+      const a = await register();
+      await register();
+      // The function is the whole remaining surface, so its shape matters: it
+      // must not be usable as an enumeration primitive.
+      const one = await db.withSystem((tx) =>
+        tx.query<{ email: string }>(`SELECT email FROM find_user_credentials($1)`, [a.email]));
+      assert.equal(one.rowCount, 1);
+      const none = await db.withSystem((tx) =>
+        tx.query(`SELECT email FROM find_user_credentials($1)`, [`nobody-${randomUUID()}@example.test`]));
+      assert.equal(none.rowCount, 0);
+      // No wildcard, no empty-argument listing.
+      for (const probe of ["%", "", "%@%"]) {
+        const r = await db.withSystem((tx) => tx.query(`SELECT email FROM find_user_credentials($1)`, [probe]));
+        assert.equal(r.rowCount, 0, `"${probe}" must not match anything`);
+      }
+    });
+  });
+
+  /* ---------------------------------------------------------------- M3 --- */
+
+  describe("M3 — cancellation and the worker cannot contradict each other", () => {
+    /**
+     * Both read the evaluation's status and then write based on what they
+     * read, and neither took a lock. The audit reproduced the result: a cancel
+     * that returned 200 while a worker — which had read `queued` a moment
+     * earlier — went on to run the evaluation. The customer saw
+     * `cancelled: true` and was charged for a full evaluation anyway.
+     */
+
+    const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+    /** What the worker's load transaction now does: lock, then claim. */
+    async function workerClaims(orgId: string, id: string, holdMs: number): Promise<void> {
+      await db.withOrg(orgId, async (tx) => {
+        await tx.query(`SELECT * FROM evaluation_requests WHERE id = $1 FOR UPDATE`, [id]);
+        await tx.query(`UPDATE evaluation_requests SET status = 'running', updated_at = now() WHERE id = $1`, [id]);
+        await sleep(holdMs);
+      });
+    }
+
+    /** The cancel route exactly as it was before the fix: read, then write. */
+    async function cancelWithoutLock(orgId: string, id: string): Promise<"cancelled" | "too-late"> {
+      return db.withOrg(orgId, async (tx) => {
+        const { rows } = await tx.query<{ status: string }>(
+          `SELECT status FROM evaluation_requests WHERE id = $1`, [id]);
+        if ((rows[0] as { status: string }).status !== "queued") return "too-late";
+        await tx.query(
+          `UPDATE evaluation_requests SET status = 'cancelled', updated_at = now() WHERE id = $1`, [id]);
+        return "cancelled";
+      });
+    }
+
+    async function submit(cookie: string): Promise<string> {
+      const res = await api("/v1/evaluations", { cookie, body: EXAMPLE });
+      assert.equal(res.status, 202);
+      return res.body.data.evaluation.id as string;
+    }
+
+    const statusOf = async (id: string): Promise<string> => {
+      const r = await owner.withSystem((tx) =>
+        tx.query<{ status: string }>(`SELECT status FROM evaluation_requests WHERE id = $1`, [id]));
+      return (r.rows[0] as { status: string }).status;
+    };
+
+    test("the original race: an unlocked cancel overwrites a running evaluation", async () => {
+      const a = await register();
+      const id = await submit(a.cookie);
+
+      const claim = workerClaims(a.organizationId, id, 400);
+      await sleep(100);                       // the worker holds the row
+      const outcome = await cancelWithoutLock(a.organizationId, id);
+      await claim;
+
+      assert.equal(outcome, "cancelled",
+        "without a lock the cancel reads the pre-claim status and believes it succeeded");
+      assert.equal(await statusOf(id), "cancelled",
+        "and its write lands on top of the worker's, which is the defect: the work is under way and paid for");
+    });
+
+    test("the fix: the real route blocks on the lock and then refuses", async () => {
+      const a = await register();
+      const id = await submit(a.cookie);
+
+      const claim = workerClaims(a.organizationId, id, 400);
+      await sleep(100);
+      const res = await api(`/v1/evaluations/${id}/cancel`, { method: "POST", cookie: a.cookie });
+      await claim;
+
+      assert.equal(res.status, 409,
+        "the cancel must wait for the worker's transaction and then see that it is too late");
+      // Which of the two refusals fires depends on how far the worker got.
+      // Here it had already committed 'running', so the status check catches
+      // it; the job-state check below covers the earlier window. Before the
+      // fix this same call returned 200 and overwrote the claim.
+      assert.equal(res.body.error.message, "Only a queued evaluation can be cancelled.");
+      assert.equal(await statusOf(id), "running",
+        "the worker's claim must stand; the customer is told the truth instead of a false success");
+    });
+
+    test("a cancel is also refused once a worker holds the job", async () => {
+      const a = await register();
+      const id = await submit(a.cookie);
+      // A worker has claimed the job but has not yet reached its load
+      // transaction. The evaluation still reads 'queued', so the status check
+      // alone would let this through.
+      await owner.withSystem((tx) =>
+        tx.query(
+          `UPDATE evaluation_jobs SET state = 'processing', locked_at = now(), locked_by = 'w'
+            WHERE evaluation_request_id = $1`, [id]));
+      const res = await api(`/v1/evaluations/${id}/cancel`, { method: "POST", cookie: a.cookie });
+      assert.equal(res.status, 409);
+      assert.equal(await statusOf(id), "queued", "and nothing was written");
+    });
+
+    test("cancelling a genuinely queued evaluation still works", async () => {
+      const a = await register();
+      const id = await submit(a.cookie);
+      const res = await api(`/v1/evaluations/${id}/cancel`, { method: "POST", cookie: a.cookie });
+      assert.equal(res.status, 200, "the fix must not break cancellation itself");
+      assert.equal(await statusOf(id), "cancelled");
+      const job = await owner.withSystem((tx) =>
+        tx.query<{ state: string }>(`SELECT state FROM evaluation_jobs WHERE evaluation_request_id = $1`, [id]));
+      assert.equal((job.rows[0] as { state: string }).state, "failed", "and the pending job is stood down");
+      const second = await api(`/v1/evaluations/${id}/cancel`, { method: "POST", cookie: a.cookie });
+      assert.equal(second.status, 409, "cancelling twice is a conflict, not a second success");
+    });
+
+    test("a cancelled evaluation is never revived by a worker", async () => {
+      const a = await register();
+      const id = await submit(a.cookie);
+      await api(`/v1/evaluations/${id}/cancel`, { method: "POST", cookie: a.cookie });
+      // Hand the stood-down job back to a worker, as a stale reclaim would.
+      await owner.withSystem((tx) =>
+        tx.query(
+          `UPDATE evaluation_jobs SET state = 'pending', attempts = 0, locked_at = NULL, locked_by = NULL
+            WHERE evaluation_request_id = $1`, [id]));
+      const w = createWorker({
+        db, config: { ...config, worker: { ...config.worker, enabled: false } },
+        log: silentLogger, provider: createMockProvider(),
+      });
+      try { for (let i = 0; i < 20; i += 1) if ((await w.tick()) === "idle") break; }
+      finally { await w.stop(); }
+      assert.equal(await statusOf(id), "cancelled", "the evaluation must stay cancelled");
+      const results = await owner.withSystem((tx) =>
+        tx.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM evaluation_results WHERE evaluation_request_id = $1`, [id]));
+      assert.equal((results.rows[0] as { n: number }).n, 0, "and nothing was scored or charged for");
+    });
+  });
+
+  /* ---------------------------------------------------------------- M5 --- */
+
+  describe("M5 — an organization cannot spend without limit", () => {
+    /**
+     * Cost was recorded from the first evaluation and never read back. The
+     * only thing in front of the provider bill was a per-evaluation estimate,
+     * so a submission loop — or an evaluation whose real token count ran past
+     * the forecast — had nothing to stop it.
+     *
+     * The limit is now checked at submission, for a prompt answer, and again
+     * immediately before the provider call, which is where it binds.
+     *
+     * No paid provider is involved in any of this. Accrual is exercised by a
+     * mock that reports a priced model's name, so the price list resolves and
+     * a real cost is computed without a network call.
+     */
+
+    const setLimit = (orgId: string, millicents: number | null) =>
+      owner.withSystem((tx) =>
+        tx.query(`UPDATE organizations SET daily_spend_limit_millicents = $2 WHERE id = $1`,
+          [orgId, millicents]));
+
+    /** A mock that answers as a priced model, so cost accrues locally. */
+    function pricedMock(marker: string) {
+      const state = { calls: 0 };
+      const inner = createMockProvider();
+      const p: CompletionProvider = {
+        name: "anthropic",
+        model: "claude-haiku-5-5",
+        async complete(req, signal) {
+          if (req.user.includes(marker)) state.calls += 1;
+          const r = await inner.complete(req, signal);
+          return { ...r, provider: "anthropic" as const, model: "claude-haiku-5-5" };
+        },
+      };
+      return { p, state };
+    }
+
+    const pricedBody = (marker: string) => ({
+      ...EXAMPLE,
+      provider: "anthropic",
+      model: "claude-haiku-5-5",
+      taskContext: `${EXAMPLE.taskContext} Marker ${marker}.`,
+    });
+
+    async function drain(p: CompletionProvider) {
+      const w = createWorker({
+        db, config: { ...config, worker: { ...config.worker, enabled: false } },
+        log: silentLogger, provider: p,
+      });
+      try { for (let i = 0; i < 20; i += 1) if ((await w.tick()) === "idle") break; }
+      finally { await w.stop(); }
+    }
+
+    test("spend accrues at the real price, which is what makes a limit possible", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 10_000_000);
+      const marker = randomUUID();
+      const res = await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) });
+      assert.equal(res.status, 202);
+      const { p } = pricedMock(marker);
+      await drain(p);
+      const cost = await owner.withSystem((tx) =>
+        tx.query<{ c: string }>(
+          `SELECT cost_millicents::text AS c FROM evaluation_results WHERE evaluation_request_id = $1`,
+          [res.body.data.evaluation.id]));
+      const recorded = Number.parseInt((cost.rows[0] as { c: string }).c, 10);
+      assert.ok(recorded > 0, `a priced model must record a non-zero cost; recorded ${recorded}`);
+    });
+
+    test("the original defect: without a limit the ceiling was per-evaluation only", async () => {
+      // Twelve submissions, each individually under the per-evaluation
+      // ceiling, all accepted. Nothing in the system had an opinion about the
+      // total — which is the finding.
+      const a = await register();
+      await setLimit(a.organizationId, 10_000_000);
+      for (let i = 0; i < 12; i += 1) {
+        const res = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+        assert.equal(res.status, 202, "a generous limit accepts everything, as before");
+      }
+    });
+
+    test("submission is refused once the day's limit is reached", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 0);        // the clearest boundary: nothing may be spent
+      const res = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(res.status, 429);
+      assert.equal(res.body.error.code, "spend_limit_reached");
+      assert.match(res.body.error.message, /daily evaluation spend limit/);
+      assert.match(res.body.error.message, /00:00 UTC/);
+      const retry = Number.parseInt(res.headers.get("retry-after") ?? "0", 10);
+      assert.ok(retry > 0 && retry <= 86_400, `retry-after must say when the window resets; got ${retry}`);
+    });
+
+    test("...and once recorded spend passes it", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 10_000_000);
+      const marker = randomUUID();
+      const first = await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) });
+      const { p } = pricedMock(marker);
+      await drain(p);
+      const spent = await owner.withSystem((tx) =>
+        tx.query<{ c: string }>(
+          `SELECT cost_millicents::text AS c FROM evaluation_results WHERE evaluation_request_id = $1`,
+          [first.body.data.evaluation.id]));
+      const recorded = Number.parseInt((spent.rows[0] as { c: string }).c, 10);
+      assert.ok(recorded > 0);
+
+      // Set the limit just below what has already been spent.
+      await setLimit(a.organizationId, recorded - 1);
+      const next = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(next.status, 429, "spend already recorded must count against the limit");
+      assert.match(next.body.error.message, /used/);
+    });
+
+    test("the worker refuses before the provider call, not after", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 10_000_000);
+      const marker = randomUUID();
+      const res = await api("/v1/evaluations", { cookie: a.cookie, body: pricedBody(marker) });
+      assert.equal(res.status, 202, "accepted while the limit was generous");
+      const id = res.body.data.evaluation.id as string;
+
+      // The limit drops after acceptance — a limit lowered mid-day, or spend
+      // accrued by other evaluations between submission and execution. The
+      // submission gate cannot help here; this is why the worker checks too.
+      await setLimit(a.organizationId, 0);
+
+      const { p, state } = pricedMock(marker);
+      await drain(p);
+
+      assert.equal(state.calls, 0, "the provider must not be called at all");
+      const row = await owner.withSystem((tx) =>
+        tx.query<{ status: string; reason: string | null }>(
+          `SELECT status, failure_reason AS reason FROM evaluation_requests WHERE id = $1`, [id]));
+      const got = row.rows[0] as { status: string; reason: string | null };
+      assert.equal(got.status, "failed", "the customer must see a reason, not a request stuck on queued");
+      assert.match(got.reason ?? "", /daily evaluation spend limit/);
+      assert.match(got.reason ?? "", /nothing was charged/i);
+      const results = await owner.withSystem((tx) =>
+        tx.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM evaluation_results WHERE evaluation_request_id = $1`, [id]));
+      assert.equal((results.rows[0] as { n: number }).n, 0, "and nothing was scored");
+    });
+
+    test("a limit nobody set is still a limit", async () => {
+      // The column is null for a fresh organization, so the deployment default
+      // applies. A second handler with a one-millicent default shows that the
+      // fallback is real rather than an unreachable branch.
+      const a = await register();
+      const tight: Config = { ...config, ai: { ...config.ai, orgDailySpendLimitCents: 0 } };
+      const handler = createRequestHandler({
+        db, config: tight, log: silentLogger,
+        limiter: createRateLimiter({ max: 100_000, windowMs: 60_000 }),
+      });
+      const s = createServer((q, r) => void handler(q, r));
+      await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+      try {
+        const port = (s.address() as AddressInfo).port;
+        const limit = await owner.withSystem((tx) =>
+          tx.query<{ l: string | null }>(
+            `SELECT daily_spend_limit_millicents::text AS l FROM organizations WHERE id = $1`,
+            [a.organizationId]));
+        assert.equal((limit.rows[0] as { l: string | null }).l, null, "a fresh organization sets no limit of its own");
+
+        const res = await fetch(`http://127.0.0.1:${port}/v1/evaluations`, {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie: a.cookie },
+          body: JSON.stringify(EXAMPLE),
+        });
+        assert.equal(res.status, 429, "the deployment default must apply when the column is null");
+        const body = await res.json() as { error: { code: string } };
+        assert.equal(body.error.code, "spend_limit_reached");
+      } finally {
+        await new Promise<void>((r) => s.close(() => r()));
+      }
+    });
+
+    test("an organization's limit is its own", async () => {
+      const a = await register();
+      const b = await register();
+      await setLimit(a.organizationId, 0);
+      await setLimit(b.organizationId, 10_000_000);
+      const refused = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(refused.status, 429);
+      const allowed = await api("/v1/evaluations", { cookie: b.cookie, body: EXAMPLE });
+      assert.equal(allowed.status, 202, "one organization's ceiling must not stop another's work");
+    });
+
+    test("a customer cannot raise its own limit", async () => {
+      const a = await register();
+      await setLimit(a.organizationId, 0);
+      // organizations is tenant-scoped and the row is the caller's own, so the
+      // policy permits the write. Nothing else does: the column is not exposed
+      // on any route, and this is the residual to be aware of — an owner with
+      // direct database access could change it. That is true of the whole
+      // schema and is not what this finding was about.
+      const res = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(res.status, 429);
+      const routes = await api(`/v1/organizations`, { cookie: a.cookie });
+      assert.ok(routes.status === 404 || routes.status === 405,
+        "there is no route through which a customer can edit its own ceiling");
     });
   });
 });

@@ -72,6 +72,13 @@ export interface Config {
     maxAttempts: number;
     /** A single evaluation may never cost more than this. */
     maxCostCents: number;
+    /**
+     * Ceiling on provider spend per UTC day for an organization that has not
+     * set its own. Deliberately low: a limit nobody chose should still be a
+     * limit, and the failure mode of too low is a clear 429, while the failure
+     * mode of too high is a bill.
+     */
+    orgDailySpendLimitCents: number;
     anthropicApiKey: string | null;
     anthropicBaseUrl: string;
     openaiApiKey: string | null;
@@ -107,6 +114,7 @@ export function loadConfig(): Config {
       timeoutMs: int("AI_TIMEOUT_MS", 60_000),
       maxAttempts: int("AI_MAX_ATTEMPTS", 3),
       maxCostCents: int("AI_MAX_COST_CENTS", 100),
+      orgDailySpendLimitCents: int("ORG_DAILY_SPEND_LIMIT_CENTS", 500),
       anthropicApiKey: process.env["ANTHROPIC_API_KEY"] || null,
       anthropicBaseUrl: str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
       openaiApiKey: process.env["OPENAI_API_KEY"] || null,

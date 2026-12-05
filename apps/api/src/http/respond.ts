@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import { isAppError, TooManyRequests } from "../lib/errors.ts";
+import { isAppError } from "../lib/errors.ts";
 import type { Logger } from "../lib/log.ts";
 
 /**
@@ -51,7 +51,10 @@ export function sendError(res: ServerResponse, err: unknown, requestId: string, 
   // domain packages throw, which already carry a status and a code.
   if (isAppError(err)) {
     const headers: Record<string, string> = {};
-    if (err instanceof TooManyRequests) headers["retry-after"] = String(err.retryAfterSeconds);
+    // Any error that knows when the caller may retry says so, rather than only
+    // the rate limiter: the spend ceiling resets at a known time too.
+    const retryAfter = (err as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+    if (typeof retryAfter === "number") headers["retry-after"] = String(Math.ceil(retryAfter));
     // Logged at warn, not error: a 404 or a failed validation is the system
     // working, and burying real faults under them helps nobody.
     log.warn("request refused", { requestId, status: err.status, code: err.code, message: err.message });

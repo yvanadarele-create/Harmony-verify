@@ -63,6 +63,22 @@ export class TooManyRequests extends ApiError {
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }
+/**
+ * The organization has spent its daily ceiling on provider calls.
+ *
+ * A 429 with a reset time rather than a 402: nothing is owed, and the limit is
+ * a safety cap the deployment or the customer set, not a billing state. The
+ * message says what the limit is and when it resets, because a customer who
+ * cannot see either has no way to act on it.
+ */
+export class SpendLimitReached extends ApiError {
+  readonly retryAfterSeconds: number;
+  constructor(message: string, retryAfterSeconds: number) {
+    super(429, "spend_limit_reached", message);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
 export class ServiceUnavailable extends ApiError {
   constructor(message = "Temporarily unavailable.") {
     super(503, "service_unavailable", message);

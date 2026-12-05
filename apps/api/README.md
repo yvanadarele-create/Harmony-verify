@@ -331,23 +331,60 @@ compares against it. When the setting is absent the comparison is NULL and no
 rows are visible — so the safe default is "nothing", which is what you want from
 a bug.
 
-Exactly four operations legitimately act before a tenant is known or across
-tenants. Each is one `SECURITY DEFINER` function with a narrow signature, which
-makes reviewing that list a finite job:
+Seven operations legitimately act before a tenant is known or across tenants.
+Each is one `SECURITY DEFINER` function with a narrow signature, which is what
+makes reviewing that list a finite job — it is the complete set of privileged
+doors:
 
-| Function                | Why it must be privileged |
-| ----------------------- | ------------------------- |
-| `register_organization` | It creates the organization, so it cannot already be inside it. |
-| `resolve_session`       | A cookie names a user, not yet an organization. |
-| `resolve_api_key`       | A machine caller presents a key, not a session. |
-| `list_memberships`      | "Which organizations is this user in?" is the question being asked. |
-| `claim_evaluation_job`  | Claiming work is the one operation that looks across tenants. |
+| Function                 | Why it must be privileged |
+| ------------------------ | ------------------------- |
+| `register_organization`  | It creates the organization, so it cannot already be inside it. |
+| `resolve_session`        | A cookie names a user, not yet an organization. |
+| `resolve_api_key`        | A machine caller presents a key, not a session. |
+| `list_memberships`       | "Which organizations is this user in?" is the question being asked. |
+| `claim_evaluation_job`   | Claiming work is the one operation that looks across tenants. |
+| `find_user_credentials`  | Sign-in has one address and no tenant yet. |
+| `record_user_login`      | Stamping that sign-in touches the same row. |
 
-`sessions` carries the tenant policy like everything else. `users` does not,
-and cannot: one person may belong to several organizations, so the row has no
-single owner. It is reached only through the authenticated principal and the
-definer functions, never by search — and that remains a weaker control than a
-policy, recorded here rather than glossed over.
+`sessions` carries the tenant policy like everything else. **`users` is not
+reachable by the application role at all.** It cannot carry a policy — one
+person may belong to several organizations, so the row has no single owner and
+a policy would have nothing to compare — and an audit probe confirmed the
+consequence: from inside any one organization's scope, the application role
+could count and read every user row in the deployment, addresses included. The
+table is now closed to that role and the two things the application needs go
+through the last two functions above, each answering one question about one
+row. That is a narrower surface than a policy would have given.
+
+Two limits of it, stated rather than glossed over. It holds only as long as
+nobody grants the table back, which no migration should and none does. And
+`record_user_login` will stamp any user id the caller already holds; it writes
+one timestamp and reveals nothing, so the exposure is a timestamp, but it is
+not nothing.
+
+### Reference data is read-only to the application
+
+`rubrics`, `rubric_versions`, `model_profiles` and `schema_migrations` are
+`SELECT`-only to the application role. The reason is narrow and worth saying:
+a recorded score means nothing if the rubric version it was scored against can
+be rewritten afterwards, and a cost figure means nothing if the price list can.
+Writes happen in migrations and in `db:seed`, which run as the owner. `db:seed`
+checks before it starts and says so plainly if it was pointed at the wrong
+role, because the raw failure is `permission denied for table rubrics` and
+nothing else.
+
+### Spend has a ceiling
+
+Provider cost is recorded in millicents on every result, and — since the audit
+found it recorded but never read — it is now also enforced. Each organization
+has a daily ceiling (`organizations.daily_spend_limit_millicents`, or
+`ORG_DAILY_SPEND_LIMIT_CENTS` when it has set none). Submission refuses with
+`429 spend_limit_reached` and a `Retry-After` once the day's spend is used up;
+the worker checks again immediately before the provider call, which is where it
+actually binds, and lowers that evaluation's own ceiling to whatever is left so
+a single large run cannot overshoot the day either. A refusal there fails the
+evaluation permanently with a reason the customer can read, rather than three
+silent retries.
 
 Groups: tenancy (`organizations`, `users`, `roles`, `permissions`,
 `role_permissions`, `organization_memberships`), credentials (`sessions`,

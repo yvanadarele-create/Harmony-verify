@@ -44,13 +44,24 @@ export interface UserCredentials {
 }
 
 export async function findUserByEmail(tx: Queryable, email: string): Promise<UserCredentials | null> {
+  // Through find_user_credentials, not a direct read. users has no tenant
+  // column to write a policy against — one person can belong to several
+  // organizations — so the audit found the application role able to read every
+  // address in the table. The function answers the one question sign-in asks:
+  // the credentials for a single address. The table itself is now closed to
+  // this role entirely.
   const { rows } = await tx.query<{
     id: string; email: string; password_hash: string | null; password_salt: string | null; status: string;
-  }>(`SELECT id, email, password_hash, password_salt, status FROM users WHERE lower(email) = lower($1)`, [email]);
+  }>(`SELECT * FROM find_user_credentials($1)`, [email]);
   const r = rows[0];
   return r
     ? { id: r.id, email: r.email, passwordHash: r.password_hash, passwordSalt: r.password_salt, status: r.status }
     : null;
+}
+
+/** Stamps a successful sign-in. The other half of the users-table closure. */
+export async function recordUserLogin(tx: Queryable, userId: string): Promise<void> {
+  await tx.query(`SELECT record_user_login($1)`, [userId]);
 }
 
 export async function membershipsForUser(
@@ -392,6 +403,37 @@ export async function findEvaluation(tx: OrgScope, id: string): Promise<Evaluati
     [id],
   );
   return rows[0] ? toEvaluationRow(rows[0]) : null;
+}
+
+/**
+ * Reads an evaluation and holds the row until the transaction ends.
+ *
+ * Cancellation and the worker both decide what to do based on the status they
+ * read, and both then write. Without a lock those two decisions interleave:
+ * the audit reproduced a cancel returning 200 while a worker, having read
+ * `queued` a moment earlier, went on to call the provider and complete the
+ * evaluation. The customer is billed for an evaluation they cancelled, and the
+ * row ends up `completed` with a cancellation in the audit log.
+ *
+ * Taking the same row lock on both paths makes one of them wait for the other,
+ * so whichever arrives second sees the first one's decision.
+ */
+export async function findEvaluationForUpdate(tx: OrgScope, id: string): Promise<EvaluationRow | null> {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT * FROM evaluation_requests WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+  return rows[0] ? toEvaluationRow(rows[0]) : null;
+}
+
+/** Whether a worker currently holds a job for this evaluation. */
+export async function hasRunningJob(tx: OrgScope, evaluationId: string): Promise<boolean> {
+  const { rows } = await tx.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM evaluation_jobs
+      WHERE evaluation_request_id = $1 AND state = 'processing'`,
+    [evaluationId],
+  );
+  return Number.parseInt((rows[0] as { n: string }).n, 10) > 0;
 }
 
 export async function listEvaluations(
@@ -792,3 +834,39 @@ function toEvaluationRow(r: Record<string, unknown>): EvaluationRow {
 
 // Referenced by saveResult's signature; kept exported for the worker's use.
 export type { DimensionScore, ParsedFinding };
+
+// --------------------------------------------------------------- spending --
+
+export interface SpendToday {
+  /** Provider cost already recorded for this organization today, in millicents. */
+  spentMillicents: number;
+  /** The organization's own ceiling, or null when it uses the default. */
+  limitMillicents: number | null;
+}
+
+/**
+ * Today's provider spend for the organization in scope, and its ceiling.
+ *
+ * Cost was recorded from the first evaluation and never once consulted. The
+ * only thing in front of the bill was a per-evaluation estimate, so a
+ * submission loop — or any evaluation whose actual token count ran well past
+ * the forecast — had nothing to stop it.
+ *
+ * Both reads are tenant-scoped, so this is spend for the caller's organization
+ * and no one else's. The window is the UTC day, which is the same window the
+ * column comment documents and the same one a customer can reconcile against.
+ */
+export async function spendToday(tx: OrgScope): Promise<SpendToday> {
+  const { rows } = await tx.query<{ spent: string | null; limit: string | null }>(
+    `SELECT
+       (SELECT COALESCE(sum(cost_millicents), 0)::text
+          FROM evaluation_results
+         WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC')) AS spent,
+       (SELECT daily_spend_limit_millicents::text FROM organizations LIMIT 1) AS limit`,
+  );
+  const r = rows[0];
+  return {
+    spentMillicents: Number.parseInt(r?.spent ?? "0", 10),
+    limitMillicents: r?.limit == null ? null : Number.parseInt(r.limit, 10),
+  };
+}

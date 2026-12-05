@@ -3,6 +3,7 @@ import { newSessionToken, sha256 } from "../../auth/tokens.ts";
 import {
   createSession,
   findUserByEmail,
+  recordUserLogin,
   membershipsForUser,
   recordAudit,
   registerOrganization,
@@ -138,10 +139,9 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
         outcome: "allowed",
       });
     });
-    // users carries no tenant policy, so this one stays unscoped.
-    await deps.db.withSystem((tx) =>
-      tx.query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [user.id]),
-    );
+    // users is not reachable by the application role at all now; the stamp
+    // goes through record_user_login, which can only touch the one row.
+    await deps.db.withSystem((tx) => recordUserLogin(tx, user.id));
 
     sendData(
       ctx.res,

@@ -2,6 +2,8 @@ import { RUBRIC, RUBRIC_KEY, RUBRIC_VERSION } from "../../agent/rubric.ts";
 import {
   auditFromPrincipal,
   findEvaluation,
+  findEvaluationForUpdate,
+  hasRunningJob,
   findEvaluationByIdempotencyKey,
   findModelProfile,
   findReport,
@@ -12,8 +14,17 @@ import {
   loadEvaluationReferences,
   createEvaluation,
   setEvaluationStatus,
+  spendToday,
 } from "../../db/repositories.ts";
-import { BadRequest, Conflict, NotFound, ServiceUnavailable, ValidationFailed } from "../../lib/errors.ts";
+import {
+  BadRequest,
+  Conflict,
+  NotFound,
+  ServiceUnavailable,
+  SpendLimitReached,
+  ValidationFailed,
+} from "../../lib/errors.ts";
+import { formatMillicents, secondsUntilUtcMidnight } from "../../lib/money.ts";
 import { arr, bool, nullable, num, obj, str, tryParse, uuid, withDefault, type Check } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
 import { sendData, sendText } from "../respond.ts";
@@ -122,6 +133,23 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
         // A retried submission returns the original. Not an error: the client
         // asked for this evaluation to exist, and it does.
         if (existing) return { row: existing, replayed: true };
+      }
+
+      // The ceiling. Checked here so a customer who has spent the day's
+      // allowance gets an immediate answer instead of a queue of evaluations
+      // that fail one by one; the worker checks it again immediately before
+      // the provider call, which is where it actually binds. Deliberately
+      // after the idempotency replay above, so retrying a submission that was
+      // already accepted is never refused by a limit reached since.
+      const spend = await spendToday(tx);
+      const limit = spend.limitMillicents ?? deps.config.ai.orgDailySpendLimitCents * 1000;
+      if (spend.spentMillicents >= limit) {
+        throw new SpendLimitReached(
+          `This organization has reached its daily evaluation spend limit of ` +
+            `${formatMillicents(limit)} (${formatMillicents(spend.spentMillicents)} used). ` +
+            `It resets at 00:00 UTC.`,
+          secondsUntilUtcMidnight(),
+        );
       }
 
       const row = await createEvaluation(tx, {
@@ -272,9 +300,19 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
     const id = evaluationId(ctx.params["id"]);
 
     const outcome = await deps.db.withOrg(p.organizationId, async (tx) => {
-      const row = await findEvaluation(tx, id);
+      // FOR UPDATE, and the worker takes the same lock before it starts. The
+      // audit reproduced the alternative: a cancel that returned 200 while a
+      // worker already holding the job ran the evaluation to completion. The
+      // customer saw "cancelled: true" and was charged for a full evaluation.
+      const row = await findEvaluationForUpdate(tx, id);
       if (!row) return "missing" as const;
       if (row.status !== "queued") return "too-late" as const;
+      // A job already in 'processing' means a worker claimed it before this
+      // transaction took the lock. The status check above does not catch that:
+      // the worker sets 'running' inside its own load transaction, which is
+      // blocked behind us right now, so from here the row still reads 'queued'.
+      // Refusing is the honest answer — the work is under way.
+      if (await hasRunningJob(tx, id)) return "running" as const;
       await setEvaluationStatus(tx, id, "cancelled", "Cancelled by the customer.");
       await tx.query(
         `UPDATE evaluation_jobs SET state = 'failed', last_error = 'Cancelled', updated_at = now()
@@ -292,6 +330,12 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
 
     if (outcome === "missing") throw new NotFound("No evaluation with that id.");
     if (outcome === "too-late") throw new Conflict("Only a queued evaluation can be cancelled.");
+    if (outcome === "running") {
+      throw new Conflict(
+        "This evaluation is already being evaluated and can no longer be cancelled. " +
+          "It will complete; its result will be available shortly.",
+      );
+    }
     sendData(ctx.res, 200, { cancelled: true, id });
   });
 }

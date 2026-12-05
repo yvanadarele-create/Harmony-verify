@@ -14,7 +14,7 @@
     "db:status": "node --experimental-strip-types src/db/cli.ts status",
     "db:bootstrap": "node --experimental-strip-types src/db/cli.ts bootstrap",
     "db:seed": "node --experimental-strip-types src/db/cli.ts seed",
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "test": "node --experimental-strip-types --test --test-concurrency=1 test/*.test.ts"
   },
   "dependencies": {
     "@harmony/shared": "workspace:*",

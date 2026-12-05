@@ -67,6 +67,24 @@ async function main(): Promise<void> {
       }
 
       case "seed": {
+        // Reference data is read-only to the application role now, so a seed
+        // run on the wrong connection fails with "permission denied for table
+        // rubrics" and nothing else. Said plainly here instead, because the
+        // cause is a missing environment variable and not a broken database.
+        const writable = await db.withSystem((tx) =>
+          tx.query<{ ok: boolean }>(
+            `SELECT has_table_privilege(current_user, 'rubrics', 'INSERT') AS ok`,
+          ),
+        );
+        if (!(writable.rows[0] as { ok: boolean }).ok) {
+          throw new Error(
+            `The role this command connected as cannot write reference data, by design: ` +
+              `rubrics, rubric_versions and model_profiles are read-only to the application. ` +
+              `Set ADMIN_DATABASE_URL to the owner role's connection string and rerun. ` +
+              `DATABASE_URL should stay pointed at the application role.`,
+          );
+        }
+
         const id = await db.withSystem((tx) =>
           upsertRubricVersion(tx, {
             key: RUBRIC.key,

@@ -7,7 +7,7 @@ import {
   claimJob,
   completeJob,
   failJob,
-  findEvaluation,
+  findEvaluationForUpdate,
   findModelProfile,
   findResult,
   loadEvaluationItems,
@@ -16,12 +16,14 @@ import {
   saveReport,
   saveResult,
   setEvaluationStatus,
+  spendToday,
   type ClaimedJob,
 } from "../db/repositories.ts";
 import type { Logger } from "../lib/log.ts";
 import { buildReportDocument, renderReportText } from "../reports/build.ts";
 import { withResilience, type CompletionProvider } from "../providers/index.ts";
 import type { Config } from "../config.ts";
+import { formatMillicents } from "../lib/money.ts";
 
 /**
  * The job worker.
@@ -109,6 +111,21 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
   };
 }
 
+/**
+ * The organization's daily provider spend is exhausted.
+ *
+ * Permanent for this attempt rather than retried: retrying inside the same day
+ * would fail identically, and the customer needs to see the reason rather than
+ * three silent attempts. A new submission after the window rolls over is a new
+ * job and starts clean.
+ */
+export class SpendLimitExceeded extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SpendLimitExceeded";
+  }
+}
+
 type JobOutcome = "evaluated" | "already-evaluated" | "orphaned" | "not-runnable";
 
 /**
@@ -134,7 +151,10 @@ async function processJob(
   log: Logger,
 ): Promise<JobOutcome> {
   const loaded = await deps.db.withOrg(job.organizationId, async (tx) => {
-    const evaluation = await findEvaluation(tx, job.evaluationRequestId);
+    // FOR UPDATE. The cancel route takes this same lock, so the two no longer
+    // decide from stale reads: whichever arrives second sees the first one's
+    // committed decision instead of overwriting it.
+    const evaluation = await findEvaluationForUpdate(tx, job.evaluationRequestId);
     if (!evaluation) return { kind: "orphaned" as const };
 
     // Has this already been done? If a previous attempt committed its result
@@ -187,6 +207,30 @@ async function processJob(
     };
   });
 
+  // The spend ceiling, immediately before the only line in this file that
+  // costs money. Cost has been recorded since the first evaluation and was
+  // never once read back, so the whole defence was a per-evaluation estimate:
+  // a submission loop, or an evaluation whose real token count ran past the
+  // forecast, had nothing in front of it.
+  //
+  // Two things happen here. An organization already at its ceiling fails
+  // permanently, with a message that says so. One below it has its per-
+  // evaluation ceiling lowered to what is actually left, so the day's total
+  // cannot be overshot by a single large evaluation either.
+  const budget = await deps.db.withOrg(job.organizationId, async (tx) => {
+    const spend = await spendToday(tx);
+    const limit = spend.limitMillicents ?? deps.config.ai.orgDailySpendLimitCents * 1000;
+    return { limit, spent: spend.spentMillicents, remaining: limit - spend.spentMillicents };
+  });
+
+  if (budget.remaining <= 0) {
+    throw new SpendLimitExceeded(
+      `This organization has reached its daily evaluation spend limit of ` +
+        `${formatMillicents(budget.limit)} (${formatMillicents(budget.spent)} used). ` +
+        `Nothing was evaluated and nothing was charged. The limit resets at 00:00 UTC.`,
+    );
+  }
+
   const outcome = await runClinicalOutputEvaluation(
     {
       title: loaded.evaluation.title,
@@ -200,7 +244,7 @@ async function processJob(
       provider,
       rates,
       log,
-      maxCostMillicents: deps.config.ai.maxCostCents * 1000,
+      maxCostMillicents: Math.min(deps.config.ai.maxCostCents * 1000, budget.remaining),
     },
   );
 
@@ -254,6 +298,7 @@ async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, lo
   const permanent =
     err instanceof AgentInputInvalid ||
     err instanceof CostCeilingExceeded ||
+    err instanceof SpendLimitExceeded ||
     err instanceof ModelResponseInvalid;
 
   log.error("job failed", { jobId: job.id, attempt: job.attempts, permanent, err });
@@ -285,6 +330,7 @@ async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, lo
 function customerFacing(err: unknown, message: string): string {
   if (err instanceof AgentInputInvalid) return message;
   if (err instanceof CostCeilingExceeded) return message;
+  if (err instanceof SpendLimitExceeded) return message;
   if (err instanceof ModelResponseInvalid) {
     return "The evaluator returned a malformed response three times. Nothing was scored. Please resubmit.";
   }
