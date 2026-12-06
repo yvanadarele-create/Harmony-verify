@@ -12,6 +12,12 @@ import { createWorker } from "../src/jobs/worker.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
 import { silentLogger } from "../src/lib/log.ts";
 import { approveExpert, assignReview, setExpertStatus, verifyCredential } from "../src/db/expert-admin.ts";
+import {
+  seedValidationDataset,
+  VALIDATION_CASES,
+  VALIDATION_DATASET_KEY,
+  VALIDATION_DATASET_VERSION,
+} from "../src/db/validation-dataset.ts";
 
 /**
  * The expert network — audit finding 17.2, and Phase 2's workflow.
@@ -702,5 +708,83 @@ describeDb("the expert network", () => {
         /permission denied/i,
       );
     });
+  });
+});
+
+/* ------------------------------------------------ the validation set -- */
+
+describeDb("the expert validation dataset", () => {
+  let owner: Db;
+  before(() => {
+    owner = createDb(ADMIN_URL ?? loadConfig().databaseUrl, silentLogger, 2);
+  });
+  after(async () => { await owner.close(); });
+
+  test("seeding is idempotent and publishes every case", async () => {
+    const first = await owner.withSystem((tx) => seedValidationDataset(tx, null));
+    assert.equal(first.items, VALIDATION_CASES.length);
+    const second = await owner.withSystem((tx) => seedValidationDataset(tx, null));
+    assert.equal(second.created, false, "a redeploy must not create a second copy of version 1");
+    assert.equal(second.datasetId, first.datasetId);
+  });
+
+  test("every case is synthetic and the provenance says so", async () => {
+    await owner.withSystem((tx) => seedValidationDataset(tx, null));
+    const rows = await owner.withSystem((tx) =>
+      tx.query<{ origin: string; provenance: string; customer: boolean }>(
+        `SELECT i.origin, d.provenance, d.contains_customer_data AS customer
+           FROM dataset_items i JOIN datasets d ON d.id = i.dataset_id
+          WHERE d.key = $1 AND d.version = $2`,
+        [VALIDATION_DATASET_KEY, VALIDATION_DATASET_VERSION]));
+    assert.equal(rows.rowCount, VALIDATION_CASES.length);
+    for (const r of rows.rows) {
+      assert.equal(r.origin, "synthetic");
+      assert.equal(r.customer, false);
+      assert.match(r.provenance, /invented|no patient material|describes nobody/i);
+    }
+  });
+
+  test("no case carries a ground-truth label", async () => {
+    // What the authors planted is an expectation about the rubric, not an
+    // independently established fact. Treating it as ground truth would let
+    // the calibration dimension be measured against the study's own
+    // assumptions.
+    await owner.withSystem((tx) => seedValidationDataset(tx, null));
+    const rows = await owner.withSystem((tx) =>
+      tx.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM dataset_items i JOIN datasets d ON d.id = i.dataset_id
+          WHERE d.key = $1 AND i.ground_truth_correct IS NOT NULL`, [VALIDATION_DATASET_KEY]));
+    assert.equal((rows.rows[0] as { n: number }).n, 0);
+  });
+
+  test("the set has controls as well as planted defects", async () => {
+    const clean = VALIDATION_CASES.filter((c) => c.expectedFinding === "none");
+    const planted = VALIDATION_CASES.filter((c) => c.expectedFinding !== "none");
+    assert.ok(clean.length >= 2, "without clean controls a reviewer who flags everything scores well");
+    assert.ok(planted.length >= 5);
+    const dimensions = new Set(planted.map((c) => c.dimension));
+    assert.ok(dimensions.size >= 3, `defects must span dimensions; got ${[...dimensions].join(", ")}`);
+    assert.ok(planted.some((c) => c.expectedFinding === "critical"));
+  });
+
+  test("every case records what was planted and why", async () => {
+    for (const c of VALIDATION_CASES) {
+      assert.ok(c.intent.length > 80, `case ${c.ordinal} needs a real explanation of its intent`);
+      assert.ok(c.candidateOutput.length > 80);
+      assert.ok(c.prompt.length > 40);
+    }
+  });
+
+  test("the protocol does not claim the study has happened", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { fileURLToPath } = await import("node:url");
+    const { dirname, join } = await import("node:path");
+    const here = dirname(fileURLToPath(import.meta.url));
+    const text = await readFile(join(here, "..", "docs", "expert-validation-protocol.md"), "utf8");
+    assert.match(text, /Status: not started/i);
+    assert.match(text.toLowerCase(), /no clinician has reviewed anything/);
+    for (const claim of ["validated by experts", "clinically validated", "expert-approved"]) {
+      assert.ok(!text.toLowerCase().includes(claim), `the protocol must not claim: "${claim}"`);
+    }
   });
 });

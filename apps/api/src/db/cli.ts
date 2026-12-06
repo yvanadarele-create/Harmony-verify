@@ -27,6 +27,11 @@ import {
   type VerificationMethod,
 } from "./expert-admin.ts";
 import { runRetentionSweep } from "../jobs/retention.ts";
+import {
+  seedValidationDataset,
+  VALIDATION_DATASET_KEY,
+  VALIDATION_DATASET_VERSION,
+} from "./validation-dataset.ts";
 
 const log = createLogger();
 
@@ -200,6 +205,18 @@ async function main(): Promise<void> {
         );
         if ("assignmentId" in result) log.info("review assigned", { ...result, expertId, evaluationId });
         else log.warn("not assigned", { reason: result.refused });
+        break;
+      }
+
+      case "datasets:seed-validation": {
+        const [, , , byUserId] = process.argv;
+        const result = await db.withSystem((tx) => seedValidationDataset(tx, byUserId ?? null));
+        log.info(result.created ? "validation dataset published" : "validation dataset already present", {
+          ...result,
+          key: VALIDATION_DATASET_KEY,
+          version: VALIDATION_DATASET_VERSION,
+          note: "Every case is synthetic. No patient record, clinical system output or customer material.",
+        });
         break;
       }
 
