@@ -16,6 +16,7 @@ import {
   loadEvaluationItems,
   loadEvaluationReferences,
   createEvaluation,
+  reviewsForEvaluation,
   setEvaluationStatus,
   spendToday,
 } from "../../db/repositories.ts";
@@ -449,6 +450,41 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
         "The outputs, references, reports and quoted text are gone and cannot be recovered. " +
         "The evaluation's scores, token counts and cost are kept: they are not content, the audit " +
         "trail refers to them, and the daily spend ceiling is calculated from them.",
+    });
+  });
+
+  /**
+   * Expert reviews of this evaluation.
+   *
+   * The reviewer is not named. What a customer can act on is what was judged
+   * and by someone holding what verified credentials; the individual
+   * clinician's name only invites pressure on them. A disagreement between
+   * two reviewers appears as two reviews, because that is what it is.
+   */
+  router.get("/v1/evaluations/:id/reviews", async (ctx) => {
+    const p = requirePermission(requirePrincipal(ctx.principal as never), "evaluation:read");
+    const id = evaluationId(ctx.params["id"]);
+
+    const found = await deps.db.withOrg(p.organizationId, async (tx) => {
+      const row = await findEvaluation(tx, id);
+      if (!row) return null;
+      return { reviews: await reviewsForEvaluation(tx, id) };
+    });
+    if (!found) throw new NotFound("No evaluation with that id.");
+
+    const agreements = new Set(found.reviews.map((r) => r.agreement));
+    sendData(ctx.res, 200, {
+      reviews: found.reviews,
+      count: found.reviews.length,
+      // Said plainly rather than left to be inferred from the array length.
+      reviewed: found.reviews.length > 0,
+      reviewersDisagree: agreements.size > 1,
+      note:
+        found.reviews.length === 0
+          ? "No qualified professional has reviewed this evaluation. Its scores are an automated " +
+            "assessment only."
+          : "Recorded beside the automated assessment, not over it. Where reviewers disagree, " +
+            "every review is kept; nothing here reconciles them.",
     });
   });
 

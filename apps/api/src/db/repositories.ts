@@ -1065,3 +1065,52 @@ export async function backfillRetention(tx: Queryable, defaultDays: number): Pro
   );
   return (rows[0] as { backfill_retention_until: number }).backfill_retention_until;
 }
+
+/* ================================================ expert reviews ====== */
+
+export interface ExpertReviewSummary {
+  reviewId: string;
+  agreement: string;
+  recommendedStatus: string | null;
+  comment: string;
+  submittedAt: string;
+  /** What was verified about the reviewer at the moment they reviewed. */
+  reviewerCredentials: { kind: string; issuingBody: string; country: string | null; verifiedAt: string | null }[];
+  findings: { findingId: string; verdict: string; correctedSeverity: string | null; comment: string | null }[];
+}
+
+/**
+ * Expert reviews of one evaluation, for the customer who owns it.
+ *
+ * Tenant-scoped like everything else here. The reviewer is not named: what a
+ * customer needs is what was judged and by someone with what credentials,
+ * not which individual clinician. Naming them invites pressure on the
+ * reviewer and tells a customer nothing they can act on.
+ */
+export async function reviewsForEvaluation(
+  tx: OrgScope,
+  evaluationId: string,
+): Promise<ExpertReviewSummary[]> {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT v.id, v.agreement, v.recommended_status, v.comment, v.submitted_at,
+            v.credentials_snapshot,
+            COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                        'findingId', rf.finding_id, 'verdict', rf.verdict,
+                        'correctedSeverity', rf.corrected_severity, 'comment', rf.comment)
+                        ORDER BY rf.created_at)
+                        FROM expert_review_findings rf WHERE rf.review_id = v.id), '[]'::jsonb) AS findings
+       FROM expert_reviews v
+      WHERE v.evaluation_request_id = $1
+      ORDER BY v.submitted_at`,
+    [evaluationId],
+  );
+  return rows.map((r) => ({
+    reviewId: r["id"] as string,
+    agreement: r["agreement"] as string,
+    recommendedStatus: (r["recommended_status"] as string | null) ?? null,
+    comment: r["comment"] as string,
+    submittedAt: iso(r["submitted_at"]),
+    reviewerCredentials: (r["credentials_snapshot"] as ExpertReviewSummary["reviewerCredentials"]) ?? [],
+    findings: (r["findings"] as ExpertReviewSummary["findings"]) ?? [],
+  }));
+}

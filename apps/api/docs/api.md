@@ -354,6 +354,66 @@ figure that hid that would understate your bill.
 The ceiling is not editable over the API. It is held where the organization
 being limited cannot change it; ask us to move it.
 
+---
+
+## For reviewers
+
+If you are a clinician reviewing evaluations for Harmony Verify, these are
+yours. They are not part of a customer integration.
+
+You sign in as an ordinary user, which gives you a personal organization that
+stays empty — your review work has nothing to do with it. **Every route here
+needs a session, not an API key.** A review is a named professional's
+judgement, and a key is not a person.
+
+```http
+POST /v1/experts/register              { fullName, contactEmail, specialty, yearsExperience, areas, bio }
+GET  /v1/experts/me
+POST /v1/experts/me/credentials        { kind, issuingBody, country, claimedIdentifier, claimedValidUntil, documentRef }
+GET  /v1/experts/me/assignments
+GET  /v1/experts/me/assignments/:id
+POST /v1/experts/me/assignments/:id/respond   { response: "accepted" | "declined", reason }
+POST /v1/experts/me/assignments/:id/review    { agreement, recommendedStatus, comment, minutesSpent, findings }
+```
+
+**Registering does not approve you, and submitting a credential does not
+verify it.** A named person checks each credential against its issuer and
+records which method they used; the database will not accept a verified
+credential without a decider, a date and a method. You are not assigned any
+review until at least one of your credentials has been verified.
+
+**An assignment is what grants access.** Without one you can see nothing of
+any customer's work, and a request for an assignment that is not yours returns
+404 rather than 403 — so the route cannot be used to find out what exists. If
+your status changes to suspended, assignments you already hold close too.
+
+**Your review never overwrites the agent's.** It is recorded beside it. Where
+you and another reviewer disagree, both reviews are kept: a disagreement
+between two clinicians is a finding about the evaluation, not a conflict for
+the system to resolve. Your verified credentials are snapshotted into the
+review at the moment you submit, so a credential that expires later does not
+retroactively change what your review was worth.
+
+`verdict` on a finding is `accept`, `reject`, `correct` or `comment`.
+Rejecting needs a comment saying why; correcting needs a corrected severity or
+a comment. Declining an assignment needs a reason.
+
+### Reviews of your evaluation
+
+```http
+GET /v1/evaluations/:id/reviews
+```
+
+For customers. Returns every expert review of your evaluation, with what was
+verified about each reviewer — but not their name. Naming the individual
+clinician invites pressure on them and tells you nothing you can act on.
+
+`reviewed: false` means no qualified professional has looked at it and the
+scores are an automated assessment only. `reviewersDisagree: true` means
+exactly that, and is worth reading both reviews over.
+
+---
+
 ### Rubrics
 
 ```http

@@ -588,6 +588,66 @@ first version of it did a direct read with no tenant context, saw an empty
 table because the policy compared against NULL, and reported success having
 erased nothing — the worst way for a retention job to fail.
 
+## The expert network
+
+Phase 2 and Phase 3 of the product: somewhere for a qualified professional's
+judgement to live, and the infrastructure to get it there.
+
+**The tenancy problem shapes everything.** An expert is not a member of the
+customer organization whose work they review. They belong to Harmony Verify's
+network, so `experts` and `expert_credentials` have no `organization_id` and
+cannot have one — the same shape as `users`, and it gets the same answer:
+those tables are closed to the application role entirely. A customer must
+never be able to enumerate the clinicians in the network, read their licence
+numbers, or see who declined to review their work.
+
+The tables that describe work on a customer's evaluation — assignments,
+reviews, verdicts, agent runs — do carry `organization_id` and take the
+ordinary tenant policy. An expert's own view across organizations goes through
+one function keyed on their expert id.
+
+**An assignment is the grant.** Without an assignment row an expert can read
+nothing of a customer's evaluation. A request for an assignment that is not
+theirs returns nothing rather than refusing, so the route cannot be used to
+discover what exists. Suspending an expert closes assignments they already
+hold, and a customer's erasure reaches the reviewer's view too.
+
+**"Verified" means a person decided it.** Registering does not approve an
+expert, and uploading a document does not verify a credential. Verification
+records who, when and by what method — `registry-lookup`,
+`issuer-contacted`, `document-inspected` or `colleague-attested` — and a check
+constraint makes a verified credential without all three unreachable. An
+expert cannot be approved until at least one credential has actually been
+verified: an approved reviewer with nothing checked carries the weight of the
+word "expert" with nothing behind it.
+
+**A review never overwrites the agent.** It is a second record beside the
+first, and reviews are append-only to the application role. Two reviewers who
+disagree produce two reviews, and nothing reconciles them — a disagreement
+between two clinicians is a finding about the evaluation, not a defect.
+Verified credentials are snapshotted into each review, so one that expires
+later does not retroactively change what that review was worth. The customer
+sees the credentials and not the reviewer's name: naming them invites
+pressure and tells the customer nothing they can act on.
+
+**Datasets carry their provenance as required columns**, not optional notes.
+Material whose origin and permitted use nobody recorded cannot be used safely,
+a ground truth without a recorded source is an opinion, and customer material
+cannot enter a dataset without a recorded permission — all three enforced by
+check constraints rather than remembered.
+
+Operator actions — approving an expert, verifying a credential, assigning a
+review — run through the CLI (`experts:pending`, `experts:verify`,
+`experts:approve`, `experts:assign`). There is no staff role yet, and
+inventing one would mean a new authentication surface and a new path from a
+customer principal to an operator action. When there is a staff console,
+`src/db/expert-admin.ts` is what it should call.
+
+**No expert has validated anything.** The infrastructure exists; the
+validation is an activity, not a feature, and it has not happened. Every
+report still says findings are "not yet verified by a reviewer", because that
+remains true.
+
 ## Background jobs
 
 A `evaluation_jobs` table drained with `SELECT … FOR UPDATE SKIP LOCKED`. No

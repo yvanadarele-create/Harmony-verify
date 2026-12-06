@@ -17,6 +17,17 @@ import { upsertRubricVersion } from "./repositories.ts";
  * the application role deliberately cannot create tables or roles.
  */
 
+import {
+  approveExpert,
+  assignReview,
+  pendingExpertWork,
+  rejectCredential,
+  setExpertStatus,
+  verifyCredential,
+  type VerificationMethod,
+} from "./expert-admin.ts";
+import { runRetentionSweep } from "../jobs/retention.ts";
+
 const log = createLogger();
 
 async function main(): Promise<void> {
@@ -63,6 +74,138 @@ async function main(): Promise<void> {
           role: "harmony_app",
           next: "Point DATABASE_URL at this role. Keep ADMIN_DATABASE_URL for migrations only.",
         });
+        break;
+      }
+
+      /* ------------------------------------------- the expert network -- */
+      //
+      // Operator decisions, run here rather than behind an HTTP route. There
+      // is no staff role yet, and inventing one would mean a new
+      // authentication surface and a new path from a customer principal to
+      // an operator action — a large amount of new attack surface for a
+      // handful of operations performed by people who already have database
+      // access. When there is a staff console, these are what it calls.
+
+      case "experts:pending": {
+        const work = await db.withSystem((tx) => pendingExpertWork(tx));
+        if (work.experts.length === 0 && work.credentials.length === 0) {
+          process.stdout.write("Nothing waiting.\n");
+          break;
+        }
+        if (work.experts.length > 0) {
+          process.stdout.write(`\nExperts awaiting a decision (${work.experts.length})\n`);
+          for (const e of work.experts) {
+            process.stdout.write(
+              `  ${e.id}  ${e.fullName} — ${e.specialty}  ` +
+                `[${e.verified} verified, ${e.pending} unchecked]\n`,
+            );
+          }
+        }
+        if (work.credentials.length > 0) {
+          process.stdout.write(`\nCredentials awaiting verification (${work.credentials.length})\n`);
+          for (const c of work.credentials) {
+            process.stdout.write(`  ${c.id}  ${c.expertName}: ${c.kind} from ${c.issuingBody}\n`);
+          }
+        }
+        process.stdout.write(
+          "\nVerify one with:  db:cli experts:verify <credentialId> <yourUserId> <method> [note]\n" +
+            "Methods: registry-lookup | issuer-contacted | document-inspected | colleague-attested\n",
+        );
+        break;
+      }
+
+      case "experts:verify": {
+        const [, , , credentialId, byUserId, method, ...noteParts] = process.argv;
+        if (!credentialId || !byUserId || !method) {
+          throw new Error(
+            "Usage: experts:verify <credentialId> <yourUserId> <method> [note]. " +
+              "The method is required and recorded: a credential does not become verified " +
+              "because a document was uploaded.",
+          );
+        }
+        const ok = await db.withSystem((tx) =>
+          verifyCredential(tx, {
+            credentialId,
+            verifiedByUserId: byUserId,
+            method: method as VerificationMethod,
+            note: noteParts.length > 0 ? noteParts.join(" ") : null,
+          }),
+        );
+        log.info(ok ? "credential verified" : "credential not updated", {
+          credentialId,
+          method,
+          next: ok ? "The expert can be approved once at least one credential is verified." : "Already decided?",
+        });
+        break;
+      }
+
+      case "experts:reject-credential": {
+        const [, , , credentialId, byUserId, ...noteParts] = process.argv;
+        if (!credentialId || !byUserId || noteParts.length === 0) {
+          throw new Error("Usage: experts:reject-credential <credentialId> <yourUserId> <reason>");
+        }
+        const ok = await db.withSystem((tx) =>
+          rejectCredential(tx, { credentialId, verifiedByUserId: byUserId, note: noteParts.join(" ") }),
+        );
+        log.info(ok ? "credential rejected" : "credential not updated", { credentialId });
+        break;
+      }
+
+      case "experts:approve": {
+        const [, , , expertId, byUserId, ...noteParts] = process.argv;
+        if (!expertId || !byUserId) throw new Error("Usage: experts:approve <expertId> <yourUserId> [note]");
+        const result = await db.withSystem((tx) =>
+          approveExpert(tx, {
+            expertId,
+            decidedByUserId: byUserId,
+            note: noteParts.length > 0 ? noteParts.join(" ") : null,
+          }),
+        );
+        if (result.changed) log.info("expert approved", { expertId, detail: result.reason });
+        else log.warn("expert not approved", { expertId, reason: result.reason });
+        break;
+      }
+
+      case "experts:set-status": {
+        const [, , , expertId, status, byUserId, ...reasonParts] = process.argv;
+        if (!expertId || !status || !byUserId || reasonParts.length === 0) {
+          throw new Error(
+            "Usage: experts:set-status <expertId> <rejected|suspended|withdrawn|pending> <yourUserId> <reason>",
+          );
+        }
+        const ok = await db.withSystem((tx) =>
+          setExpertStatus(tx, {
+            expertId,
+            status: status as "rejected",
+            decidedByUserId: byUserId,
+            reason: reasonParts.join(" "),
+          }),
+        );
+        log.info(ok ? "expert status changed" : "expert not found", { expertId, status });
+        break;
+      }
+
+      case "experts:assign": {
+        const [, , , expertId, evaluationId, byUserId, dueAt] = process.argv;
+        if (!expertId || !evaluationId) {
+          throw new Error("Usage: experts:assign <expertId> <evaluationId> [yourUserId] [dueAtIso]");
+        }
+        const result = await db.withSystem((tx) =>
+          assignReview(tx, {
+            expertId,
+            evaluationRequestId: evaluationId,
+            assignedByUserId: byUserId ?? null,
+            dueAt: dueAt ?? null,
+          }),
+        );
+        if ("assignmentId" in result) log.info("review assigned", { ...result, expertId, evaluationId });
+        else log.warn("not assigned", { reason: result.refused });
+        break;
+      }
+
+      case "retention:sweep": {
+        const result = await runRetentionSweep({ db, config, log });
+        log.info("retention sweep finished", { ...result });
         break;
       }
 
