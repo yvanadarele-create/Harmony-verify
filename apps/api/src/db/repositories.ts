@@ -955,3 +955,36 @@ export async function findReportVersion(tx: OrgScope, evaluationId: string, vers
       }
     : null;
 }
+
+export interface UsageSummary {
+  total: number;
+  byStatus: Record<string, number>;
+  /** Submitted today, UTC — the same window the spend ceiling uses. */
+  submittedToday: number;
+  lastSubmittedAt: string | null;
+}
+
+/** Counts for the organization in scope. Tenant-scoped like everything else. */
+export async function usageSummary(tx: OrgScope): Promise<UsageSummary> {
+  const { rows } = await tx.query<{ status: string; n: string; today: string; last: unknown }>(
+    `SELECT status,
+            count(*)::text AS n,
+            count(*) FILTER (WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC'))::text AS today,
+            max(created_at) AS last
+       FROM evaluation_requests
+      GROUP BY status`,
+  );
+  const byStatus: Record<string, number> = {};
+  let total = 0;
+  let submittedToday = 0;
+  let last: string | null = null;
+  for (const r of rows) {
+    const n = Number.parseInt(r.n, 10);
+    byStatus[r.status] = n;
+    total += n;
+    submittedToday += Number.parseInt(r.today, 10);
+    const at = isoOrNull(r.last);
+    if (at !== null && (last === null || at > last)) last = at;
+  }
+  return { total, byStatus, submittedToday, lastSubmittedAt: last };
+}

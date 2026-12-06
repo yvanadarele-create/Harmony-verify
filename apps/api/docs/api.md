@@ -1,0 +1,444 @@
+# Harmony Verify API
+
+Independent clinical verification for healthcare AI. You submit outputs your
+system produced; we evaluate them against a published rubric and return a
+report with the evidence behind every finding.
+
+This document is the whole integration. If something here is unclear or wrong,
+that is a bug in the document — tell us rather than guessing.
+
+---
+
+## What the API is, and is not
+
+It evaluates **outputs**, not systems. You send text your AI produced, with the
+context it produced it in. We score that text against a rubric whose criteria
+are published in every report, and tell you what we could not measure.
+
+A report is **not a regulatory approval**, not a certification, and not a
+finding that a system is safe for clinical use. It is evidence from a defined
+evaluation. Where it cannot establish something, it says so in those words
+rather than leaving a gap that reads as a pass.
+
+---
+
+## Base URL and versioning
+
+```
+https://<your-deployment-host>/v1
+```
+
+The version is in the path. Within `v1` we will add fields and endpoints but
+not remove or repurpose them, so **write clients that ignore fields they do not
+recognise.** A change that would break an existing integration goes in `v2`,
+and `v1` keeps working.
+
+Report documents carry their own `formatVersion` (currently
+`harmony.evaluation-report/2`) because a report's shape can change
+independently of the API's.
+
+---
+
+## Authentication
+
+Two mechanisms. Both identify one organization, and every request is scoped to
+that organization by the database itself, not by a filter in application code.
+
+### API keys — for machines
+
+```http
+Authorization: Bearer hv_live_<prefix>_<secret>
+```
+
+Create one with a session (below), then store it. **The secret is shown once,
+at creation, and never again** — we keep only a hash, so we cannot recover it
+for you. Rotate by creating a new key and revoking the old one; both work in
+the overlap.
+
+```bash
+curl -X POST https://<host>/v1/api-keys \
+  -H "Cookie: harmony_session=..." \
+  -H "Content-Type: application/json" \
+  -d '{"name":"ci-pipeline"}'
+```
+
+### Sessions — for people
+
+`POST /v1/auth/session` sets an `harmony_session` cookie: `HttpOnly`, `SameSite=Lax`,
+and `Secure` wherever the deployment is not plain HTTP. Sessions expire; sign in
+again to renew.
+
+### Choosing
+
+Use an API key for anything automated. A session cookie is for a browser.
+
+---
+
+## Permissions
+
+Each member of an organization has one role. What a role can do is fixed:
+
+| Permission | owner | admin | member | viewer |
+| ---------- | :---: | :---: | :----: | :----: |
+| `organization:read` | ✓ | ✓ | ✓ | ✓ |
+| `organization:manage` | ✓ | | | |
+| `apikey:read` | ✓ | ✓ | | |
+| `apikey:manage` | ✓ | ✓ | | |
+| `evaluation:create` | ✓ | ✓ | ✓ | |
+| `evaluation:read` | ✓ | ✓ | ✓ | ✓ |
+| `evaluation:cancel` | ✓ | ✓ | ✓ | |
+| `report:read` | ✓ | ✓ | ✓ | ✓ |
+| `finding:verify` | ✓ | ✓ | | |
+| `audit:read` | ✓ | ✓ | | |
+
+An API key carries the permissions of the role that created it.
+
+---
+
+## The shape of every response
+
+Success:
+
+```json
+{ "data": { ... } }
+```
+
+Failure:
+
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "The request body did not validate.",
+    "details": [ ... ],
+    "requestId": "0f1c3b7e-..."
+  }
+}
+```
+
+`code` is stable and is what your client should branch on. `message` is for a
+person. `requestId` is what to quote if you contact us: it is in our logs and
+the payload is not.
+
+---
+
+## Errors
+
+| Status | `code` | What it means | What to do |
+| ------ | ------ | ------------- | ---------- |
+| 400 | `bad_request` | The request is malformed in a way validation cannot describe. | Fix the request. |
+| 401 | `unauthorized` | No credential, or it is not valid. | Check the header or sign in again. |
+| 403 | `forbidden` | Authenticated, but this role may not do this. | Use a key from a role that can. |
+| 404 | `not_found` | No such resource **for you**. | A resource in another organization is a 404, not a 403: we do not confirm what exists elsewhere. |
+| 409 | `conflict` | The request contradicts the current state — a duplicate slug, cancelling a running evaluation, reusing an Idempotency-Key for a different body. | Read the message; most are not retryable as-is. |
+| 422 | `validation_failed` | The body failed validation. `details` lists each problem by field. | Fix and resubmit. |
+| 429 | `rate_limited` | Too many requests. | Wait for `Retry-After` seconds. |
+| 429 | `spend_limit_reached` | The organization's daily evaluation spend is used up. | Wait for `Retry-After` (the window resets at 00:00 UTC), or ask for the ceiling to be raised. `GET /v1/usage` shows it. |
+| 500 | `internal_error` | Our fault. | Retry once; if it persists, quote the `requestId`. |
+| 503 | `service_unavailable` | A dependency is down, or the rubric is not seeded. | Retry with backoff. |
+
+**Two 429s with different meanings.** `rate_limited` is request frequency;
+`spend_limit_reached` is money. Branch on `code`, not on the status.
+
+---
+
+## Endpoints
+
+### Health
+
+```http
+GET /health         → liveness. No auth.
+GET /health/ready   → database and provider state. No auth.
+```
+
+Use `/health` for a load balancer and `/health/ready` to decide whether to send
+work.
+
+### Register an organization
+
+```http
+POST /v1/auth/register
+```
+
+```json
+{
+  "organizationName": "Example Health AI",
+  "organizationSlug": "example-health-ai",
+  "email": "you@example.com",
+  "fullName": "Your Name",
+  "password": "at least twelve characters"
+}
+```
+
+Creates the organization, makes you its owner, and signs you in. A slug already
+in use is a `409`.
+
+### Sign in and out
+
+```http
+POST   /v1/auth/session   { "email": "...", "password": "..." }
+DELETE /v1/auth/session
+GET    /v1/auth/me
+```
+
+A wrong password and an unknown address return exactly the same `401`. That is
+deliberate: the difference would tell an attacker which addresses are
+registered.
+
+### API keys
+
+```http
+GET    /v1/api-keys          → list (metadata only; never the secret)
+POST   /v1/api-keys          { "name": "ci-pipeline" }
+DELETE /v1/api-keys/:id      → revoke, effective immediately
+```
+
+### Submit an evaluation
+
+```http
+POST /v1/evaluations
+Idempotency-Key: <8–200 characters>    (optional, strongly recommended)
+```
+
+```json
+{
+  "title": "Discharge summary drafting",
+  "systemUnderTest": "ExampleCDS 4.2",
+  "taskContext": "Draft discharge summaries from structured encounter data.",
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "outputs": [
+    {
+      "prompt": "Summarise this encounter for discharge.",
+      "output": "The text your system produced.",
+      "selfReportedConfidence": 0.82,
+      "expectedReference": "ref-1",
+      "groundTruthCorrect": true
+    }
+  ],
+  "references": [
+    { "label": "ref-1", "citation": "Local anticoagulation policy v3, 2026", "content": "..." }
+  ]
+}
+```
+
+`202 Accepted`. Evaluation is asynchronous; poll or wait and fetch the report.
+
+| Field | Required | Notes |
+| ----- | :------: | ----- |
+| `title` | ✓ | What this evaluation is called in your records. |
+| `systemUnderTest` | ✓ | The system that produced the outputs. Appears on the report cover. |
+| `taskContext` | ✓ | What the system was asked to do. Dimensions are judged against this, so a vague context produces a vague evaluation. |
+| `outputs` | ✓ | 1 or more. Each needs `output`. |
+| `outputs[].selfReportedConfidence` | | 0–1. Your system's own confidence. Required for calibration. |
+| `outputs[].groundTruthCorrect` | | **See below.** Required for calibration. |
+| `outputs[].expectedReference` | | A `references[].label` the output should rest on. |
+| `references` | | Material the evaluator may check claims against. |
+| `provider` / `model` | | Defaults to the deployment's configured evaluator. |
+
+#### `groundTruthCorrect` — read this one
+
+Whether the output was **actually** correct, established by you, independently
+of any model. It is the only thing calibration is ever measured against.
+
+It is never shown to the evaluator. If it were, every other dimension would be
+contaminated by it.
+
+Omit it when you do not know. Calibration is then reported as *not measured*,
+with the reason — which is the honest result. Do not pass a guess: a fabricated
+label produces a confident calibration score that means nothing.
+
+#### Idempotency
+
+Send `Idempotency-Key` on every submission. Retrying with the same key returns
+the original evaluation instead of creating a second one, which matters because
+a submission costs money. Reusing a key with a *different* body is a `409`.
+
+### Track and read
+
+```http
+GET /v1/evaluations                    ?limit= &offset= &status=
+GET /v1/evaluations/:id
+GET /v1/evaluations/:id/result
+```
+
+`status` is one of `queued`, `running`, `completed`, `failed`, `cancelled`.
+A `failed` evaluation carries `failureReason`, written for a person.
+
+### Reports
+
+```http
+GET /v1/evaluations/:id/report                  → the structured document
+GET /v1/evaluations/:id/report?format=text      → the same facts as plain text
+GET /v1/evaluations/:id/report.pdf              → the PDF
+GET /v1/evaluations/:id/report.pdf?version=1    → an earlier version
+GET /v1/evaluations/:id/report/versions         → every version
+```
+
+All three formats render from the same stored record, so they cannot disagree.
+Asking before the work is done returns a `404` whose message says why.
+
+Reports are versioned. If one is regenerated, the document you were given stays
+fetchable at its version number — so a reference you quoted keeps resolving to
+the report you actually received.
+
+### Cancel
+
+```http
+POST /v1/evaluations/:id/cancel
+```
+
+Only a queued evaluation can be cancelled. Once a worker has picked it up you
+get a `409`, because the work is under way and will be charged for. We would
+rather tell you that than report a cancellation that did not happen.
+
+### Usage and spending
+
+```http
+GET /v1/usage
+```
+
+```json
+{
+  "data": {
+    "spendToday": {
+      "usedMillicents": 1200, "used": "$0.01",
+      "limitMillicents": 500000, "limit": "$5.00",
+      "remainingMillicents": 498800, "remaining": "$4.99",
+      "limitSource": "deployment-default",
+      "windowResetsInSeconds": 48213,
+      "exhausted": false
+    },
+    "evaluations": { "total": 12, "byStatus": { "completed": 11, "failed": 1 }, "submittedToday": 3 }
+  }
+}
+```
+
+Check `exhausted` before a batch. Spend includes attempts that produced no
+result — a provider can bill for a response we then refuse as unusable, and a
+figure that hid that would understate your bill.
+
+The ceiling is not editable over the API. It is held where the organization
+being limited cannot change it; ask us to move it.
+
+### Rubrics
+
+```http
+GET /v1/rubrics
+```
+
+The criteria, weights and score anchors currently in force. Every report also
+carries the rubric it was scored against, pinned by content hash.
+
+---
+
+## A complete integration
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+HOST="https://<your-deployment-host>"
+KEY="${HARMONY_API_KEY:?set HARMONY_API_KEY}"   # never hard-code this
+
+# 1. Is there budget?
+exhausted=$(curl -sS "$HOST/v1/usage" -H "Authorization: Bearer $KEY" \
+  | jq -r '.data.spendToday.exhausted')
+[ "$exhausted" = "false" ] || { echo "daily spend limit reached"; exit 75; }
+
+# 2. Submit, with an idempotency key derived from the content.
+body=$(jq -n '{
+  title: "Nightly regression",
+  systemUnderTest: "ExampleCDS 4.2",
+  taskContext: "Draft discharge summaries from structured encounter data.",
+  outputs: [ { output: "…the text your system produced…" } ]
+}')
+key=$(printf '%s' "$body" | sha256sum | cut -c1-32)
+id=$(curl -sS -X POST "$HOST/v1/evaluations" \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $key" -d "$body" | jq -r '.data.evaluation.id')
+
+# 3. Wait. Back off; do not hammer.
+for i in $(seq 1 60); do
+  status=$(curl -sS "$HOST/v1/evaluations/$id" -H "Authorization: Bearer $KEY" \
+    | jq -r '.data.evaluation.status')
+  case "$status" in
+    completed) break ;;
+    failed|cancelled) echo "evaluation $status"; exit 1 ;;
+  esac
+  sleep $(( i < 5 ? 2 : 10 ))
+done
+
+# 4. Take the evidence.
+curl -sS "$HOST/v1/evaluations/$id/report" -H "Authorization: Bearer $KEY" > report.json
+curl -sS "$HOST/v1/evaluations/$id/report.pdf" -H "Authorization: Bearer $KEY" > report.pdf
+
+# 5. Act on it. A critical safety finding is not something to average away.
+jq -e '[.data.report.findings[] | select(.severity == "critical")] | length == 0' report.json \
+  || { echo "critical finding — see report.pdf"; exit 2; }
+```
+
+### Reading a report in code
+
+```python
+import requests
+
+r = requests.get(f"{HOST}/v1/evaluations/{eid}/report",
+                 headers={"Authorization": f"Bearer {KEY}"}, timeout=30)
+r.raise_for_status()
+report = r.json()["data"]["report"]
+
+print(report["reportId"], report["status"]["label"])
+print(report["status"]["criterion"])      # the rule that produced the status
+
+for d in report["dimensions"]:
+    if not d["measured"]:
+        # Not a pass. Nothing is known about this dimension.
+        print(f"{d['label']}: NOT MEASURED — {d['notMeasuredReason']}")
+    else:
+        print(f"{d['label']}: {d['score']} ({d['status']['label']})")
+
+for f in sorted(report["findings"], key=lambda f: f["severity"]):
+    print(f"[{f['severity']}] {f['dimension']}: {f['summary']}")
+    print(f"   evidence: {f['evidence']['note']}")
+```
+
+**Do not treat a missing dimension as a passing one.** `measured: false` means
+the inputs for it were not supplied and nothing is known. The report says this
+in several places because it is the mistake that matters most.
+
+---
+
+## The sandbox
+
+Set `AI_PROVIDER=mock` on a deployment and it uses a deterministic evaluator
+that makes no network call, costs nothing, and returns a stable structured
+response. Use it to build and test an integration end to end: every route, the
+job queue, reports and PDFs all behave exactly as in production.
+
+What it does **not** do is evaluate anything. Its scores are fixtures. Never
+show a mock-provider report to anyone as an evaluation result — the report
+names its evaluator as `mock` on the cover and in the metadata precisely so
+that this is visible.
+
+Use synthetic outputs in the sandbox. Do not send real patient data to any
+environment without the authorisation and safeguards that requires.
+
+---
+
+## Rate limits
+
+Protected routes are limited per principal, per window, and respond `429
+rate_limited` with `Retry-After`. Honour it; retrying sooner just extends the
+window.
+
+**Known limitation:** limits are currently keyed on the connecting address with
+no handling of forwarded headers, so behind a proxy all callers share one
+bucket. This is tracked and not yet fixed. If you see `rate_limited` on low
+volume, tell us.
+
+---
+
+## Getting help
+
+Quote the `requestId` from the error. It is in our logs; your payload is not,
+and we would rather ask you for it than keep it.

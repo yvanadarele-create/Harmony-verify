@@ -7,6 +7,7 @@ import { registerApiKeyRoutes } from "./routes/api-keys.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
 import { registerEvaluationRoutes } from "./routes/evaluations.ts";
 import { registerHealthRoutes } from "./routes/health.ts";
+import { registerOrganizationRoutes } from "./routes/organization.ts";
 import { NotFound } from "../lib/errors.ts";
 import type { Deps } from "./deps.ts";
 
@@ -16,6 +17,7 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerAuthRoutes(router, deps);
   registerApiKeyRoutes(router, deps);
   registerEvaluationRoutes(router, deps);
+  registerOrganizationRoutes(router, deps);
   return router;
 }
 

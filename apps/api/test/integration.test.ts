@@ -748,6 +748,85 @@ describeDb("API and worker against PostgreSQL", () => {
       assert.ok(created.body.data.evaluation.id);
     });
 
+    test("usage shows the ceiling before a customer hits it", async () => {
+      // The gap this closes: submissions are refused with 429 once the day's
+      // allowance is gone, and until this route existed the only way to learn
+      // the limit was to be refused by it.
+      const a = await register();
+      const res = await api("/v1/usage", { cookie: a.cookie });
+      assert.equal(res.status, 200);
+
+      const spend = res.body.data.spendToday;
+      assert.equal(spend.usedMillicents, 0, "a fresh organization has spent nothing");
+      assert.ok(spend.limitMillicents > 0, "and still has a limit");
+      assert.equal(spend.limitSource, "deployment-default", "which it did not set itself");
+      assert.equal(spend.remainingMillicents, spend.limitMillicents);
+      assert.equal(spend.exhausted, false);
+      assert.match(spend.limit, /^\$\d+\.\d{2}$/, "formatted so nobody divides by 100,000 by hand");
+      assert.ok(spend.windowResetsInSeconds > 0 && spend.windowResetsInSeconds <= 86_400);
+    });
+
+    test("usage reflects an organization's own ceiling and its real spend", async () => {
+      const a = await register();
+      await owner.withSystem((tx) =>
+        tx.query(`UPDATE organizations SET daily_spend_limit_millicents = 5000 WHERE id = $1`,
+          [a.organizationId]));
+
+      const res = await api("/v1/usage", { cookie: a.cookie });
+      assert.equal(res.body.data.spendToday.limitMillicents, 5000);
+      assert.equal(res.body.data.spendToday.limitSource, "organization");
+
+      // Spend that produced no result must still show, or the figure would
+      // understate the bill in exactly the way the ledger was fixed to stop.
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      await owner.withSystem((tx) =>
+        tx.query(`UPDATE evaluation_requests SET wasted_cost_millicents = 1200 WHERE id = $1`,
+          [created.body.data.evaluation.id]));
+
+      const after = await api("/v1/usage", { cookie: a.cookie });
+      assert.equal(after.body.data.spendToday.usedMillicents, 1200);
+      assert.equal(after.body.data.spendToday.remainingMillicents, 3800);
+      assert.equal(after.body.data.spendToday.exhausted, false);
+    });
+
+    test("usage says plainly when the next submission will be refused", async () => {
+      const a = await register();
+      await owner.withSystem((tx) =>
+        tx.query(`UPDATE organizations SET daily_spend_limit_millicents = 0 WHERE id = $1`,
+          [a.organizationId]));
+
+      const res = await api("/v1/usage", { cookie: a.cookie });
+      assert.equal(res.body.data.spendToday.exhausted, true);
+      assert.equal(res.body.data.spendToday.remainingMillicents, 0);
+
+      // And the prediction is correct.
+      const refused = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      assert.equal(refused.status, 429);
+      assert.equal(refused.body.error.code, "spend_limit_reached");
+    });
+
+    test("usage counts evaluations by status, for this organization only", async () => {
+      const a = await register();
+      const b = await register();
+      await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      await api("/v1/evaluations", { cookie: b.cookie, body: EXAMPLE });
+
+      const mine = await api("/v1/usage", { cookie: a.cookie });
+      assert.equal(mine.body.data.evaluations.total, 2);
+      assert.equal(mine.body.data.evaluations.submittedToday, 2);
+      assert.equal(mine.body.data.evaluations.byStatus.queued, 2);
+      assert.ok(mine.body.data.evaluations.lastSubmittedAt !== null);
+
+      const theirs = await api("/v1/usage", { cookie: b.cookie });
+      assert.equal(theirs.body.data.evaluations.total, 1, "tenant isolation holds on the usage route too");
+    });
+
+    test("usage needs authentication", async () => {
+      const res = await api("/v1/usage");
+      assert.equal(res.status, 401);
+    });
+
     test("another organization cannot fetch the report", async () => {
       const a = await register();
       const b = await register();
