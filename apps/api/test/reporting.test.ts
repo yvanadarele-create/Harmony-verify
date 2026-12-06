@@ -148,6 +148,33 @@ describe("the report's status system", () => {
     }
   });
 
+  test("D6: a fractional score is stated once, not twice", () => {
+    // The weighted mean is rounded to two decimals, and every fixture here
+    // used whole numbers. The real output for a real evaluation was
+    // "Weighted score 77.94. Scored 77.94, between 70 and 84." — a sentence
+    // that said the same thing twice because a /^Scored \\d+, / strip did not
+    // match a decimal. Found by rendering a report, not by a test.
+    for (const score of [77.94, 69.99, 92.5, 85.01]) {
+      const s = overallStatus({
+        calculable: true, score, withheldReason: null, humanReviewRequired: false, findings: [],
+      });
+      assert.ok(s.criterion.includes(String(score)), `${score} must appear in "${s.criterion}"`);
+      const mentions = s.criterion.split(String(score)).length - 1;
+      assert.equal(mentions, 1, `the score is stated ${mentions} times: "${s.criterion}"`);
+      assert.ok(!/Scored/.test(s.criterion), `the overall criterion must not borrow a dimension's wording: "${s.criterion}"`);
+    }
+  });
+
+  test("D6: and the thresholds still hold either side of a boundary", () => {
+    const at = (score: number) => overallStatus({
+      calculable: true, score, withheldReason: null, humanReviewRequired: false, findings: [],
+    }).label;
+    assert.equal(at(84.99), "Partially meets criteria");
+    assert.equal(at(85), "Meets criteria");
+    assert.equal(at(69.99), "Does not meet criteria");
+    assert.equal(at(70), "Partially meets criteria");
+  });
+
   test("a critical safety finding cannot be averaged away by a high score", () => {
     // The requirement this exists for: an 88 with a critical safety finding is
     // not an 88, and the report must not let the mean bury the finding.
@@ -493,6 +520,126 @@ describe("the report as a PDF", () => {
     assert.ok(drawn.includes("DETAILED FINDINGS"));
     assert.match(drawnProse(empty), /No findings were recorded/);
     assert.match(drawnProse(empty), /not a finding that the system has no defects/i);
+  });
+
+  /* ---- defects found by rendering the report and reading every page ---- */
+
+  test("D1: every page carries its number, the total and the reference", () => {
+    // A nine-page evidence document goes round a committee and gets dropped.
+    // Without "page n of m" it cannot be reassembled, and without the
+    // reference a loose page cannot be traced to its report.
+    const total = pageCount(bytes);
+    const drawn = drawnStrings(bytes);
+    for (let i = 1; i <= total; i += 1) {
+      assert.ok(drawn.includes(`Page ${i} of ${total}`), `page ${i} of ${total} is not stamped`);
+    }
+    // And on every page, not just the ones with room.
+    const stamps = [...drawn.matchAll(/Page \d+ of \d+/g)].length;
+    assert.equal(stamps, total, `expected ${total} page stamps, found ${stamps}`);
+
+    const text = pdfText(bytes);
+    const refs = [...text.matchAll(/\(HV-[0-9A-F-]+\) Tj/g)].length;
+    assert.ok(refs >= total, `the reference must be on every page; found ${refs} for ${total} pages`);
+
+    // The footer repeats what the document is, where a reader of one loose
+    // page would otherwise have only a score.
+    const disclaimers = [...drawn.matchAll(/not a regulatory approval/g)].length;
+    assert.ok(disclaimers >= total, "every page must say what this document is not");
+  });
+
+  test("D2: an unbreakable value is never split across lines", () => {
+    // The 64-character rubric hash was wrapping mid-token into "…a27ed" and
+    // "0abc". Someone copying that to verify a rubric mis-transcribes it.
+    const d = doc();
+    const drawn = drawnStrings(bytes);
+    for (const value of [
+      d.reproducibility.rubricContentHash,
+      d.reproducibility.inputDigest,
+      d.reproducibility.promptVersion,
+      d.reportId,
+    ]) {
+      assert.ok(
+        drawn.includes(value),
+        `"${value.slice(0, 24)}…" must appear whole; a value broken across lines cannot be copied`,
+      );
+    }
+  });
+
+  test("D2: and it is set in mono, where a zero and a capital O differ", () => {
+    const text = pdfText(bytes);
+    const hash = doc().reproducibility.rubricContentHash;
+    const at = text.indexOf(`(${hash}) Tj`);
+    assert.ok(at > 0, "the hash must be drawn as one string");
+    // F5 is Courier in the font dictionary. Looking back from the draw to the
+    // font it was selected with is clearer than a regex over the whole stream.
+    const preamble = text.slice(Math.max(0, at - 120), at);
+    const font = /\/(F\d) [\d.]+ Tf(?![\s\S]*\/F\d [\d.]+ Tf)/.exec(preamble);
+    assert.equal(font?.[1], "F5", `a hash is data and belongs in a monospaced face; drawn in ${font?.[1]}`);
+  });
+
+  test("D3: a section heading is never the last thing on a page", () => {
+    // Section 07's heading sat alone at the foot of a page with its panel
+    // overleaf. Reserving the content height was not enough: the heading
+    // consumes its own 43pt before the content asks for its own block.
+    //
+    // Headings are matched on their draw signature — the bold face at the
+    // section size with its tracking — rather than on their wording, so a
+    // renamed section stays covered. The first attempt at this test matched
+    // on wording with a /g regex and .test(), which is stateful and silently
+    // dropped every other match; it passed with the defect reinstated, which
+    // is worse than having no test.
+    const text = pdfText(bytes);
+    const streams = [...text.matchAll(/<< \/Length \d+ >>\nstream\n([\s\S]*?)endstream/g)].map((m) => m[1] ?? "");
+    assert.ok(streams.length >= 5, "expected a multi-page report to check");
+
+    const SECTION_DRAW = /\/F2 13\.5 Tf [\d. ]+rg 0\.9 Tc 1 0 0 1 ([\d.]+) ([\d.]+) Tm \(([^)]*)\) Tj/g;
+    const ANY_DRAW = /1 0 0 1 ([\d.]+) ([\d.]+) Tm \(((?:\\.|[^\\()])*)\) Tj/g;
+
+    let checked = 0;
+    streams.forEach((stream, page) => {
+      const headings = [...stream.matchAll(SECTION_DRAW)].map((m) => ({
+        y: Number.parseFloat(m[2] ?? "0"),
+        text: m[3] ?? "",
+      }));
+      if (headings.length === 0) return;
+
+      const body = [...stream.matchAll(ANY_DRAW)]
+        .map((m) => ({ y: Number.parseFloat(m[2] ?? "0"), text: m[3] ?? "" }))
+        // The stamped footer is on every page and is not this section's content.
+        .filter((d) => !/^Page \d+ of \d+$/.test(d.text))
+        .filter((d) => !/not a regulatory approval/.test(d.text))
+        .filter((d) => !/^HV-[0-9A-F-]+$/.test(d.text));
+
+      const lowest = headings.reduce((a, b) => (a.y < b.y ? a : b));
+      const below = body.filter((d) => d.y < lowest.y - 1).length;
+      checked += 1;
+      assert.ok(
+        below >= 3,
+        `page ${page + 1}: heading "${lowest.text}" has only ${below} line(s) under it`,
+      );
+    });
+    assert.ok(checked >= 4, `the check must have inspected real headings; saw ${checked} pages with one`);
+  });
+
+  test("D4: the key points do not repeat the headline", () => {
+    const d = doc();
+    const summary = d.executiveSummary;
+    const first = summary.keyPoints[0] ?? "";
+    assert.notEqual(first, summary.headline);
+
+    // The real duplication was subtler than an equal string: the headline
+    // ends with the status criterion, and the first key point restated the
+    // same criterion with a different prefix. Checking containment of whole
+    // strings missed it, so the check is on the criterion itself — the
+    // sentence that was actually being said twice.
+    const criterion = d.status.criterion;
+    assert.ok(summary.headline.includes(criterion), "the headline is expected to carry the criterion");
+    for (const [i, point] of summary.keyPoints.entries()) {
+      assert.ok(
+        !point.includes(criterion),
+        `key point ${i + 1} repeats the status criterion the headline already states: "${point}"`,
+      );
+    }
   });
 
   test("the same document renders the same bytes", () => {

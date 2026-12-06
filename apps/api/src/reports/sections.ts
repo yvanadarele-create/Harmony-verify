@@ -155,7 +155,13 @@ export function executiveSummary(input: SectionInput): ExecutiveSummary {
   );
 
   const keyPoints: string[] = [];
-  keyPoints.push(`Overall status: ${status.label}. ${status.criterion}`);
+  // Deliberately not the status: the headline immediately above already says
+  // it in the same words, and a key-points list that opens by repeating the
+  // sentence over it teaches a reader to skip the list.
+  keyPoints.push(
+    `${measured.length} of the rubric's ${input.dimensions.length} dimensions could be measured ` +
+      `from the material supplied.`,
+  );
   if (serious > 0) {
     const worst = [...input.findings].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity])[0];
     if (worst !== undefined) {

@@ -121,6 +121,29 @@ class Flow {
     this.break();
   }
 
+  /**
+   * Stamps "page n of m" on every page, and the reference beside it.
+   *
+   * Done after the body is laid out because the total is not known until the
+   * last page exists. Content appends to a page's stream, so this needs no
+   * second rendering pass. A nine-page evidence document that will be printed
+   * and passed around a committee has to be reassemblable if it is dropped.
+   */
+  stampFooters(reference: string): void {
+    const pages = this.doc.allPages;
+    pages.forEach((page, i) => {
+      const y = M.bottom - 24;
+      page.line(M.left, y + 14, SIZE.width - M.right, y + 14, { stroke: RULE, lineWidth: 0.4 });
+      page.text(reference, M.left, y, { font: "mono", size: TYPE.tiny, color: FAINT });
+      page.text(`Page ${i + 1} of ${pages.length}`, SIZE.width - M.right, y, {
+        font: "body", size: TYPE.tiny, color: FAINT, align: "right",
+      });
+      page.text("Evaluation evidence — not a regulatory approval", SIZE.width / 2, y, {
+        font: "body", size: TYPE.tiny, color: FAINT, align: "center",
+      });
+    });
+  }
+
   /** Starts a fresh page, drawing the running header on it. */
   break(): void {
     this.page = this.doc.addPage();
@@ -186,10 +209,14 @@ function humanise(key: string): string {
 /* --- Components ------------------------------------------------------------- */
 
 /** A numbered section heading with a gold rule under it. */
+const SECTION_HEIGHT = 43;
+
 function section(f: Flow, number: number, heading: string): void {
-  // Enough for the rule and the first three lines under it, so a heading is
-  // never the last thing on a page.
-  f.need(96);
+  // The heading itself, plus room for the first lines under it. Reserving
+  // only the content height left section 07 alone at the foot of a page with
+  // its panel overleaf: the heading consumed its own 43pt first, and what
+  // followed then asked for a block that no longer fit.
+  f.need(SECTION_HEIGHT + 110);
   f.y -= 30;
   f.page.text(String(number).padStart(2, "0"), M.left, f.y, {
     font: "bold", size: TYPE.small, color: BRAND.gold, tracking: 0.6,
@@ -375,10 +402,36 @@ function scoreChart(
   );
 }
 
-/** Label and value, in two columns. */
+/**
+ * Label and value, in two columns.
+ *
+ * A value with no spaces in it — a 64-character content hash, a digest, a
+ * prompt fingerprint — cannot wrap at a space, so the wrapper broke it
+ * mid-token and the hash came out as two ragged lines. Someone copying that
+ * to verify a rubric can mis-transcribe it. Such a value now takes the full
+ * width under its label, in mono, where a zero and a capital O are different
+ * shapes.
+ */
 function facts(f: Flow, rows: [string, string][]): void {
   const labelW = W * 0.34;
   for (const [label, value] of rows) {
+    const unbreakable = !/\s/.test(value);
+    const fitsBeside = textWidth(value, TYPE.body, "bold") <= W - labelW;
+
+    if (unbreakable && !fitsBeside) {
+      f.need(LEAD.body * 2 + 4);
+      f.y -= LEAD.body;
+      f.page.text(label, M.left, f.y, { font: "body", size: TYPE.small, color: MUTED });
+      // Mono at whatever size makes it one line, down to a floor: a hash
+      // split across two lines is worse than a hash set small.
+      let size = TYPE.small;
+      while (size > 6 && textWidth(value, size, "mono") > W) size -= 0.2;
+      f.y -= LEAD.small;
+      f.page.text(value, M.left, f.y, { font: "mono", size, color: INK });
+      f.y -= 2;
+      continue;
+    }
+
     const lines = wrapText(value, TYPE.body, W - labelW, "bold");
     f.need(Math.max(LEAD.body, lines.length * LEAD.body) + 2);
     f.y -= LEAD.body;
@@ -865,5 +918,6 @@ export function renderReportPdf(d: ReportDocument): Uint8Array {
     f.paragraph(entry.meaning, { size: TYPE.small, lead: LEAD.small, indent: 10 });
   }
 
+  f.stampFooters(d.reportId);
   return f.doc.bytes();
 }

@@ -158,10 +158,23 @@ export function overallStatus(input: OverallInput): Status {
     };
   }
 
+  // Built directly rather than by editing another status's sentence. The
+  // previous version stripped a "Scored N, " prefix with /^Scored \d+, /,
+  // which silently does not match a two-decimal score — and the weighted mean
+  // is rounded to two decimals, so the real output was "Weighted score 77.94.
+  // Scored 77.94, between 70 and 84." Every test fixture used whole numbers,
+  // so nothing caught it until a report was rendered from a real evaluation.
   const byScore = dimensionStatus({ measured: true, score: input.score });
+  const band =
+    input.score >= GREEN_AT
+      ? `at or above the ${GREEN_AT} threshold`
+      : input.score >= AMBER_AT
+        ? `between ${AMBER_AT} and ${GREEN_AT - 1}`
+        : `below the ${AMBER_AT} threshold`;
   return {
-    ...byScore,
-    criterion: `Weighted score ${input.score}. ${byScore.criterion.replace(/^Scored \d+, /, "")}`,
+    key: byScore.key,
+    label: byScore.label,
+    criterion: `Weighted score ${input.score}, ${band}.`,
   };
 }
 

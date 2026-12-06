@@ -318,6 +318,18 @@ export class PdfDocument {
     return this.pages.length;
   }
 
+  /**
+   * Every page, in order.
+   *
+   * Exposed for the one thing that cannot be done while laying out: a footer
+   * reading "page 3 of 9" needs a total that is not known until the last page
+   * exists. Content is appended to a page's stream, so stamping each page
+   * after the body is complete works and needs no second rendering pass.
+   */
+  get allPages(): readonly PdfPage[] {
+    return this.pages;
+  }
+
   /** The finished file. Deterministic for a given sequence of drawing calls. */
   bytes(): Uint8Array {
     const objects: string[] = ["", ""]; // 1 catalog, 2 pages

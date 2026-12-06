@@ -190,7 +190,10 @@ constant time. Knowing a prefix proves nothing.
 | `GET`  | `/v1/evaluations/:id`          | `evaluation:read`   | Status, inputs in summary, and the result when ready. |
 | `GET`  | `/v1/evaluations/:id/result`   | `evaluation:read`   | Scores and findings alone. |
 | `GET`  | `/v1/evaluations/:id/report`   | `report:read`       | The report. `?format=text` for the readable rendering. |
+| `GET`  | `/v1/evaluations/:id/report.pdf` | `report:read`     | The report as a PDF. `?version=n` for an earlier one. |
+| `GET`  | `/v1/evaluations/:id/report/versions` | `report:read` | Every version of the report, and which is current. |
 | `POST` | `/v1/evaluations/:id/cancel`   | `evaluation:cancel` | Cancel while still queued. 409 once it is running. |
+| `GET`  | `/v1/usage`                    | `organization:read` | Today's spend against the ceiling, and evaluation counts. |
 
 `POST /v1/evaluations` body:
 
@@ -446,6 +449,12 @@ is a customer's evidence, and the fewer packages between a clinician's
 judgement and the file a governance committee opens, the fewer ways that file
 can be wrong or that supply chain can be compromised.
 
+Every page carries a footer: the report's reference, "Evaluation evidence —
+not a regulatory approval", and `Page n of m`. The total is not known until
+the last page exists, so footers are stamped after the body is laid out rather
+than in a second rendering pass. A nine-page document goes round a committee
+and gets dropped; a loose page has to be traceable and reassemblable.
+
 The brand colours are exact. The typefaces are not: Cinzel, Newsreader, Inter
 and IBM Plex Mono would each need an embedded subset and a licence check, so
 the PDF uses the standard 14 — Times for display, Helvetica for text, Courier
@@ -455,7 +464,7 @@ every reader. That is a deliberate trade, and the place to revisit it is
 
 ---
 
-### Failing a provider call
+## Calling a model provider
 
 Retry policy is one function over the error value — `classifyProviderFailure`
 in `src/providers/failures.ts` — rather than a decision each adapter makes at
