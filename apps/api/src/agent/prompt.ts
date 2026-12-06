@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { criterionFor, type DimensionKey } from "./rubric.ts";
 import type { EvaluationItemInput, ReferenceInput } from "./scoring.ts";
 
@@ -151,7 +152,26 @@ export function responseSchema(dimensions: readonly DimensionKey[]): Record<stri
 }
 
 export const AGENT_VERSION = "clinical-output-agent@1.0.0";
-export const REPORT_FORMAT_VERSION = "harmony.evaluation-report/1";
+
+/**
+ * Bumped to 2 by the reporting engine: the document gained a cover, an
+ * executive summary, scope, the rubric's own criteria, recommendations and
+ * reproducibility metadata. A stored report records the version it was built
+ * at, so an older one still reads as what it was rather than as a version 2
+ * document with half its sections missing.
+ */
+export const REPORT_FORMAT_VERSION = "harmony.evaluation-report/2";
+
+/**
+ * A fingerprint of the instructions the evaluator was actually given.
+ *
+ * AGENT_VERSION is set by hand and will eventually be forgotten; this cannot
+ * be, because it is computed from the prompt itself. Two evaluations claiming
+ * the same agent version but carrying different prompt hashes did not have the
+ * same methodology, and the report says so rather than leaving it to be
+ * discovered.
+ */
+export const PROMPT_VERSION = `sha256:${createHash("sha256").update(SYSTEM_PROMPT).digest("hex").slice(0, 16)}`;
 
 const truncate = (s: string, n: number): string =>
   s.length <= n ? s : `${s.slice(0, n)}\n…[truncated at ${n} characters for this evaluation]`;

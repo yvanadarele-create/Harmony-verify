@@ -373,6 +373,88 @@ checks before it starts and says so plainly if it was pointed at the wrong
 role, because the raw failure is `permission denied for table rubrics` and
 nothing else.
 
+## The reporting engine
+
+An evaluation produces one document, served three ways: as JSON, as plain
+text, and as a PDF. All three are rendered from the same stored
+`ReportDocument`, so they cannot disagree — the PDF is a view of the record,
+never a second source of truth.
+
+| Route | Serves |
+| ----- | ------ |
+| `GET /v1/evaluations/:id/report` | The structured document. |
+| `GET /v1/evaluations/:id/report?format=text` | The same facts as plain text, under 80 columns. |
+| `GET /v1/evaluations/:id/report.pdf` | The PDF. `?version=n` for an earlier one. |
+| `GET /v1/evaluations/:id/report/versions` | Every version, and which is current. |
+
+**Sixteen sections**, from the cover and its reference through scope, the
+rubric's own criteria, the outcome, each dimension, the findings with their
+evidence and significance, the dimensions that could not be measured, what
+needs human review, the limitations, the recommendations, and the metadata
+needed to reproduce it.
+
+**Nothing in it is written by a model.** The executive summary, the scope, the
+recommendations and the status text are all assembled from the evaluation's
+own data by `src/reports/sections.ts`. A report that asked an AI to summarise
+an AI evaluation would put a second, unmeasured judgement between the evidence
+and the reader, and the summary could then disagree with the table beneath it.
+Assembled from facts, it cannot.
+
+**It is reproducible.** The same document renders the same PDF bytes, and the
+report's reference (`HV-xxxx-xxxx-xxxx`) is derived from the evaluation, the
+rubric's content hash, the agent version and the report format — so quoting a
+reference gets you the document that was issued, and a changed methodology
+gets a different reference because it is genuinely a different report. What
+is *not* reproducible is said plainly in the report itself: the evaluator is a
+language model and may answer the same question differently twice.
+
+**Reports are versioned and append-only.** Regenerating one supersedes the
+current version and appends a new one; the earlier document stays fetchable,
+because a customer quoting an old reference must get the report they were
+given. The application role cannot update or delete a report at all — only
+`supersede_reports`, one narrow privileged door, can mark one as superseded.
+
+### The status system
+
+Five statuses — green, amber, red, grey, blue — each defined by a stated rule
+in `src/reports/status.ts` and each printed with its text label, so the
+meaning survives a monochrome printer, a colour-blind reader and a screenshot
+in a slide. Three rules hold:
+
+- **Champagne gold never encodes an outcome.** It is the wordmark, the section
+  rules and the quote marks. A reader who learns on the cover that gold means
+  "Harmony Verify" must not meet it in a findings table meaning "good".
+- **Green is narrow.** It means the dimension met its stated criteria on the
+  outputs supplied, and the printed legend says so in those words. It is never
+  a finding of clinical safety, regulatory compliance or fitness for use.
+- **A critical finding cannot be averaged away.** A critical or high-severity
+  safety finding sets the overall status to red whatever the weighted mean
+  says, and the report prints the override rather than quietly applying it. An
+  88 with a critical safety finding is not an 88.
+
+Grey is not a pass. An unmeasured dimension means nothing is known about it,
+and both the legend and the unmeasured-dimensions section say so rather than
+leaving a blank that reads as satisfactory.
+
+### The PDF
+
+No third-party PDF dependency. `@harmony/deliverables/pdf-core` is the engine —
+pages, text, boxes, the standard-14 font metrics, the object graph — extracted
+from the verification report writer so this builds on it rather than being a
+second copy. The reasoning for hand-rolling it has not changed: this document
+is a customer's evidence, and the fewer packages between a clinician's
+judgement and the file a governance committee opens, the fewer ways that file
+can be wrong or that supply chain can be compromised.
+
+The brand colours are exact. The typefaces are not: Cinzel, Newsreader, Inter
+and IBM Plex Mono would each need an embedded subset and a licence check, so
+the PDF uses the standard 14 — Times for display, Helvetica for text, Courier
+for data — which embed nothing, keep the file small and render identically in
+every reader. That is a deliberate trade, and the place to revisit it is
+`pdf-core.ts`.
+
+---
+
 ### Failing a provider call
 
 Retry policy is one function over the error value — `classifyProviderFailure`

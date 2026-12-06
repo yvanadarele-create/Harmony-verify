@@ -34,6 +34,8 @@ if (!DATABASE_URL) {
 
 describeDb("API and worker against PostgreSQL", () => {
   let db: Db;
+  /** The owner role, for fixtures the application is rightly refused. */
+  let owner: Db;
   let server: Server;
   let base: string;
   let config: Config;
@@ -43,6 +45,7 @@ describeDb("API and worker against PostgreSQL", () => {
     process.env["AI_MODEL"] ??= "mock-deterministic-v1";
     config = loadConfig();
     db = createDb(config.databaseUrl, silentLogger, 6);
+    owner = createDb(process.env["ADMIN_DATABASE_URL"] ?? config.databaseUrl, silentLogger, 2);
 
     const handler = createRequestHandler({
       db,
@@ -60,6 +63,7 @@ describeDb("API and worker against PostgreSQL", () => {
   after(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await db.close();
+    await owner.close();
   });
 
   /* --- helpers --------------------------------------------------------- */
@@ -623,6 +627,125 @@ describeDb("API and worker against PostgreSQL", () => {
       assert.equal(text.status, 200);
       assert.match(text.headers.get("content-type") ?? "", /text\/plain/);
       assert.match(await text.text(), /HARMONY VERIFY/);
+    });
+
+    test("the PDF download is a real PDF, named after its reference", async () => {
+      const a = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      const id = created.body.data.evaluation.id;
+      await drainOne();
+
+      const res = await fetch(`${base}/v1/evaluations/${id}/report.pdf`, { headers: { cookie: a.cookie } });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("content-type"), "application/pdf");
+      assert.match(res.headers.get("content-disposition") ?? "", /^attachment; filename="harmony-verify-HV-[0-9A-F-]+\.pdf"$/);
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      assert.equal(Number.parseInt(res.headers.get("content-length") ?? "0", 10), bytes.byteLength,
+        "a wrong content-length makes a truncated download undetectable");
+      const text = Buffer.from(bytes).toString("latin1");
+      assert.match(text.slice(0, 9), /^%PDF-1\.\d/);
+      assert.match(text.slice(-16), /%%EOF\s*$/);
+
+      // The reference in the filename must be the one inside the document.
+      const json = await api(`/v1/evaluations/${id}/report`, { cookie: a.cookie });
+      assert.ok(
+        (res.headers.get("content-disposition") ?? "").includes(json.body.data.reportId),
+        "the filename must name the report the file contains",
+      );
+    });
+
+    test("the PDF download is recorded in the audit log", async () => {
+      const a = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      const id = created.body.data.evaluation.id;
+      await drainOne();
+      await fetch(`${base}/v1/evaluations/${id}/report.pdf`, { headers: { cookie: a.cookie } });
+
+      const events = await db.withOrg(a.organizationId, (tx) =>
+        tx.query<{ action: string; metadata: unknown }>(
+          `SELECT action, metadata FROM audit_events WHERE action = 'report.download'`));
+      assert.equal(events.rowCount, 1, "a customer taking a copy of their evidence is an auditable event");
+      assert.deepEqual((events.rows[0] as { metadata: { format: string } }).metadata.format, "pdf");
+    });
+
+    test("another organization cannot download the PDF either", async () => {
+      const a = await register();
+      const b = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      await drainOne();
+      const res = await fetch(`${base}/v1/evaluations/${created.body.data.evaluation.id}/report.pdf`, {
+        headers: { cookie: b.cookie },
+      });
+      assert.equal(res.status, 404, "and it must be a 404, which does not confirm the evaluation exists");
+    });
+
+    test("regenerating a report keeps the one the customer was already given", async () => {
+      const a = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      const id = created.body.data.evaluation.id;
+      await drainOne();
+
+      const first = await api(`/v1/evaluations/${id}/report`, { cookie: a.cookie });
+      assert.equal(first.body.data.version, 1);
+
+      // Re-run the evaluation's job, which writes the report again. Before
+      // reports were versioned this overwrote the delivered document.
+      await owner.withSystem((tx) =>
+        tx.query(
+          `UPDATE evaluation_jobs SET state = 'pending', attempts = 0, locked_at = NULL, run_after = now()
+            WHERE evaluation_request_id = $1`, [id]));
+      await owner.withSystem((tx) =>
+        tx.query(`DELETE FROM evaluation_results WHERE evaluation_request_id = $1`, [id]));
+      await owner.withSystem((tx) =>
+        tx.query(`UPDATE evaluation_requests SET status = 'queued' WHERE id = $1`, [id]));
+      await drainOne();
+
+      const versions = await api(`/v1/evaluations/${id}/report/versions`, { cookie: a.cookie });
+      assert.equal(versions.status, 200);
+      assert.equal(versions.body.data.versions.length, 2, "both versions must be retained");
+      assert.equal(versions.body.data.current, 2, "and the newest is the current one");
+
+      const superseded = versions.body.data.versions.filter(
+        (v: { supersededAt: string | null }) => v.supersededAt !== null,
+      );
+      assert.equal(superseded.length, 1, "exactly one version is superseded");
+
+      // The earlier document is still fetchable, which is the point.
+      const old = await fetch(`${base}/v1/evaluations/${id}/report.pdf?version=1`, {
+        headers: { cookie: a.cookie },
+      });
+      assert.equal(old.status, 200);
+      assert.match(Buffer.from(await old.arrayBuffer()).toString("latin1").slice(0, 9), /^%PDF-1\.\d/);
+    });
+
+    test("asking for a version that does not exist says so", async () => {
+      const a = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      const id = created.body.data.evaluation.id;
+      await drainOne();
+      const res = await api(`/v1/evaluations/${id}/report.pdf?version=99`, { cookie: a.cookie });
+      assert.equal(res.status, 404);
+      const bad = await api(`/v1/evaluations/${id}/report.pdf?version=0`, { cookie: a.cookie });
+      assert.equal(bad.status, 400);
+    });
+
+    test("the application cannot edit or delete a delivered report", async () => {
+      const a = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      await drainOne();
+      for (const sql of [
+        `UPDATE evaluation_reports SET rendered_text = 'tampered'`,
+        `DELETE FROM evaluation_reports`,
+      ]) {
+        await assert.rejects(
+          () => db.withOrg(a.organizationId, (tx) => tx.query(sql)),
+          /permission denied/i,
+          `${sql.slice(0, 30)}… must be refused: a delivered report is a record of what was said`,
+        );
+      }
+      assert.ok(created.body.data.evaluation.id);
     });
 
     test("another organization cannot fetch the report", async () => {

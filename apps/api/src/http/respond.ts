@@ -77,3 +77,28 @@ export function sendError(res: ServerResponse, err: unknown, requestId: string, 
     },
   });
 }
+
+/**
+ * A file the customer downloads.
+ *
+ * Content-Length is set from the buffer rather than left to chunked encoding,
+ * so a reader sees a progress bar and a truncated transfer is detectable.
+ * Content-Disposition carries a filename a person can recognise months later;
+ * it is sanitised because it is built from customer-supplied text.
+ */
+export function sendBinary(
+  res: ServerResponse,
+  status: number,
+  body: Uint8Array,
+  opts: { contentType: string; filename: string },
+): void {
+  const safe = opts.filename.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
+  res.writeHead(status, {
+    "content-type": opts.contentType,
+    "content-length": String(body.byteLength),
+    "content-disposition": `attachment; filename="${safe}"`,
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+  });
+  res.end(Buffer.from(body));
+}

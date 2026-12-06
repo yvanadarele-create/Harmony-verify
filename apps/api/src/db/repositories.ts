@@ -296,7 +296,14 @@ export async function findModelProfile(
     : null;
 }
 
+/** For a NOT NULL timestamp column. Passing a null here yields the string
+ *  "null", which is why the nullable form below exists. */
 const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
+
+/** For a nullable timestamp column: null stays null rather than becoming the
+ *  four characters n-u-l-l, which is what a customer would otherwise be
+ *  served for a date that has not happened yet. */
+const isoOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : iso(v));
 
 /* ======================================================= evaluations == */
 
@@ -728,27 +735,39 @@ export async function findResult(tx: OrgScope, evaluationId: string) {
   };
 }
 
+/**
+ * Stores a report as a new version.
+ *
+ * Reports used to be upserted, so regenerating one destroyed the document a
+ * customer had already been sent. Now the current report is superseded and a
+ * new version is appended, which is what makes a quoted reference reliable:
+ * the reader gets the report they were given, not today's rendering of the
+ * same evaluation.
+ */
 export async function saveReport(
   tx: OrgScope,
   evaluationId: string,
   doc: ReportDocument,
   renderedText: string,
-): Promise<void> {
-  await tx.query(
+): Promise<number> {
+  await tx.query(`SELECT supersede_reports($1)`, [evaluationId]);
+  const { rows } = await tx.query<{ version: number }>(
     `INSERT INTO evaluation_reports
-       (evaluation_request_id, organization_id, format_version, document, rendered_text)
-     VALUES ($1, $2, $3, $4::jsonb, $5)
-     ON CONFLICT (evaluation_request_id) DO UPDATE
-       SET document = EXCLUDED.document, rendered_text = EXCLUDED.rendered_text,
-           format_version = EXCLUDED.format_version, generated_at = now()`,
-    [evaluationId, tx.organizationId, doc.formatVersion, JSON.stringify(doc), renderedText],
+       (evaluation_request_id, organization_id, format_version, document, rendered_text, report_id, version)
+     VALUES ($1, $2, $3, $4::jsonb, $5, $6,
+             COALESCE((SELECT max(version) + 1 FROM evaluation_reports WHERE evaluation_request_id = $1), 1))
+     RETURNING version`,
+    [evaluationId, tx.organizationId, doc.formatVersion, JSON.stringify(doc), renderedText, doc.reportId],
   );
+  return (rows[0] as { version: number }).version;
 }
 
+/** The current report: the version that has not been superseded. */
 export async function findReport(tx: OrgScope, evaluationId: string) {
   const { rows } = await tx.query<Record<string, unknown>>(
-    `SELECT format_version, document, rendered_text, generated_at
-       FROM evaluation_reports WHERE evaluation_request_id = $1`,
+    `SELECT format_version, document, rendered_text, generated_at, version, report_id
+       FROM evaluation_reports
+      WHERE evaluation_request_id = $1 AND superseded_at IS NULL`,
     [evaluationId],
   );
   const r = rows[0];
@@ -758,6 +777,8 @@ export async function findReport(tx: OrgScope, evaluationId: string) {
         document: r["document"] as ReportDocument,
         renderedText: r["rendered_text"] as string,
         generatedAt: iso(r["generated_at"]),
+        version: r["version"] as number,
+        reportId: r["report_id"] as string,
       }
     : null;
 }
@@ -893,4 +914,44 @@ export async function addWastedSpend(tx: OrgScope, evaluationId: string, millice
       WHERE id = $1`,
     [evaluationId, millicents],
   );
+}
+
+/** Every version of an evaluation's report, newest first. */
+export async function listReportVersions(
+  tx: OrgScope,
+  evaluationId: string,
+): Promise<{ version: number; reportId: string; formatVersion: string; generatedAt: string; supersededAt: string | null }[]> {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT version, report_id, format_version, generated_at, superseded_at
+       FROM evaluation_reports WHERE evaluation_request_id = $1
+      ORDER BY version DESC`,
+    [evaluationId],
+  );
+  return rows.map((r) => ({
+    version: r["version"] as number,
+    reportId: r["report_id"] as string,
+    formatVersion: r["format_version"] as string,
+    generatedAt: iso(r["generated_at"]) as string,
+    supersededAt: isoOrNull(r["superseded_at"]),
+  }));
+}
+
+/** One specific version, for a customer holding an older reference. */
+export async function findReportVersion(tx: OrgScope, evaluationId: string, version: number) {
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT format_version, document, rendered_text, generated_at, version, report_id
+       FROM evaluation_reports WHERE evaluation_request_id = $1 AND version = $2`,
+    [evaluationId, version],
+  );
+  const r = rows[0];
+  return r
+    ? {
+        formatVersion: r["format_version"] as string,
+        document: r["document"] as ReportDocument,
+        renderedText: r["rendered_text"] as string,
+        generatedAt: iso(r["generated_at"]) as string,
+        version: r["version"] as number,
+        reportId: r["report_id"] as string,
+      }
+    : null;
 }

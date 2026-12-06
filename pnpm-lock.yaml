@@ -26,6 +26,9 @@ importers:
       '@harmony/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@harmony/deliverables':
+        specifier: workspace:*
+        version: link:../../packages/deliverables
       '@harmony/shared':
         specifier: workspace:*
         version: link:../../packages/shared

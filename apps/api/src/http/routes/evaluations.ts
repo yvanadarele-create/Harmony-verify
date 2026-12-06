@@ -7,6 +7,8 @@ import {
   findEvaluationByIdempotencyKey,
   findModelProfile,
   findReport,
+  findReportVersion,
+  listReportVersions,
   findResult,
   findRubricVersion,
   listEvaluations,
@@ -25,9 +27,10 @@ import {
   ValidationFailed,
 } from "../../lib/errors.ts";
 import { formatMillicents, secondsUntilUtcMidnight } from "../../lib/money.ts";
+import { renderReportPdf } from "../../reports/pdf.ts";
 import { arr, bool, nullable, num, obj, str, tryParse, uuid, withDefault, type Check } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
-import { sendData, sendText } from "../respond.ts";
+import { sendBinary, sendData, sendText } from "../respond.ts";
 import { readJsonBody, type Router } from "../router.ts";
 import type { Deps } from "../deps.ts";
 
@@ -292,6 +295,78 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
       report: found.report.document,
       formatVersion: found.report.formatVersion,
       generatedAt: found.report.generatedAt,
+      version: found.report.version,
+      reportId: found.report.reportId,
+    });
+  });
+
+  /**
+   * The report as a PDF.
+   *
+   * Rendered on demand from the stored document rather than kept as a blob.
+   * Rendering is deterministic, so the bytes are the same every time; keeping
+   * them would add a second copy of the same facts that could fall out of step
+   * with the JSON the route above serves, and would need its own storage,
+   * lifecycle and deletion path. An older version is still reachable by
+   * `?version=`, because the document it renders from is retained.
+   */
+  router.get("/v1/evaluations/:id/report.pdf", async (ctx) => {
+    const p = requirePermission(requirePrincipal(ctx.principal as never), "report:read");
+    const id = evaluationId(ctx.params["id"]);
+    const wanted = ctx.query.get("version");
+    const version = wanted === null ? null : Number.parseInt(wanted, 10);
+    if (version !== null && (!Number.isInteger(version) || version < 1)) {
+      throw new BadRequest("version must be a positive integer.");
+    }
+
+    const found = await deps.db.withOrg(p.organizationId, async (tx) => {
+      const row = await findEvaluation(tx, id);
+      if (!row) return null;
+      const report = version === null
+        ? await findReport(tx, id)
+        : await findReportVersion(tx, id, version);
+      if (report) {
+        await auditFromPrincipal(tx, p, {
+          action: "report.download",
+          targetType: "evaluation",
+          targetId: id,
+          outcome: "allowed",
+          metadata: { format: "pdf", version: report.version },
+        });
+      }
+      return { row, report };
+    });
+
+    if (!found) throw new NotFound("No evaluation with that id.");
+    if (!found.report) {
+      throw new NotFound(
+        version === null
+          ? `No report yet. The evaluation is ${found.row.status}. ${statusMessage(found.row.status)}`
+          : `No version ${String(version)} of this report.`,
+      );
+    }
+
+    sendBinary(ctx.res, 200, renderReportPdf(found.report.document), {
+      contentType: "application/pdf",
+      filename: `harmony-verify-${found.report.reportId}.pdf`,
+    });
+  });
+
+  /** Every version of this evaluation's report, so a held reference resolves. */
+  router.get("/v1/evaluations/:id/report/versions", async (ctx) => {
+    const p = requirePermission(requirePrincipal(ctx.principal as never), "report:read");
+    const id = evaluationId(ctx.params["id"]);
+
+    const found = await deps.db.withOrg(p.organizationId, async (tx) => {
+      const row = await findEvaluation(tx, id);
+      if (!row) return null;
+      return { versions: await listReportVersions(tx, id) };
+    });
+
+    if (!found) throw new NotFound("No evaluation with that id.");
+    sendData(ctx.res, 200, {
+      versions: found.versions,
+      current: found.versions.find((v) => v.supersededAt === null)?.version ?? null,
     });
   });
 

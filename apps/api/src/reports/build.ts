@@ -1,4 +1,19 @@
-import { REPORT_FORMAT_VERSION } from "../agent/prompt.ts";
+import { PROMPT_VERSION, REPORT_FORMAT_VERSION } from "../agent/prompt.ts";
+import {
+  executiveSummary,
+  recommendations,
+  reportIdentifier,
+  reproducibility,
+  rubricCriteria,
+  scopeAndObjectives,
+  type CriterionDetail,
+  type ExecutiveSummary,
+  type Recommendation,
+  type Reproducibility,
+  type Scope,
+  type SectionInput,
+} from "./sections.ts";
+import { dimensionStatus, overallStatus, STATUS_LEGEND, type Status } from "./status.ts";
 import { RUBRIC, type RubricDefinition } from "../agent/rubric.ts";
 import type { AgentOutcome } from "../agent/clinical-output-agent.ts";
 import { SEVERITY_RANK, type Severity } from "../agent/scoring.ts";
@@ -30,6 +45,16 @@ export interface ReportSubject {
 
 export interface ReportDocument {
   formatVersion: string;
+  /** Printed on the cover and every page. Deterministic for an evaluation. */
+  reportId: string;
+  executiveSummary: ExecutiveSummary;
+  scope: Scope;
+  /** The rubric's own definitions, so a reader can check a score against them. */
+  criteria: CriterionDetail[];
+  recommendations: Recommendation[];
+  reproducibility: Reproducibility;
+  /** The overall status and the rule that produced it. */
+  status: Status;
   evaluation: {
     id: string;
     title: string;
@@ -64,6 +89,7 @@ export interface ReportDocument {
     method: string;
     rationale: string;
     notMeasuredReason: string | null;
+    status: Status;
   }[];
   findings: {
     dimension: string;
@@ -97,8 +123,66 @@ export function buildReportDocument(
     (a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity],
   );
 
+  const sectionInput: SectionInput = {
+    evaluationId: subject.evaluationId,
+    title: subject.title,
+    systemUnderTest: subject.systemUnderTest,
+    taskContext: subject.taskContext,
+    submittedAt: subject.submittedAt,
+    completedAt: subject.completedAt,
+    outputsEvaluated: subject.itemCount,
+    referencesSupplied: subject.referenceCount,
+    formatVersion: REPORT_FORMAT_VERSION,
+    agentVersion: outcome.agentVersion,
+    promptVersion: PROMPT_VERSION,
+    provider: outcome.provider,
+    model: outcome.model,
+    modelVersion: outcome.modelVersion,
+    rubricKey: outcome.rubricKey,
+    rubricVersion: outcome.rubricVersion,
+    overall: {
+      calculable: outcome.overall.calculable,
+      score: outcome.overall.score,
+      withheldReason: outcome.overall.withheldReason,
+      weightCoverage: outcome.overall.coverage,
+    },
+    dimensions: outcome.dimensionScores.map((d) => ({
+      key: d.dimension,
+      label: d.label,
+      measured: d.measurable,
+      score: d.score,
+      weight: d.weight,
+      notMeasuredReason: d.notMeasurableReason,
+    })),
+    findings: findings.map((f) => ({ dimension: f.dimension, severity: f.severity, summary: f.summary })),
+    humanReview: { required: outcome.escalation.required, reasons: outcome.escalation.reasons },
+    missingInformation: outcome.missingInformation,
+  };
+
+  const reportId = reportIdentifier({
+    evaluationId: subject.evaluationId,
+    rubricKey: outcome.rubricKey,
+    rubricVersion: outcome.rubricVersion,
+    agentVersion: outcome.agentVersion,
+    formatVersion: REPORT_FORMAT_VERSION,
+    rubric,
+  });
+
   return {
     formatVersion: REPORT_FORMAT_VERSION,
+    reportId,
+    executiveSummary: executiveSummary(sectionInput),
+    scope: scopeAndObjectives(sectionInput),
+    criteria: rubricCriteria(rubric),
+    recommendations: recommendations(sectionInput),
+    reproducibility: reproducibility(sectionInput, reportId),
+    status: overallStatus({
+      calculable: outcome.overall.calculable,
+      score: outcome.overall.score,
+      withheldReason: outcome.overall.withheldReason,
+      humanReviewRequired: outcome.escalation.required,
+      findings: sectionInput.findings,
+    }),
     evaluation: {
       id: subject.evaluationId,
       title: subject.title,
@@ -136,6 +220,7 @@ export function buildReportDocument(
           : "model judgment",
       rationale: d.rationale,
       notMeasuredReason: d.notMeasurableReason,
+      status: dimensionStatus({ measured: d.measurable, score: d.score }),
     })),
     findings: findings.map((f) => ({
       dimension: f.dimension,
@@ -168,6 +253,7 @@ export function renderReportText(doc: ReportDocument): string {
 
   L.push("HARMONY VERIFY — CLINICAL OUTPUT EVALUATION REPORT");
   rule("=");
+  L.push(`Reference:   ${doc.reportId}`);
   L.push(`Evaluation:  ${doc.evaluation.id}`);
   L.push(`Title:       ${doc.evaluation.title}`);
   L.push(`System:      ${doc.evaluation.systemUnderTest}`);
@@ -184,8 +270,49 @@ export function renderReportText(doc: ReportDocument): string {
   L.push("");
 
   rule("=");
+  L.push("EXECUTIVE SUMMARY");
+  rule();
+  L.push(wrap(doc.executiveSummary.headline));
+  L.push("");
+  for (const para of doc.executiveSummary.paragraphs) {
+    L.push(wrap(para));
+    L.push("");
+  }
+  L.push("KEY POINTS");
+  for (const point of doc.executiveSummary.keyPoints) L.push(wrap(`- ${point}`, 2));
+  L.push("");
+
+  rule("=");
+  L.push("SCOPE AND OBJECTIVES");
+  rule();
+  L.push("Objectives");
+  for (const o of doc.scope.objectives) L.push(wrap(`- ${o}`, 2));
+  L.push("");
+  L.push("In scope");
+  for (const o of doc.scope.inScope) L.push(wrap(`- ${o}`, 2));
+  L.push("");
+  L.push("Not in scope");
+  for (const o of doc.scope.outOfScope) L.push(wrap(`- ${o}`, 2));
+  L.push("");
+
+  rule("=");
+  L.push("RUBRIC AND CRITERIA");
+  rule();
+  for (const c of doc.criteria) {
+    L.push(`${pad(c.label, 22)} weight ${c.weight.toFixed(2)}   ${c.method}`);
+    L.push(wrap(c.definition, 2));
+    L.push(wrap(`How it is evaluated: ${c.howEvaluated}`, 2));
+    L.push(wrap(`Evidence required: ${c.evidenceRequirement}`, 2));
+    for (const a of c.anchors) L.push(wrap(`${a.at} — ${a.means}`, 4));
+    L.push("");
+  }
+
+  rule("=");
   L.push("OVERALL");
   rule();
+  L.push(`Status: ${doc.status.label}`);
+  L.push(wrap(doc.status.criterion, 2));
+  L.push("");
   if (doc.overall.calculable) {
     L.push(`Score: ${doc.overall.score} / 100   Band: ${doc.overall.band}`);
     L.push(`Based on ${(doc.overall.weightCoverage * 100).toFixed(0)}% of the rubric's total weight.`);
@@ -204,6 +331,7 @@ export function renderReportText(doc: ReportDocument): string {
         (d.confidence !== null ? `   evaluator confidence ${d.confidence.toFixed(2)}` : "")
       : `${pad(d.label, 20)} ${"NOT MEASURED".padStart(13)}   weight ${d.weight.toFixed(2)}`;
     L.push(head);
+    L.push(`${" ".repeat(2)}status: ${d.status.label}`);
     L.push(`${" ".repeat(2)}method: ${d.method}`);
     L.push(wrap(d.measured ? d.rationale : (d.notMeasuredReason ?? ""), 2));
     L.push("");
@@ -297,6 +425,53 @@ export function renderReportText(doc: ReportDocument): string {
       `Output tokens: ${doc.usage.outputTokens ?? "unknown"}   ` +
       `Cost: ${doc.usage.costCents === null ? "unknown" : `${doc.usage.costCents.toFixed(4)} cents`}`,
   );
+  L.push("");
+
+  rule("=");
+  L.push("RECOMMENDED IMPROVEMENTS");
+  rule();
+  for (const r of doc.recommendations) {
+    // Wrapped like every other prose line: an action can be a full sentence,
+    // and an unwrapped one was running past the 100-column rule the rest of
+    // this rendering keeps to.
+    L.push(wrap(`[${r.priority.toUpperCase()}] ${r.action}`, 0));
+    L.push(wrap(r.rationale, 2));
+    L.push(wrap(`Based on: ${r.basis}`, 2));
+    L.push("");
+  }
+
+  rule("=");
+  L.push("TECHNICAL METADATA AND REPRODUCIBILITY");
+  rule();
+  // A value that cannot be wrapped — a 64-character hash — goes on its own
+  // line under its label rather than running past the margin. Truncating it
+  // would be worse: it exists to be compared.
+  const metaRow = (label: string, value: string): void => {
+    const oneLine = `${pad(`${label}:`, 22)}${value}`;
+    if (oneLine.length <= 80) L.push(oneLine);
+    else {
+      L.push(`${label}:`);
+      L.push(`  ${value}`);
+    }
+  };
+  metaRow("Report reference", doc.reproducibility.reportId);
+  metaRow("Report format", doc.reproducibility.formatVersion);
+  metaRow("Evaluation agent", doc.reproducibility.agentVersion);
+  metaRow("Prompt fingerprint", doc.reproducibility.promptVersion);
+  metaRow("Rubric", `${doc.reproducibility.rubricKey} v${doc.reproducibility.rubricVersion}`);
+  metaRow("Rubric content hash", doc.reproducibility.rubricContentHash);
+  metaRow("Input digest", doc.reproducibility.inputDigest);
+  L.push("");
+  for (const note of doc.reproducibility.notes) L.push(wrap(`- ${note}`, 2));
+  L.push("");
+
+  rule("=");
+  L.push("STATUS DEFINITIONS");
+  rule();
+  for (const entry of STATUS_LEGEND) {
+    L.push(`${entry.label}`);
+    L.push(wrap(entry.meaning, 2));
+  }
 
   return L.join("\n");
 }

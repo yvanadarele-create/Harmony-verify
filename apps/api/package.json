@@ -20,6 +20,7 @@
     "@harmony/shared": "workspace:*",
     "@harmony/config": "workspace:*",
     "@harmony/ai-engine": "workspace:*",
+    "@harmony/deliverables": "workspace:*",
     "pg": "^8.16.0"
   },
   "devDependencies": {
