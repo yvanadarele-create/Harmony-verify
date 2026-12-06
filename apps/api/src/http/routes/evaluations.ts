@@ -2,6 +2,7 @@ import { RUBRIC, RUBRIC_KEY, RUBRIC_VERSION } from "../../agent/rubric.ts";
 import {
   auditFromPrincipal,
   findEvaluation,
+  eraseEvaluationContent,
   findEvaluationForUpdate,
   hasRunningJob,
   findEvaluationByIdempotencyKey,
@@ -162,6 +163,7 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
         rubricVersionId: (prepared.rubric as { id: string }).id,
         modelProfileId: (prepared.profile as { id: string }).id,
         idempotencyKey,
+        retentionDefaultDays: deps.config.retention.defaultDays,
         items: body.outputs.map((o, i) => ({
           ordinal: i,
           prompt: o.prompt,
@@ -367,6 +369,86 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
     sendData(ctx.res, 200, {
       versions: found.versions,
       current: found.versions.find((v) => v.supersededAt === null)?.version ?? null,
+    });
+  });
+
+  /**
+   * Erases an evaluation's content.
+   *
+   * What goes: the outputs, the references, the reports, the quotes inside
+   * findings, the evaluator's prose, and the customer's own description of
+   * what they submitted. Everything that could carry clinical text.
+   *
+   * What stays, deliberately: the evaluation row as a tombstone, its scores,
+   * its token counts and its cost. Two reasons, both load-bearing. An audit
+   * event recording that this evaluation was created, scored and erased has
+   * to refer to something that still exists. And the daily spend ceiling sums
+   * cost from these rows — if erasure removed them, an organization could
+   * delete its way back under the ceiling and keep spending.
+   *
+   * Irreversible, and restricted to owners and admins. A member who can
+   * submit should not be able to destroy a colleague's evidence.
+   */
+  router.del("/v1/evaluations/:id", async (ctx) => {
+    const p = requirePermission(requirePrincipal(ctx.principal as never), "evaluation:delete");
+    const id = evaluationId(ctx.params["id"]);
+
+    const outcome = await deps.db.withOrg(p.organizationId, async (tx) => {
+      const row = await findEvaluationForUpdate(tx, id);
+      if (!row) return { kind: "missing" as const };
+
+      // A running evaluation would write its result over the tombstone a
+      // moment later. The lock above holds the row, but the worker may
+      // already be inside the provider call, so this is refused rather than
+      // raced.
+      if (row.status === "running" || (await hasRunningJob(tx, id))) {
+        return { kind: "running" as const };
+      }
+
+      const erased = await eraseEvaluationContent(tx, id, "customer-request");
+      if (!erased.erased) return { kind: "already" as const };
+
+      await tx.query(
+        `UPDATE evaluation_jobs SET state = 'failed', last_error = 'Content erased', updated_at = now()
+          WHERE evaluation_request_id = $1 AND state = 'pending'`,
+        [id],
+      );
+      await auditFromPrincipal(tx, p, {
+        action: "evaluation.content_erased",
+        targetType: "evaluation",
+        targetId: id,
+        outcome: "allowed",
+        metadata: {
+          reason: "customer-request",
+          itemsErased: erased.items,
+          referencesErased: erased.references,
+          reportsErased: erased.reports,
+        },
+      });
+      return { kind: "erased" as const, erased };
+    });
+
+    if (outcome.kind === "missing") throw new NotFound("No evaluation with that id.");
+    if (outcome.kind === "running") {
+      throw new Conflict(
+        "This evaluation is being evaluated now and cannot be erased until it finishes. " +
+          "Its result would be written over the erasure a moment later.",
+      );
+    }
+    if (outcome.kind === "already") {
+      throw new Conflict("This evaluation's content has already been erased.");
+    }
+
+    sendData(ctx.res, 200, {
+      erased: true,
+      id,
+      itemsErased: outcome.erased.items,
+      referencesErased: outcome.erased.references,
+      reportsErased: outcome.erased.reports,
+      note:
+        "The outputs, references, reports and quoted text are gone and cannot be recovered. " +
+        "The evaluation's scores, token counts and cost are kept: they are not content, the audit " +
+        "trail refers to them, and the daily spend ceiling is calculated from them.",
     });
   });
 

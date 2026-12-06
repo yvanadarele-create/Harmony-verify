@@ -29,6 +29,7 @@ import {
   type CompletionProvider,
 } from "../providers/index.ts";
 import type { Config } from "../config.ts";
+import { runRetentionSweep, type RetentionSweepResult } from "./retention.ts";
 import { formatMillicents } from "../lib/money.ts";
 
 /**
@@ -50,6 +51,8 @@ export interface WorkerHandle {
   stop(): Promise<void>;
   /** Runs one tick. Exposed so tests can drive it without a timer. */
   tick(): Promise<"idle" | "worked">;
+  /** Runs the retention sweep now. Exposed so tests need not wait an hour. */
+  sweep(): Promise<RetentionSweepResult>;
   readonly id: string;
 }
 
@@ -96,11 +99,37 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     return "worked";
   }
 
+  /**
+   * The retention sweep, run on an idle tick rather than on a timer.
+   *
+   * Erasing content is not urgent to the minute and must never compete with
+   * evaluating, which is what a customer is waiting for — so it happens only
+   * when there is no work in the queue, and at most once an hour.
+   */
+  let lastSweep = 0;
+  async function maybeSweep(): Promise<void> {
+    if (!deps.config.retention.purgeEnabled) return;
+    const hour = 3_600_000;
+    if (Date.now() - lastSweep < hour) return;
+    lastSweep = Date.now();
+    try {
+      await runRetentionSweep({ db: deps.db, config: deps.config, log });
+    } catch (err) {
+      // A failed sweep must not stop the worker evaluating. It is logged at
+      // error because content past its retention date still being here is
+      // exactly what this is meant to prevent.
+      log.error("retention sweep failed", { err });
+    }
+  }
+
   async function loop(): Promise<void> {
     while (!stopped) {
       try {
         const outcome = await tick();
-        if (outcome === "idle") await sleep(deps.config.worker.pollIntervalMs);
+        if (outcome === "idle") {
+          await maybeSweep();
+          await sleep(deps.config.worker.pollIntervalMs);
+        }
       } catch (err) {
         // A failure in the loop itself (the database went away) must not kill
         // the worker; back off and try again.
@@ -115,6 +144,7 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
   return {
     id,
     tick,
+    sweep: () => runRetentionSweep({ db: deps.db, config: deps.config, log }),
     async stop() {
       stopped = true;
       await running;

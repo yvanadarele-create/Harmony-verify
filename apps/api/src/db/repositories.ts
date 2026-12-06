@@ -334,6 +334,8 @@ export interface CreateEvaluationInput {
   references: readonly NewEvaluationReference[];
   createdByUserId: string | null;
   createdByApiKeyId: string | null;
+  /** The deployment default, used when the organization has set no policy. */
+  retentionDefaultDays: number;
 }
 
 export interface EvaluationRow {
@@ -359,14 +361,22 @@ export interface EvaluationRow {
  */
 export async function createEvaluation(tx: OrgScope, input: CreateEvaluationInput): Promise<EvaluationRow> {
   const { rows } = await tx.query<Record<string, unknown>>(
+    // retention_until is set here, from the organization's own policy or the
+    // deployment default, rather than computed at sweep time. Writing it down
+    // at submission means a later change to the policy does not silently
+    // shorten the retention of data already held under the old one.
     `INSERT INTO evaluation_requests
        (organization_id, created_by_user_id, created_by_api_key_id, idempotency_key,
-        title, system_under_test, task_context, rubric_version_id, model_profile_id, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued')
+        title, system_under_test, task_context, rubric_version_id, model_profile_id, status,
+        retention_until)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued',
+             now() + make_interval(days => COALESCE(
+               (SELECT o.retention_days FROM organizations o WHERE o.id = $1), $10)))
      RETURNING *`,
     [
       tx.organizationId, input.createdByUserId, input.createdByApiKeyId, input.idempotencyKey,
       input.title, input.systemUnderTest, input.taskContext, input.rubricVersionId, input.modelProfileId,
+      input.retentionDefaultDays,
     ],
   );
   const row = rows[0] as Record<string, unknown>;
@@ -987,4 +997,71 @@ export async function usageSummary(tx: OrgScope): Promise<UsageSummary> {
     if (at !== null && (last === null || at > last)) last = at;
   }
   return { total, byStatus, submittedToday, lastSubmittedAt: last };
+}
+
+/* ======================================================= erasure ====== */
+
+export interface ErasureOutcome {
+  erased: boolean;
+  items: number;
+  references: number;
+  reports: number;
+}
+
+/**
+ * Erases an evaluation's content, keeping the tombstone.
+ *
+ * Through `erase_evaluation_content`, which runs as the owner because it has
+ * to reach `evaluation_reports` — append-only to this role by design. The
+ * organization is passed explicitly and checked inside the function: row-level
+ * security does not constrain a definer function, so without that check it
+ * would erase any evaluation in the deployment for a caller that knew an id.
+ */
+export async function eraseEvaluationContent(
+  tx: OrgScope,
+  evaluationId: string,
+  reason: "customer-request" | "retention-policy",
+): Promise<ErasureOutcome> {
+  const { rows } = await tx.query<{ erased: boolean; items: number; references_: number; reports: number }>(
+    `SELECT * FROM erase_evaluation_content($1, $2, $3)`,
+    [evaluationId, tx.organizationId, reason],
+  );
+  const r = rows[0] as { erased: boolean; items: number; references_: number; reports: number };
+  return { erased: r.erased, items: r.items, references: r.references_, reports: r.reports };
+}
+
+/** Evaluations whose retention window has passed, oldest first. */
+export async function expiredEvaluations(
+  tx: Queryable,
+  limit: number,
+): Promise<{ id: string; organizationId: string; retentionUntil: string }[]> {
+  // Through expired_evaluation_content, not a direct read. This runs with no
+  // tenant context — it is a sweep across every organization — and
+  // evaluation_requests carries a tenant policy, so a direct SELECT here saw
+  // an empty table and the sweep reported success having erased nothing.
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT * FROM expired_evaluation_content($1)`,
+    [limit],
+  );
+  return rows.map((r) => ({
+    id: r["id"] as string,
+    organizationId: r["organization_id"] as string,
+    retentionUntil: iso(r["retention_until"]),
+  }));
+}
+
+/**
+ * Gives a retention date to rows submitted before retention existed.
+ *
+ * Without this they would sit with a NULL retention_until forever and never
+ * be swept — a retention policy that silently exempts everything older than
+ * itself is not a policy.
+ */
+export async function backfillRetention(tx: Queryable, defaultDays: number): Promise<number> {
+  // Same reason as above: an unscoped UPDATE would match nothing.
+  const { rows } = await tx.query<{ backfill_retention_until: number }>(
+    `SELECT backfill_retention_until($1)`,
+    [defaultDays],
+  );
+  return (rows[0] as { backfill_retention_until: number }).backfill_retention_until;
 }

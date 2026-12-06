@@ -548,6 +548,46 @@ editing an already-applied migration is an error rather than a quiet divergence.
 
 ---
 
+## Deletion and retention
+
+A customer can erase an evaluation (`DELETE /v1/evaluations/:id`, owners and
+admins only), and content expires on its own once its retention window passes.
+Both go through one function, `erase_evaluation_content`, so there is a single
+definition of what erasure means and a policy sweep cannot leave behind
+something a customer request would have removed.
+
+Three things pull against each other, and the design is where they land.
+
+**Erasure vs. the audit trail.** `audit_events` is append-only. Erasing an
+evaluation must not erase the record that it existed, was scored and was
+erased — that record is what makes the erasure auditable. So the content goes
+and the row stays as a tombstone, carrying its id, its organization, its
+timestamps and `content_deleted_at`.
+
+**Erasure vs. the spend ledger.** The daily ceiling sums cost from
+`evaluation_results` and `evaluation_requests`. If erasure removed those rows,
+an organization could delete its way back under the ceiling and spend without
+limit. Cost figures are not customer content and they stay. There is a test
+for exactly this.
+
+**Erasure vs. a delivered report.** Reports are append-only to the application
+role, so erasure reaches them through the privileged function rather than by
+granting that role `DELETE` on the table.
+
+`retention_until` is written at submission from the organization's own
+`retention_days` or the deployment default, not computed at sweep time — a
+policy shortened next year must not retroactively shorten the retention of
+data already held under the old one. The worker sweeps on an idle tick, at
+most hourly, so erasing never competes with the evaluation a customer is
+waiting for.
+
+The sweep looks across every organization, which is a privileged operation and
+is written as two narrow functions (`expired_evaluation_content`,
+`backfill_retention_until`) in the same style as `claim_evaluation_job`. The
+first version of it did a direct read with no tenant context, saw an empty
+table because the policy compared against NULL, and reported success having
+erased nothing — the worst way for a retention job to fail.
+
 ## Background jobs
 
 A `evaluation_jobs` table drained with `SELECT … FOR UPDATE SKIP LOCKED`. No

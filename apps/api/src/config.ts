@@ -89,6 +89,20 @@ export interface Config {
     max: number;
     windowMs: number;
   };
+  retention: {
+    /**
+     * How long an evaluation's content is kept, for an organization that has
+     * not set its own. Content is erased after this; the evaluation, its
+     * scores and its cost survive as a tombstone.
+     */
+    defaultDays: number;
+    /** Whether the worker sweeps expired content. Off makes retention a
+     *  stated policy that never runs, so it defaults on. */
+    purgeEnabled: boolean;
+    /** How many evaluations one sweep erases, so a backlog cannot stall the
+     *  worker on its first tick after a long outage. */
+    purgeBatch: number;
+  };
 }
 
 export function loadConfig(): Config {
@@ -123,6 +137,14 @@ export function loadConfig(): Config {
     rateLimit: {
       max: int("RATE_LIMIT_MAX", 30),
       windowMs: int("RATE_LIMIT_WINDOW_MS", 60_000),
+    },
+    retention: {
+      // Two years. Long enough that a customer can come back to last year's
+      // evidence, short enough to be a real limit. An organization with a
+      // shorter obligation sets its own.
+      defaultDays: int("RETENTION_DEFAULT_DAYS", 730),
+      purgeEnabled: bool("RETENTION_PURGE_ENABLED", true),
+      purgeBatch: int("RETENTION_PURGE_BATCH", 100),
     },
   };
 }

@@ -292,6 +292,39 @@ Only a queued evaluation can be cancelled. Once a worker has picked it up you
 get a `409`, because the work is under way and will be charged for. We would
 rather tell you that than report a cancellation that did not happen.
 
+### Erase an evaluation
+
+```http
+DELETE /v1/evaluations/:id
+```
+
+Irreversible. Requires `evaluation:delete`, which only owners and admins have:
+a member who can submit should not be able to destroy a colleague's evidence.
+
+**What goes:** the outputs, the references, every version of the report, the
+quoted text inside findings, the evaluator's written rationale, and your own
+title, system name and task context. Everything that could carry clinical text.
+
+**What stays, deliberately:** the evaluation row as a tombstone, its scores,
+its token counts and its cost. Two reasons. An audit event recording that this
+evaluation was created, scored and erased has to refer to something that still
+exists. And the daily spend ceiling is calculated from those cost figures — if
+erasure removed them, an organization could delete its way back under the limit
+and keep spending.
+
+A `409` means it is being evaluated right now; its result would be written over
+the erasure a moment later. Wait for it to finish, then erase.
+
+### Retention
+
+Content is erased automatically once its retention window passes. The window is
+fixed at submission from your organization's policy, or the deployment default
+if you have not set one — so shortening the policy later does not retroactively
+shorten the retention of data already held under the old one.
+
+Ask us to set a retention period for your organization. It is not editable over
+the API, for the same reason the spend ceiling is not.
+
 ### Usage and spending
 
 ```http
