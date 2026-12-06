@@ -1,0 +1,383 @@
+/**
+ * Deployment preflight.
+ *
+ * Every property here is one this codebase already claims somewhere — in a
+ * migration comment, a README section, a test. The difference is that a test
+ * proves it on a database the tests built, and this proves it on the database
+ * you are about to point at real customers.
+ *
+ * The two are not the same thing. A migration that was never run, a GRANT
+ * someone issued by hand during an incident, a DATABASE_URL pointing at the
+ * owner role because that was what was in the shell history — none of those
+ * fail a test suite, and all of them silently remove tenant isolation.
+ *
+ * Run it against staging before using staging, and against production before
+ * anything is allowed near it. It only reads.
+ */
+
+import type { Db } from "./pool.ts";
+import type { Config } from "../config.ts";
+
+export type Severity = "blocker" | "warning" | "note";
+
+export interface Check {
+  id: string;
+  title: string;
+  severity: Severity;
+  passed: boolean;
+  detail: string;
+  /** What to do about it, when it failed. */
+  remedy?: string;
+}
+
+export interface PreflightReport {
+  checks: Check[];
+  blockers: number;
+  warnings: number;
+  /** True only when no blocker failed. Never a judgement about readiness. */
+  safeToProceed: boolean;
+}
+
+/** Tables that must carry the tenant policy. Listed, not discovered: a table
+ *  added later without a policy should fail this, not be excused by it. */
+const TENANT_TABLES = [
+  "evaluation_requests", "evaluation_items", "evaluation_references",
+  "evaluation_results", "evaluation_dimension_scores", "evaluation_findings",
+  "evaluation_evidence", "evaluation_reports", "evaluation_jobs",
+  "api_keys", "sessions", "organization_memberships", "audit_events",
+  "expert_assignments", "expert_reviews", "expert_review_findings",
+  "agent_runs", "agent_steps",
+];
+
+/** Tables the application must not be able to write. */
+const READ_ONLY_TABLES = [
+  "rubrics", "rubric_versions", "model_profiles", "schema_migrations",
+  "organizations", "roles", "permissions", "role_permissions",
+  "datasets", "dataset_items", "dataset_approvals",
+];
+
+/** Tables the application must not be able to reach at all. */
+const CLOSED_TABLES = ["users", "experts", "expert_credentials"];
+
+/** The complete set of privileged doors. A new one is a review, not a detail. */
+const EXPECTED_DEFINERS = [
+  "backfill_retention_until", "claim_evaluation_job", "erase_evaluation_content",
+  "expert_assignment_detail", "expert_assignments_for", "expert_own_credentials",
+  "expert_respond_to_assignment", "expert_self", "expired_evaluation_content",
+  "find_user_credentials", "list_memberships", "record_user_login",
+  "register_expert", "register_organization", "resolve_api_key", "resolve_session",
+  "submit_expert_credential", "submit_expert_review", "supersede_reports",
+];
+
+export async function runPreflight(deps: { db: Db; config: Config }): Promise<PreflightReport> {
+  const { db, config } = deps;
+  const checks: Check[] = [];
+  const add = (c: Check): void => void checks.push(c);
+
+  /* ---------------------------------------------------- the connection */
+
+  const identity = await db.withSystem((tx) =>
+    tx.query<{ role: string; superuser: boolean; bypassrls: boolean; db: string }>(
+      `SELECT current_user AS role,
+              r.rolsuper AS superuser,
+              r.rolbypassrls AS bypassrls,
+              current_database() AS db
+         FROM pg_roles r WHERE r.rolname = current_user`));
+  const who = identity.rows[0] as { role: string; superuser: boolean; bypassrls: boolean; db: string };
+
+  add({
+    id: "db.role.not-superuser",
+    title: "The application does not connect as a superuser",
+    severity: "blocker",
+    passed: !who.superuser,
+    detail: `Connected as "${who.role}" to "${who.db}".`,
+    remedy:
+      "Point DATABASE_URL at harmony_app. Row-level security does not apply to a superuser, so " +
+      "every policy in the schema is inert on this connection and tenants are not isolated.",
+  });
+
+  add({
+    id: "db.role.no-bypassrls",
+    title: "The application role cannot bypass row-level security",
+    severity: "blocker",
+    passed: !who.bypassrls,
+    detail: who.bypassrls ? `"${who.role}" has BYPASSRLS.` : `"${who.role}" has no BYPASSRLS.`,
+    remedy: `ALTER ROLE ${who.role} NOBYPASSRLS;`,
+  });
+
+  const owns = await db.withSystem((tx) =>
+    tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r' AND pg_get_userbyid(c.relowner) = current_user`));
+  const owned = (owns.rows[0] as { n: number }).n;
+  add({
+    id: "db.role.not-owner",
+    title: "The application role does not own the tables",
+    severity: "blocker",
+    passed: owned === 0,
+    detail: owned === 0 ? "It owns none of them." : `It owns ${owned} table(s).`,
+    remedy:
+      "Policies do not apply to a table's owner unless FORCE ROW LEVEL SECURITY is set. Run " +
+      "migrations as the owner role and the application as harmony_app.",
+  });
+
+  /* ------------------------------------------------------- migrations */
+
+  const applied = await db.withSystem((tx) =>
+    tx.query<{ version: number }>(`SELECT max(version)::int AS version FROM schema_migrations`));
+  const latest = (applied.rows[0] as { version: number | null }).version ?? 0;
+  add({
+    id: "db.migrations.applied",
+    title: "Migrations have been applied",
+    severity: "blocker",
+    passed: latest > 0,
+    detail: `Highest applied version: ${latest}.`,
+    remedy: "Run db:migrate with ADMIN_DATABASE_URL set to the owner role.",
+  });
+
+  /* -------------------------------------------------- tenant isolation */
+
+  const policies = await db.withSystem((tx) =>
+    tx.query<{ tablename: string; n: number }>(
+      `SELECT c.relname AS tablename, count(p.polname)::int AS n
+         FROM pg_class c
+         JOIN pg_namespace ns ON ns.oid = c.relnamespace
+         LEFT JOIN pg_policy p ON p.polrelid = c.oid
+        WHERE ns.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity
+        GROUP BY c.relname`));
+  const withPolicy = new Map(policies.rows.map((r) => [r.tablename, r.n]));
+  const missing = TENANT_TABLES.filter((t) => (withPolicy.get(t) ?? 0) === 0);
+  add({
+    id: "db.rls.enabled",
+    title: "Every tenant table has row-level security and a policy",
+    severity: "blocker",
+    passed: missing.length === 0,
+    detail: missing.length === 0
+      ? `${TENANT_TABLES.length} tables checked, all protected.`
+      : `Unprotected: ${missing.join(", ")}.`,
+    remedy: "A tenant table without a policy is readable across organizations. Add one before deploying.",
+  });
+
+  // The policy is only worth something if an unset tenant yields nothing.
+  const leak = await db.withSystem((tx) =>
+    tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM evaluation_requests`));
+  add({
+    id: "db.rls.default-deny",
+    title: "With no tenant set, no customer row is visible",
+    severity: "blocker",
+    passed: (leak.rows[0] as { n: number }).n === 0,
+    detail: `An unscoped read returned ${(leak.rows[0] as { n: number }).n} evaluation row(s).`,
+    remedy:
+      "The safe default must be nothing. If an unscoped connection can read evaluations, a bug " +
+      "that forgets to set the tenant exposes every customer rather than none.",
+  });
+
+  /* -------------------------------------------------------- privileges */
+
+  for (const [label, tables, want] of [
+    ["read-only", READ_ONLY_TABLES, "write"],
+    ["closed", CLOSED_TABLES, "read"],
+  ] as const) {
+    const bad: string[] = [];
+    for (const t of tables) {
+      const { rows } = await db.withSystem((tx) =>
+        tx.query<{ ok: boolean }>(
+          want === "write"
+            ? `SELECT (has_table_privilege(current_user, $1, 'INSERT')
+                    OR has_table_privilege(current_user, $1, 'UPDATE')
+                    OR has_table_privilege(current_user, $1, 'DELETE')) AS ok`
+            : `SELECT has_table_privilege(current_user, $1, 'SELECT') AS ok`,
+          [t]));
+      if ((rows[0] as { ok: boolean }).ok) bad.push(t);
+    }
+    add({
+      id: `db.privileges.${label}`,
+      title: want === "write"
+        ? "Reference data is read-only to the application"
+        : "Tables with no tenant column are closed to the application",
+      severity: "blocker",
+      passed: bad.length === 0,
+      detail: bad.length === 0 ? `${tables.length} tables checked.` : `Still writable/readable: ${bad.join(", ")}.`,
+      remedy:
+        want === "write"
+          ? "A role that can rewrite a published rubric or a model price can rewrite history. REVOKE it."
+          : "These have no tenant policy to protect them, so the only protection is the absence of a grant.",
+    });
+  }
+
+  const appendOnly = ["audit_events", "evaluation_reports", "expert_reviews", "expert_review_findings"];
+  const writable: string[] = [];
+  for (const t of appendOnly) {
+    const { rows } = await db.withSystem((tx) =>
+      tx.query<{ ok: boolean }>(
+        `SELECT (has_table_privilege(current_user, $1, 'UPDATE')
+              OR has_table_privilege(current_user, $1, 'DELETE')) AS ok`, [t]));
+    if ((rows[0] as { ok: boolean }).ok) writable.push(t);
+  }
+  add({
+    id: "db.privileges.append-only",
+    title: "The audit log, reports and reviews cannot be edited or deleted",
+    severity: "blocker",
+    passed: writable.length === 0,
+    detail: writable.length === 0 ? `${appendOnly.length} tables checked.` : `Editable: ${writable.join(", ")}.`,
+    remedy: "These are records of what happened and what was said. The service may add to them and nothing else.",
+  });
+
+  /* ---------------------------------------------- the privileged doors */
+
+  const definers = await db.withSystem((tx) =>
+    tx.query<{ proname: string }>(
+      `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.prosecdef ORDER BY p.proname`));
+  const found = [...new Set(definers.rows.map((r) => r.proname))];
+  const unexpected = found.filter((f) => !EXPECTED_DEFINERS.includes(f));
+  const absent = EXPECTED_DEFINERS.filter((f) => !found.includes(f));
+  add({
+    id: "db.definers.expected",
+    title: "The privileged functions are exactly the expected ones",
+    severity: unexpected.length > 0 ? "blocker" : "warning",
+    passed: unexpected.length === 0 && absent.length === 0,
+    detail:
+      `${found.length} SECURITY DEFINER function(s).` +
+      (unexpected.length > 0 ? ` Unexpected: ${unexpected.join(", ")}.` : "") +
+      (absent.length > 0 ? ` Missing: ${absent.join(", ")}.` : ""),
+    remedy:
+      "A definer function runs as the owner and ignores every policy. An unexpected one is the " +
+      "single highest-value thing to review in this schema.",
+  });
+
+  /* ------------------------------------------------------ the settings */
+
+  add({
+    id: "config.provider",
+    title: "The configured evaluator",
+    severity: "note",
+    passed: true,
+    detail:
+      config.ai.provider === "mock"
+        ? "mock — deterministic, no network call, no cost. Its scores are fixtures and must never " +
+          "be shown to anyone as an evaluation result."
+        : `${config.ai.provider} / ${config.ai.model}.`,
+  });
+
+  add({
+    id: "config.cookie-secure",
+    title: "Session cookies are marked Secure",
+    severity: config.isProduction ? "blocker" : "warning",
+    passed: config.cookieSecure,
+    detail: config.cookieSecure ? "Secure is set." : "Secure is not set.",
+    remedy: "Set COOKIE_SECURE=true. Without it a session cookie travels over plain HTTP.",
+  });
+
+  add({
+    id: "config.spend-limit",
+    title: "A daily spend ceiling is configured",
+    severity: "warning",
+    passed: config.ai.orgDailySpendLimitCents > 0,
+    detail: `${config.ai.orgDailySpendLimitCents} cents per organization per day by default.`,
+    remedy: "A limit of zero blocks everything; no limit bills everything. Set a real one.",
+  });
+
+  add({
+    id: "config.retention",
+    title: "Retention is configured and the sweep is enabled",
+    severity: "warning",
+    passed: config.retention.purgeEnabled && config.retention.defaultDays > 0,
+    detail: config.retention.purgeEnabled
+      ? `${config.retention.defaultDays} days, sweep enabled.`
+      : "The sweep is disabled.",
+    remedy: "A retention policy that never runs is a sentence in a contract that is false.",
+  });
+
+  // The one thing a preflight can check about secrets without reading them.
+  const weak = ["harmony", "harmony_app", "postgres", "password", "changeme"];
+  const url = config.databaseUrl;
+  const password = /:\/\/[^:]+:([^@]+)@/.exec(url)?.[1] ?? "";
+  add({
+    id: "config.db-password",
+    title: "The database password is not a development default",
+    severity: config.isProduction ? "blocker" : "warning",
+    passed: password.length >= 16 && !weak.includes(password),
+    detail: password === "" ? "No password in DATABASE_URL." : `Length ${password.length}.`,
+    remedy: "Rotate it. The development defaults are in the repository's README.",
+  });
+
+  add({
+    id: "config.rate-limit",
+    title: "Rate limiting is configured",
+    severity: "warning",
+    passed: config.rateLimit.max > 0 && config.rateLimit.max < 10_000,
+    detail: `${config.rateLimit.max} requests per ${config.rateLimit.windowMs}ms.`,
+    remedy: "A very high limit is effectively none.",
+  });
+
+  // Stated rather than checked, because it cannot be checked from here.
+  add({
+    id: "known.proxy-rate-limit",
+    title: "Known limitation: rate limits collapse behind a proxy",
+    severity: "warning",
+    passed: false,
+    detail:
+      "Rate limit keys come from the connecting address with no forwarded-header handling. Behind " +
+      "a load balancer or CDN every caller shares one bucket.",
+    remedy:
+      "Audit finding M4, open. Needs a trusted-proxy setting, because a forwarded header is " +
+      "caller-supplied and trusting it blindly is worse than ignoring it.",
+  });
+
+  add({
+    id: "known.no-force-rls",
+    title: "Known limitation: row-level security is not forced",
+    severity: "warning",
+    passed: false,
+    detail:
+      "No table uses FORCE ROW LEVEL SECURITY, so policies do not apply to the table owner. The " +
+      "checks above are what stand between a misconfigured DATABASE_URL and no isolation at all.",
+    remedy: "Audit finding M7, open.",
+  });
+
+  add({
+    id: "known.audit-not-chained",
+    title: "Known limitation: the audit log is not tamper-evident",
+    severity: "warning",
+    passed: false,
+    detail:
+      "Append-only to the application role, but the table owner and any superuser can still alter " +
+      "rows, and there is no hash chain that would make such a change detectable.",
+    remedy: "Audit finding R6, open.",
+  });
+
+  const blockers = checks.filter((c) => c.severity === "blocker" && !c.passed).length;
+  const warnings = checks.filter((c) => c.severity === "warning" && !c.passed).length;
+  return { checks, blockers, warnings, safeToProceed: blockers === 0 };
+}
+
+/** Prints the report. Returns the exit code a deployment script should use. */
+export function printPreflight(report: PreflightReport, write: (s: string) => void): number {
+  write("\nHARMONY VERIFY — DEPLOYMENT PREFLIGHT\n");
+  write("=".repeat(72) + "\n\n");
+
+  for (const c of report.checks) {
+    const mark = c.passed ? "pass " : c.severity === "blocker" ? "BLOCK" : c.severity === "warning" ? "warn " : "note ";
+    write(`${mark}  ${c.title}\n`);
+    write(`       ${c.detail}\n`);
+    if (!c.passed && c.remedy !== undefined) write(`       → ${c.remedy}\n`);
+    write("\n");
+  }
+
+  write("-".repeat(72) + "\n");
+  write(`${report.checks.filter((c) => c.passed).length} of ${report.checks.length} checks passed; `);
+  write(`${report.blockers} blocker(s), ${report.warnings} warning(s).\n\n`);
+
+  if (report.blockers > 0) {
+    write("Do not deploy. Each blocker above removes a protection this service relies on.\n\n");
+    return 1;
+  }
+  write(
+    "No blockers. This is not a statement that the deployment is production ready: it means the\n" +
+    "properties this script can check from here are holding. The warnings are real and are\n" +
+    "tracked in the audit report.\n\n",
+  );
+  return 0;
+}

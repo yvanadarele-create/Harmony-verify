@@ -27,6 +27,8 @@ import {
   type VerificationMethod,
 } from "./expert-admin.ts";
 import { runRetentionSweep } from "../jobs/retention.ts";
+import { printPreflight, runPreflight } from "./preflight.ts";
+import { onboardPilot, pilotStatus } from "./pilot.ts";
 import {
   seedValidationDataset,
   VALIDATION_DATASET_KEY,
@@ -34,6 +36,8 @@ import {
 } from "./validation-dataset.ts";
 
 const log = createLogger();
+
+let exitCode = 0;
 
 async function main(): Promise<void> {
   const command = process.argv[2] ?? "status";
@@ -220,6 +224,50 @@ async function main(): Promise<void> {
         break;
       }
 
+      case "pilot:onboard": {
+        const [, , , slug, cents, days] = process.argv;
+        if (!slug || !cents || !days) {
+          throw new Error(
+            "Usage: pilot:onboard <organizationSlug> <dailySpendLimitCents> <retentionDays>. " +
+              "All three are required: a pilot without a ceiling is an unbounded bill, and one " +
+              "without a retention period keeps their material for the default two years.",
+          );
+        }
+        const result = await db.withSystem((tx) =>
+          onboardPilot(tx, {
+            organizationSlug: slug,
+            dailySpendLimitCents: Number.parseInt(cents, 10),
+            retentionDays: Number.parseInt(days, 10),
+          }),
+        );
+        if (result.ok) log.info("pilot organization configured", { ...result });
+        else { log.warn("not configured", { reason: result.detail }); process.exitCode = 2; }
+        break;
+      }
+
+      case "pilot:status": {
+        const [, , , slug] = process.argv;
+        if (!slug) throw new Error("Usage: pilot:status <organizationSlug>");
+        const status = await db.withSystem((tx) => pilotStatus(tx, slug));
+        if (!status) { log.warn("no such organization", { slug }); process.exitCode = 2; break; }
+        log.info("pilot organization", status);
+        break;
+      }
+
+      case "deploy:preflight": {
+        // Deliberately on the application connection, not the owner's: the
+        // point is to check what the application can actually do, and
+        // ADMIN_DATABASE_URL would answer as the wrong role.
+        const appDb = createDb(config.databaseUrl, log, 2);
+        try {
+          const report = await runPreflight({ db: appDb, config });
+          exitCode = printPreflight(report, (t) => process.stdout.write(t));
+        } finally {
+          await appDb.close();
+        }
+        break;
+      }
+
       case "retention:sweep": {
         const result = await runRetentionSweep({ db, config, log });
         log.info("retention sweep finished", { ...result });
@@ -264,11 +312,20 @@ async function main(): Promise<void> {
       }
 
       default:
-        process.stderr.write(`Unknown command "${command}". Use migrate, status, bootstrap or seed.\n`);
+        process.stderr.write(
+          `Unknown command "${command}".\n\n` +
+            "  Schema      migrate · status · bootstrap · seed\n" +
+            "  Experts     experts:pending · experts:verify · experts:reject-credential ·\n" +
+            "              experts:approve · experts:set-status · experts:assign\n" +
+            "  Knowledge   datasets:seed-validation\n" +
+            "  Pilot       pilot:onboard · pilot:status\n" +
+            "  Operations  retention:sweep · deploy:preflight\n",
+        );
         process.exitCode = 2;
     }
   } finally {
     await db.close();
+    if (exitCode !== 0) process.exitCode = exitCode;
   }
 }
 

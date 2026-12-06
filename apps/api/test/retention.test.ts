@@ -10,6 +10,8 @@ import { createRequestHandler } from "../src/http/server.ts";
 import { createRateLimiter } from "../src/http/rate-limit.ts";
 import { createWorker } from "../src/jobs/worker.ts";
 import { runRetentionSweep } from "../src/jobs/retention.ts";
+import { printPreflight, runPreflight, type PreflightReport } from "../src/db/preflight.ts";
+import { onboardPilot, pilotStatus } from "../src/db/pilot.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
 import { silentLogger } from "../src/lib/log.ts";
 
@@ -440,5 +442,185 @@ describeDb("deletion and retention", () => {
       assert.ok(config.retention.defaultDays > 0);
       assert.ok(config.retention.purgeBatch > 0, "a batch bound keeps a backlog from stalling the worker");
     });
+  });
+});
+
+/* ------------------------------------------------------- preflight -- */
+
+describeDb("deployment preflight", () => {
+  let appDb: Db;
+  let ownerDb: Db;
+  let cfg: Config;
+
+  before(() => {
+    cfg = loadConfig();
+    appDb = createDb(cfg.databaseUrl, silentLogger, 2);
+    ownerDb = createDb(ADMIN_URL ?? cfg.databaseUrl, silentLogger, 2);
+  });
+  after(async () => { await appDb.close(); await ownerDb.close(); });
+
+  test("passes with no blockers on a correctly configured application connection", async () => {
+    const report = await runPreflight({ db: appDb, config: cfg });
+    const failed = report.checks.filter((c) => c.severity === "blocker" && !c.passed);
+    assert.deepEqual(failed.map((c) => c.id), [],
+      `blockers on a good deployment: ${failed.map((c) => `${c.id} (${c.detail})`).join("; ")}`);
+    assert.equal(report.safeToProceed, true);
+  });
+
+  test("and it is not merely always passing: the owner connection fails it", async () => {
+    // The misconfiguration this exists to catch — DATABASE_URL pointed at the
+    // owner role, which no test suite would notice and which silently removes
+    // tenant isolation entirely.
+    const report = await runPreflight({ db: ownerDb, config: cfg });
+    const ids = report.checks.filter((c) => c.severity === "blocker" && !c.passed).map((c) => c.id);
+    assert.ok(report.blockers >= 4, `expected several blockers; got ${report.blockers}`);
+    assert.ok(ids.includes("db.role.not-superuser"), ids.join(", "));
+    assert.ok(ids.includes("db.rls.default-deny"),
+      "an unscoped read as the owner returns customer rows, which is the whole danger");
+    assert.equal(report.safeToProceed, false);
+  });
+
+  test("it knows the full set of privileged functions", async () => {
+    const report = await runPreflight({ db: appDb, config: cfg });
+    const definers = report.checks.find((c) => c.id === "db.definers.expected");
+    assert.ok(definers?.passed,
+      `a definer function runs as the owner and ignores every policy: ${definers?.detail}`);
+  });
+
+  test("it reports the known open findings rather than passing silently", async () => {
+    const report = await runPreflight({ db: appDb, config: cfg });
+    for (const id of ["known.proxy-rate-limit", "known.no-force-rls", "known.audit-not-chained"]) {
+      const check = report.checks.find((c) => c.id === id);
+      assert.ok(check, `${id} must be reported`);
+      assert.equal(check.passed, false, `${id} must not be marked as passing while it is open`);
+      assert.match(check.detail, /./);
+    }
+  });
+
+  test("it never claims the deployment is production ready", () => {
+    let out = "";
+    const report: PreflightReport = { checks: [], blockers: 0, warnings: 0, safeToProceed: true };
+    printPreflight(report, (s) => { out += s; });
+    assert.match(out, /not a statement that the deployment is production ready/i);
+  });
+});
+
+/* ---------------------------------------------------- pilot onboarding -- */
+
+describeDb("pilot onboarding", () => {
+  let appDb: Db;
+  let ownerDb: Db;
+  let srv: Server;
+  let origin: string;
+
+  before(async () => {
+    const cfg = loadConfig();
+    appDb = createDb(cfg.databaseUrl, silentLogger, 4);
+    ownerDb = createDb(ADMIN_URL ?? cfg.databaseUrl, silentLogger, 2);
+    const handler = createRequestHandler({
+      db: appDb, config: cfg, log: silentLogger,
+      limiter: createRateLimiter({ max: 100_000, windowMs: 60_000 }),
+    });
+    srv = createServer((q, s) => void handler(q, s));
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    origin = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  });
+  after(async () => {
+    await new Promise<void>((r) => srv.close(() => r()));
+    await appDb.close(); await ownerDb.close();
+  });
+
+  async function newOrg(slug: string) {
+    const r = await fetch(`${origin}/v1/auth/register`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        organizationName: slug, organizationSlug: slug,
+        email: `${slug}@example.test`, fullName: null, password: "pilot-password-long",
+      }),
+    });
+    const cookie = (r.headers.getSetCookie?.()[0] ?? "").split(";")[0] as string;
+    const body = await r.json() as { data: { organizationId: string } };
+    return { cookie, organizationId: body.data.organizationId };
+  }
+
+  test("sets both the ceiling and the retention period, and they take effect", async () => {
+    const slug = `pilot-${randomUUID().slice(0, 8)}`;
+    const org = await newOrg(slug);
+
+    const result = await ownerDb.withSystem((tx) =>
+      onboardPilot(tx, { organizationSlug: slug, dailySpendLimitCents: 250, retentionDays: 30 }));
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(result.settings?.dailySpendLimitMillicents, 250_000);
+
+    const usage = await fetch(`${origin}/v1/usage`, { headers: { cookie: org.cookie } });
+    const body = await usage.json() as { data: { spendToday: { limitMillicents: number; limitSource: string } } };
+    assert.equal(body.data.spendToday.limitMillicents, 250_000);
+    assert.equal(body.data.spendToday.limitSource, "organization");
+
+    // And the retention period applies to what they submit next.
+    const submitted = await fetch(`${origin}/v1/evaluations`, {
+      method: "POST", headers: { cookie: org.cookie, "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "t", systemUnderTest: "s", taskContext: "c",
+        outputs: [{ prompt: null, output: "Record the reason for review.", selfReportedConfidence: null, expectedReference: null, groundTruthCorrect: null }],
+        references: [],
+      }),
+    });
+    const created = await submitted.json() as { data: { evaluation: { id: string } } };
+    const row = await ownerDb.withSystem((tx) =>
+      tx.query<{ days: number }>(
+        `SELECT EXTRACT(day FROM retention_until - created_at)::int AS days
+           FROM evaluation_requests WHERE id = $1`, [created.data.evaluation.id]));
+    assert.equal((row.rows[0] as { days: number }).days, 30);
+  });
+
+  test("refuses a pilot with no ceiling, because that is an unbounded bill", async () => {
+    const slug = `pilot-${randomUUID().slice(0, 8)}`;
+    await newOrg(slug);
+    const result = await ownerDb.withSystem((tx) =>
+      onboardPilot(tx, { organizationSlug: slug, dailySpendLimitCents: 0, retentionDays: 30 }));
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /real ceiling/);
+  });
+
+  test("refuses an unknown organization rather than creating one", async () => {
+    const result = await ownerDb.withSystem((tx) =>
+      onboardPilot(tx, { organizationSlug: `missing-${randomUUID().slice(0, 8)}`, dailySpendLimitCents: 500, retentionDays: 30 }));
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /registers\s+themselves first/);
+  });
+
+  test("status reports what the account actually has", async () => {
+    const slug = `pilot-${randomUUID().slice(0, 8)}`;
+    await newOrg(slug);
+    await ownerDb.withSystem((tx) =>
+      onboardPilot(tx, { organizationSlug: slug, dailySpendLimitCents: 400, retentionDays: 14 }));
+    const status = await ownerDb.withSystem((tx) => pilotStatus(tx, slug));
+    assert.ok(status);
+    assert.equal(status["retention_days"], 14);
+    assert.equal(status["members"], 1);
+  });
+
+  test("the pilot protocol does not claim a pilot has happened", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { fileURLToPath } = await import("node:url");
+    const { dirname, join } = await import("node:path");
+    const here = dirname(fileURLToPath(import.meta.url));
+    const text = await readFile(join(here, "..", "docs", "pilot-protocol.md"), "utf8");
+    assert.match(text, /no company has agreed to a pilot/i);
+    assert.match(text.toLowerCase(), /nobody has been contacted/);
+    for (const claim of ["our pilot customer", "pilot completed", "in production with"]) {
+      assert.ok(!text.toLowerCase().includes(claim), `must not claim: "${claim}"`);
+    }
+  });
+
+  test("the deployment runbook does not claim anything is deployed", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { fileURLToPath } = await import("node:url");
+    const { dirname, join } = await import("node:path");
+    const here = dirname(fileURLToPath(import.meta.url));
+    const text = await readFile(join(here, "..", "docs", "deployment.md"), "utf8");
+    assert.match(text, /nothing is deployed/i);
+    assert.match(text.toLowerCase(), /no staging environment exists/);
   });
 });
