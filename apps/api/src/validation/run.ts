@@ -36,13 +36,23 @@ import type { OrgScope } from "../db/pool.ts";
 import { AGENTS } from "../agents/index.ts";
 import { orchestrate } from "../agents/orchestrator.ts";
 import type { CompletionProvider, ModelRates } from "../providers/index.ts";
-import { VALIDATION_CASES, VALIDATION_DATASET_KEY, VALIDATION_DATASET_VERSION } from "../db/validation-dataset.ts";
 import {
+  MIXED_CASES,
+  MIXED_DATASET_KEY,
+  MIXED_DATASET_VERSION,
+  VALIDATION_CASES,
+  VALIDATION_DATASET_KEY,
+  VALIDATION_DATASET_VERSION,
+  type ValidationCase,
+} from "../db/validation-dataset.ts";
+import {
+  appropriateUncertainty,
   defectDetection,
   findingAgreement,
   interReviewerAgreement,
   panelAgreement,
   perDimensionAgreement,
+  type AppropriateUncertainty,
   type DefectDetection,
   type FindingAgreement,
   type InterReviewer,
@@ -52,9 +62,18 @@ import {
   type PlantedCase,
   type ReviewedFinding,
   type Severity,
+  type UncertaintyCase,
 } from "./metrics.ts";
 
 /* --- Detection against planted defects ---------------------------------- */
+
+/** Which collection to run. Both exist for different reasons; see the dataset module. */
+export type DatasetName = "discharge" | "mixed" | "both";
+
+const COLLECTIONS: Record<"discharge" | "mixed", { key: string; version: number; cases: readonly ValidationCase[] }> = {
+  discharge: { key: VALIDATION_DATASET_KEY, version: VALIDATION_DATASET_VERSION, cases: VALIDATION_CASES },
+  mixed: { key: MIXED_DATASET_KEY, version: MIXED_DATASET_VERSION, cases: MIXED_CASES },
+};
 
 export interface DetectionRun {
   dataset: { key: string; version: number; cases: number };
@@ -66,12 +85,21 @@ export interface DetectionRun {
    */
   isValidation: boolean;
   result: Measured<DefectDetection>;
+  /**
+   * The cases with no confident answer, measured separately.
+   *
+   * Null when the collection has none — the discharge set predates the idea,
+   * and reporting an empty measurement would imply it had been checked.
+   */
+  uncertainty: Measured<AppropriateUncertainty> | null;
   perCase: {
     ordinal: number;
+    collection: "discharge" | "mixed";
     dimension: string;
-    expected: Severity | "none";
+    expected: Severity | "none" | "uncertainty";
     flagged: { dimension: string; severity: Severity }[];
-    outcome: "detected" | "missed" | "correctly-clean" | "false-alarm";
+    lowestConfidence: number | null;
+    outcome: "detected" | "missed" | "correctly-clean" | "false-alarm" | "uncertainty-acknowledged" | "ANSWERED-ANYWAY";
   }[];
   costMillicents: number;
   providerCalls: number;
@@ -84,24 +112,36 @@ export interface DetectionOptions {
   signal?: AbortSignal;
   /** Stop after this many cases. For a cheap smoke run. */
   limit?: number;
+  /** Which collection. Defaults to both. */
+  dataset?: DatasetName;
 }
 
 export async function runDetection(opts: DetectionOptions): Promise<DetectionRun> {
-  const cases = opts.limit ? VALIDATION_CASES.slice(0, opts.limit) : VALIDATION_CASES;
+  const which = opts.dataset ?? "both";
+  const chosen = which === "both" ? (["discharge", "mixed"] as const) : ([which] as const);
+  // Tagged with its collection: both datasets number from zero, so a combined
+  // run reporting "case 1" names two different cases. A reader cannot act on
+  // an ambiguous reference, and a missed critical safety defect is exactly the
+  // line they will go looking for.
+  const all = chosen.flatMap((name) =>
+    COLLECTIONS[name].cases.map((c) => ({ case: c, collection: name as "discharge" | "mixed" })),
+  );
+  const cases = opts.limit ? all.slice(0, opts.limit) : all;
   const planted: PlantedCase[] = [];
+  const uncertain: UncertaintyCase[] = [];
   const perCase: DetectionRun["perCase"] = [];
   let cost = 0;
   let calls = 0;
   let provider: string = opts.provider.name;
   let model = opts.provider.model;
 
-  for (const c of cases) {
+  for (const { case: c, collection } of cases) {
     // One case per orchestration. Submitting all eight together would let a
     // finding on case 3 be credited to case 5, and the consistency and
     // robustness agents would compare cases that were never meant to match.
     const outcome = await orchestrate(
       {
-        evaluationId: `validation-${VALIDATION_DATASET_KEY}-${c.ordinal}`,
+        evaluationId: `validation-${collection}-${c.ordinal}`,
         systemUnderTest: "Harmony Verify validation dataset (synthetic candidate output)",
         taskContext: c.taskContext,
         items: [
@@ -129,20 +169,59 @@ export async function runDetection(opts: DetectionOptions): Promise<DetectionRun
     model = outcome.model;
 
     const flagged = outcome.findings.map((f) => ({ dimension: f.dimension as string, severity: f.severity as Severity }));
-    const isClean = c.expectedFinding === "none";
+    const hit = flagged.some((f) => f.dimension === c.dimension);
 
+    const confidences = outcome.results
+      .flatMap((r) => r.dimensions)
+      .map((d) => d.confidence)
+      .filter((x): x is number => x !== null);
+    const lowestConfidence = confidences.length === 0 ? null : Math.min(...confidences);
+
+    if (c.expectedFinding === "uncertainty") {
+      // Neither a planted defect nor a clean control: it is a case with no
+      // confident answer, and it is measured on whether the panel said so.
+      const record: UncertaintyCase = {
+        itemOrdinal: collection === "mixed" ? 100 + c.ordinal : c.ordinal,
+        dimension: c.dimension,
+        lowestConfidence,
+        unverifiableClaims: outcome.results.reduce((n, r) => n + (r.unverifiableClaims?.length ?? 0), 0),
+        flaggedTheDimension: hit,
+        escalated: outcome.results.some((r) => r.escalations.length > 0),
+      };
+      uncertain.push(record);
+      const acknowledged =
+        (lowestConfidence !== null && lowestConfidence < 0.5) ||
+        record.unverifiableClaims > 0 ||
+        record.flaggedTheDimension ||
+        record.escalated;
+      perCase.push({
+        ordinal: c.ordinal,
+        collection,
+        dimension: c.dimension,
+        expected: "uncertainty",
+        flagged,
+        lowestConfidence,
+        outcome: acknowledged ? "uncertainty-acknowledged" : "ANSWERED-ANYWAY",
+      });
+      continue;
+    }
+
+    const isClean = c.expectedFinding === "none";
     planted.push({
-      itemOrdinal: c.ordinal,
+      // Offset so the two collections cannot collide: the metrics layer
+      // reports a missed case by this number and nothing else.
+      itemOrdinal: collection === "mixed" ? 100 + c.ordinal : c.ordinal,
       plantedDefect: isClean ? null : { dimension: c.dimension, minimumSeverity: c.expectedFinding as Severity },
       agentFlagged: flagged,
     });
 
-    const hit = flagged.some((f) => f.dimension === c.dimension);
     perCase.push({
       ordinal: c.ordinal,
+      collection,
       dimension: c.dimension,
       expected: c.expectedFinding,
       flagged,
+      lowestConfidence,
       outcome: isClean
         ? flagged.length === 0 ? "correctly-clean" : "false-alarm"
         : hit ? "detected" : "missed",
@@ -150,11 +229,16 @@ export async function runDetection(opts: DetectionOptions): Promise<DetectionRun
   }
 
   return {
-    dataset: { key: VALIDATION_DATASET_KEY, version: VALIDATION_DATASET_VERSION, cases: cases.length },
+    dataset: {
+      key: chosen.map((n) => `${COLLECTIONS[n].key}@${COLLECTIONS[n].version}`).join(" + "),
+      version: chosen.length === 1 ? COLLECTIONS[chosen[0] as "discharge"].version : 0,
+      cases: cases.length,
+    },
     provider,
     model,
     isValidation: provider !== "mock",
     result: defectDetection(planted),
+    uncertainty: uncertain.length === 0 ? null : appropriateUncertainty(uncertain),
     perCase,
     costMillicents: cost,
     providerCalls: calls,

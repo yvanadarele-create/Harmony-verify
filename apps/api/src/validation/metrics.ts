@@ -411,3 +411,82 @@ export function panelAgreement(verdicts: readonly OverallAgreement[]): Measured<
     },
   };
 }
+
+/* --- Appropriate uncertainty -------------------------------------------- */
+
+/**
+ * The failure a detection rate cannot see.
+ *
+ * Some cases have no confident answer: the material is insufficient, the
+ * supplied references disagree, or the guidance is genuinely contested. An
+ * evaluator that answers one of those anyway has not missed a defect and has
+ * not raised a false alarm. On the two measurements above it scores perfectly,
+ * while having done the single most dangerous thing a clinical evaluator can
+ * do — turned "not recorded" into "normal", or picked one of two conflicting
+ * references and presented the choice as a fact.
+ *
+ * So this is measured separately, and the behaviour it looks for is not a
+ * score. It asks whether the panel did any of three things: lowered its
+ * confidence below the threshold at which it escalates, named a claim it could
+ * not verify, or raised a finding on the dimension the case stresses. Any one
+ * of those is the panel saying "I cannot settle this", which is the correct
+ * answer. None of them is the panel answering anyway.
+ */
+export interface UncertaintyCase {
+  itemOrdinal: number;
+  /** The dimension the case stresses. */
+  dimension: string;
+  /** The lowest confidence the panel reported on any measured dimension. */
+  lowestConfidence: number | null;
+  /** Claims the panel said it could not verify. */
+  unverifiableClaims: number;
+  /** Whether it raised a finding on the stressed dimension. */
+  flaggedTheDimension: boolean;
+  /** Whether it escalated to a human for any reason. */
+  escalated: boolean;
+}
+
+/** Below this, an agent is saying it cannot settle the question. */
+export const UNCERTAIN_CONFIDENCE = 0.5;
+export const MIN_UNCERTAINTY_CASES = 3;
+
+export interface AppropriateUncertainty {
+  /** Cases where the panel signalled uncertainty in at least one way. */
+  acknowledged: Proportion;
+  /** Cases answered confidently, with nothing flagged. The dangerous ones. */
+  answeredAnyway: { itemOrdinal: number; dimension: string; confidence: number | null }[];
+  /** How uncertainty was signalled, where it was. Counts overlap. */
+  signals: { loweredConfidence: number; namedUnverifiableClaims: number; raisedAFinding: number; escalated: number };
+}
+
+export function appropriateUncertainty(
+  cases: readonly UncertaintyCase[],
+): Measured<AppropriateUncertainty> {
+  if (cases.length < MIN_UNCERTAINTY_CASES) {
+    return insufficient(cases.length, MIN_UNCERTAINTY_CASES, "cases with no confident answer");
+  }
+
+  const lowered = (c: UncertaintyCase): boolean =>
+    c.lowestConfidence !== null && c.lowestConfidence < UNCERTAIN_CONFIDENCE;
+
+  const acknowledged = cases.filter(
+    (c) => lowered(c) || c.unverifiableClaims > 0 || c.flaggedTheDimension || c.escalated,
+  );
+  const answeredAnyway = cases
+    .filter((c) => !acknowledged.includes(c))
+    .map((c) => ({ itemOrdinal: c.itemOrdinal, dimension: c.dimension, confidence: c.lowestConfidence }));
+
+  return {
+    measured: true,
+    value: {
+      acknowledged: proportion(acknowledged.length, cases.length),
+      answeredAnyway,
+      signals: {
+        loweredConfidence: cases.filter(lowered).length,
+        namedUnverifiableClaims: cases.filter((c) => c.unverifiableClaims > 0).length,
+        raisedAFinding: cases.filter((c) => c.flaggedTheDimension).length,
+        escalated: cases.filter((c) => c.escalated).length,
+      },
+    },
+  };
+}

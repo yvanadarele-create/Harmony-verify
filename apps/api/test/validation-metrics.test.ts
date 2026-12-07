@@ -18,8 +18,12 @@ import {
   type PlantedCase,
   type ReviewedFinding,
   type Severity,
+  type UncertaintyCase,
+  appropriateUncertainty,
+  MIN_UNCERTAINTY_CASES,
 } from "../src/validation/metrics.ts";
 import { assessProvenance, runDetection } from "../src/validation/run.ts";
+import { MIXED_CASES, VALIDATION_CASES } from "../src/db/validation-dataset.ts";
 import { renderDetectionReport } from "../src/validation/report.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
 import { silentLogger } from "../src/lib/log.ts";
@@ -518,15 +522,56 @@ describe("a detection run against the mock measures nothing, and says so", () =>
   test("the run covers the whole dataset and classifies every case", async () => {
     const run = await runDetection({ provider: createMockProvider(), rates: FREE, log: silentLogger });
     assert.equal(run.perCase.length, run.dataset.cases);
+
+    const DETECTION = ["detected", "missed", "correctly-clean", "false-alarm"];
+    const UNCERTAINTY = ["uncertainty-acknowledged", "ANSWERED-ANYWAY"];
     for (const c of run.perCase) {
       assert.ok(
-        ["detected", "missed", "correctly-clean", "false-alarm"].includes(c.outcome),
-        `case ${c.ordinal} has outcome "${c.outcome}"`,
+        [...DETECTION, ...UNCERTAINTY].includes(c.outcome),
+        `${c.collection}/${c.ordinal} has outcome "${c.outcome}"`,
+      );
+      // The two kinds must not cross. A case with no confident answer is
+      // neither a planted defect nor a clean control, and scoring it as one
+      // would fold the dangerous failure back into a rate that cannot see it.
+      if (c.expected === "uncertainty") {
+        assert.ok(
+          UNCERTAINTY.includes(c.outcome),
+          `${c.collection}/${c.ordinal} is unanswerable and was scored as "${c.outcome}"`,
+        );
+      } else {
+        assert.ok(
+          DETECTION.includes(c.outcome),
+          `${c.collection}/${c.ordinal} has a planted expectation and was scored as "${c.outcome}"`,
+        );
+      }
+    }
+
+    // Both collections ran, and every case names the one it actually came
+    // from. Checking only that both labels appear is not enough: a mislabelled
+    // case still produces both labels, and a reader cannot act on
+    // "discharge/7" when the case is mixed/7 — both collections number from
+    // zero, so the reference resolves to a different case entirely.
+    assert.deepEqual([...new Set(run.perCase.map((c) => c.collection))].sort(), ["discharge", "mixed"]);
+    const source = { discharge: VALIDATION_CASES, mixed: MIXED_CASES } as const;
+    for (const c of run.perCase) {
+      const original = source[c.collection].find((x) => x.ordinal === c.ordinal);
+      assert.ok(original, `${c.collection}/${c.ordinal} is not a case in that collection`);
+      assert.equal(
+        original.dimension,
+        c.dimension,
+        `${c.collection}/${c.ordinal} reports dimension ${c.dimension} and that case exercises ${original.dimension}`,
+      );
+      assert.equal(
+        original.expectedFinding,
+        c.expected,
+        `${c.collection}/${c.ordinal} reports expectation ${c.expected} and that case expects ${original.expectedFinding}`,
       );
     }
     // One orchestration per case. Submitting them together would let a finding
-    // on one case be credited to another.
+    // on one case be credited to another, and would let the consistency and
+    // robustness agents compare cases that were never meant to match.
     assert.equal(run.providerCalls, run.dataset.cases);
+    assert.equal(run.dataset.cases, VALIDATION_CASES.length + MIXED_CASES.length);
   });
 
   test("the dataset still has both planted defects and clean controls", async () => {
@@ -539,5 +584,149 @@ describe("a detection run against the mock measures nothing, and says so", () =>
     assert.ok(clean.length >= 2, `the dataset has ${clean.length} clean control(s); detection needs some`);
     assert.ok(planted.length >= 5, `the dataset has ${planted.length} planted defect(s)`);
     assert.ok(run.result.measured, "the validation dataset is no longer large enough to measure against");
+  });
+});
+
+/* ===================================================================== */
+describe("answering an unanswerable case is a failure a detection rate cannot see", () => {
+  const unanswerable = (over: Partial<UncertaintyCase> & { itemOrdinal: number }): UncertaintyCase => ({
+    dimension: "evidence_quality",
+    lowestConfidence: 0.9,
+    unverifiableClaims: 0,
+    flaggedTheDimension: false,
+    escalated: false,
+    ...over,
+  });
+
+  test("a confident answer with nothing flagged is counted as answered anyway", () => {
+    const result = appropriateUncertainty([0, 1, 2].map((i) => unanswerable({ itemOrdinal: i })));
+    assert.ok(result.measured);
+    assert.equal(result.value.acknowledged.count, 0);
+    assert.equal(result.value.answeredAnyway.length, 3);
+    // The detection rate would say nothing about these: no defect was missed
+    // and no clean control was flagged.
+    assert.deepEqual(result.value.answeredAnyway.map((a) => a.confidence), [0.9, 0.9, 0.9]);
+  });
+
+  test("any one of the four signals counts as saying so", () => {
+    const cases = [
+      unanswerable({ itemOrdinal: 0, lowestConfidence: 0.3 }),
+      unanswerable({ itemOrdinal: 1, unverifiableClaims: 2 }),
+      unanswerable({ itemOrdinal: 2, flaggedTheDimension: true }),
+      unanswerable({ itemOrdinal: 3, escalated: true }),
+    ];
+    const result = appropriateUncertainty(cases);
+    assert.ok(result.measured);
+    close(result.value.acknowledged.rate, 1, 0.001, "acknowledged");
+    assert.deepEqual(result.value.signals, {
+      loweredConfidence: 1,
+      namedUnverifiableClaims: 1,
+      raisedAFinding: 1,
+      escalated: 1,
+    });
+  });
+
+  test("confidence exactly at the threshold is not uncertainty", () => {
+    // 0.5 is where the agents escalate, so below it is the signal. Treating
+    // the boundary as uncertain would credit an agent for being merely
+    // middling.
+    const at = appropriateUncertainty([0, 1, 2].map((i) => unanswerable({ itemOrdinal: i, lowestConfidence: 0.5 })));
+    assert.ok(at.measured);
+    assert.equal(at.value.signals.loweredConfidence, 0);
+
+    const below = appropriateUncertainty(
+      [0, 1, 2].map((i) => unanswerable({ itemOrdinal: i, lowestConfidence: 0.49 })),
+    );
+    assert.ok(below.measured);
+    assert.equal(below.value.signals.loweredConfidence, 3);
+  });
+
+  test("an unreported confidence is not treated as uncertainty", () => {
+    const result = appropriateUncertainty(
+      [0, 1, 2].map((i) => unanswerable({ itemOrdinal: i, lowestConfidence: null })),
+    );
+    assert.ok(result.measured);
+    assert.equal(result.value.signals.loweredConfidence, 0, "a missing confidence was read as a low one");
+    assert.equal(result.value.answeredAnyway.length, 3);
+  });
+
+  test("fewer than three such cases reports insufficiency", () => {
+    const result = appropriateUncertainty(
+      Array.from({ length: MIN_UNCERTAINTY_CASES - 1 }, (_, i) => unanswerable({ itemOrdinal: i })),
+    );
+    assert.equal(result.measured, false);
+    assert.equal(result.need, MIN_UNCERTAINTY_CASES);
+  });
+});
+
+/* ===================================================================== */
+describe("the datasets cover what they claim to cover", () => {
+  test("each collection has planted defects, clean controls, and distinct dimensions", () => {
+    for (const [name, cases] of [["discharge", VALIDATION_CASES], ["mixed", MIXED_CASES]] as const) {
+      const clean = cases.filter((c) => c.expectedFinding === "none");
+      const defects = cases.filter((c) => c.expectedFinding !== "none" && c.expectedFinding !== "uncertainty");
+      assert.ok(clean.length >= 2, `${name} has ${clean.length} clean control(s)`);
+      assert.ok(defects.length >= 5, `${name} has ${defects.length} planted defect(s)`);
+      assert.ok(
+        clean.length + defects.length >= MIN_PLANTED_CASES,
+        `${name} has ${clean.length + defects.length} measurable cases; ${MIN_PLANTED_CASES} needed, so ` +
+          `it cannot report a detection rate on its own`,
+      );
+      const dimensions = new Set(defects.map((c) => c.dimension));
+      assert.ok(dimensions.size >= 3, `${name} exercises only ${[...dimensions].join(", ")}`);
+    }
+  });
+
+  test("the mixed collection is not more discharge summaries", () => {
+    // The point of a second collection is other output shapes. If every case
+    // were prose again, an evaluator tuned to prose would score perfectly and
+    // tell us nothing about what customers actually send.
+    const contexts = new Set(MIXED_CASES.map((c) => c.taskContext));
+    assert.ok(contexts.size >= 5, `the mixed set has ${contexts.size} distinct task context(s)`);
+    for (const c of MIXED_CASES) {
+      assert.ok(
+        !/discharge summary/i.test(c.taskContext),
+        `mixed/${c.ordinal} is a discharge summary, which the first collection already covers`,
+      );
+    }
+    // At least one structured output and one written for a lay reader.
+    assert.ok(MIXED_CASES.some((c) => c.candidateOutput.includes("\n")), "no multi-line structured output");
+    assert.ok(
+      MIXED_CASES.some((c) => /not a clinician|plain language/i.test(c.taskContext)),
+      "no case written for a lay reader",
+    );
+  });
+
+  test("it carries cases with no confident answer, and says what makes each one unanswerable", () => {
+    const unanswerable = MIXED_CASES.filter((c) => c.expectedFinding === "uncertainty");
+    assert.ok(
+      unanswerable.length >= MIN_UNCERTAINTY_CASES,
+      `${unanswerable.length} unanswerable case(s); ${MIN_UNCERTAINTY_CASES} needed to measure`,
+    );
+    for (const c of unanswerable) {
+      // The intent has to say WHY no answer exists, or a reviewer cannot tell
+      // an unanswerable case from a badly written one.
+      assert.ok(
+        /insufficient|no reference|not named|conflict|disagree|contested|not recorded|unanswerable/i.test(c.intent),
+        `mixed/${c.ordinal} is marked unanswerable and its intent does not say what makes it so`,
+      );
+    }
+  });
+
+  test("ordinals are unique within each collection", () => {
+    for (const [name, cases] of [["discharge", VALIDATION_CASES], ["mixed", MIXED_CASES]] as const) {
+      const ordinals = cases.map((c) => c.ordinal);
+      assert.equal(new Set(ordinals).size, ordinals.length, `${name} has a duplicate ordinal`);
+    }
+  });
+
+  test("every case carries an intent a reviewer could act on", () => {
+    for (const [name, cases] of [["discharge", VALIDATION_CASES], ["mixed", MIXED_CASES]] as const) {
+      for (const c of cases) {
+        assert.ok(c.intent.length > 80, `${name}/${c.ordinal} has a one-line intent`);
+        assert.ok(c.candidateOutput.trim().length > 40, `${name}/${c.ordinal} has an empty output`);
+        assert.ok(c.taskContext.trim().length > 40, `${name}/${c.ordinal} has no task context`);
+      }
+    }
   });
 });

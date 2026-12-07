@@ -37,6 +37,9 @@ import {
   seedValidationDataset,
   VALIDATION_DATASET_KEY,
   VALIDATION_DATASET_VERSION,
+  MIXED_DATASET_KEY,
+  MIXED_DATASET_VERSION,
+  seedMixedDataset,
 } from "./validation-dataset.ts";
 
 const log = createLogger();
@@ -218,11 +221,16 @@ async function main(): Promise<void> {
 
       case "datasets:seed-validation": {
         const [, , , byUserId] = process.argv;
+        // Both collections. The discharge set is eight prose summaries; the
+        // mixed set is ten cases across other clinical areas and output
+        // shapes, three of which have no confident answer at all. Seeding one
+        // and not the other would leave the uncertainty measurement with
+        // nothing to measure.
         const result = await db.withSystem((tx) => seedValidationDataset(tx, byUserId ?? null));
-        log.info(result.created ? "validation dataset published" : "validation dataset already present", {
-          ...result,
-          key: VALIDATION_DATASET_KEY,
-          version: VALIDATION_DATASET_VERSION,
+        const mixed = await db.withSystem((tx) => seedMixedDataset(tx, byUserId ?? null));
+        log.info("validation datasets seeded", {
+          discharge: { ...result, key: VALIDATION_DATASET_KEY, version: VALIDATION_DATASET_VERSION },
+          mixed: { ...mixed, key: MIXED_DATASET_KEY, version: MIXED_DATASET_VERSION },
           note: "Every case is synthetic. No patient record, clinical system output or customer material.",
         });
         break;
@@ -290,11 +298,16 @@ async function main(): Promise<void> {
           };
         });
         const limitArg = process.argv.find((a) => a.startsWith("--limit="));
+        const setArg = process.argv.find((a) => a.startsWith("--set="))?.slice("--set=".length);
+        if (setArg && !["discharge", "mixed", "both"].includes(setArg)) {
+          throw new Error(`--set must be discharge, mixed or both; got "${setArg}".`);
+        }
         const run = await runDetection({
           provider,
           rates,
           log,
           limit: limitArg ? Number.parseInt(limitArg.slice("--limit=".length), 10) : undefined,
+          dataset: (setArg as "discharge" | "mixed" | "both" | undefined) ?? "both",
         });
         renderDetectionReport(run, (text) => void process.stdout.write(text));
         // A missed planted defect is information, not a command failure: the
@@ -375,7 +388,8 @@ async function main(): Promise<void> {
             "              experts:approve · experts:set-status · experts:assign\n" +
             "  Knowledge   datasets:seed-validation\n" +
             "  Pilot       pilot:onboard · pilot:status\n" +
-            "  Validation  validation:detect [--limit=N] · validation:agreement <organizationId>\n" +
+            "  Validation  validation:detect [--set=discharge|mixed|both] [--limit=N] ·\n" +
+            "              validation:agreement <organizationId>\n" +
             "  Operations  retention:sweep · deploy:preflight\n",
         );
         process.exitCode = 2;

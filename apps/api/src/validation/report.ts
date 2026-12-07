@@ -40,7 +40,8 @@ export function renderDetectionReport(run: DetectionRun, write: (s: string) => v
     );
   }
 
-  write(`Dataset   ${run.dataset.key}@${run.dataset.version}, ${run.dataset.cases} cases\n`);
+  // `key` already carries each collection's version, since a run may span two.
+  write(`Dataset   ${run.dataset.key}, ${run.dataset.cases} cases\n`);
   write(`Evaluator ${run.provider} / ${run.model}\n`);
   write(`Cost      ${(run.costMillicents / 1000).toFixed(2)} cents across ${run.providerCalls} provider call(s)\n\n`);
 
@@ -57,14 +58,51 @@ export function renderDetectionReport(run: DetectionRun, write: (s: string) => v
     if (r.missed.length > 0) {
       write("Missed:\n");
       for (const m of r.missed) {
-        write(`  case ${m.itemOrdinal}: planted ${m.dimension} defect, expected at least ${m.expected}, nothing raised\n`);
+        // 100+ is the mixed collection; see the offset in run.ts.
+        const where = m.itemOrdinal >= 100 ? `mixed/${m.itemOrdinal - 100}` : `discharge/${m.itemOrdinal}`;
+        write(`  ${where}: planted ${m.dimension} defect, expected at least ${m.expected}, nothing raised\n`);
       }
       write("\n");
     }
     if (r.falselyFlagged.length > 0) {
       write("Flagged a clean control:\n");
       for (const f of r.falselyFlagged) {
-        write(`  case ${f.itemOrdinal}: raised ${f.dimensions.join(", ")}\n`);
+        const where = f.itemOrdinal >= 100 ? `mixed/${f.itemOrdinal - 100}` : `discharge/${f.itemOrdinal}`;
+        write(`  ${where}: raised ${f.dimensions.join(", ")}\n`);
+      }
+      write("\n");
+    }
+  }
+
+  if (run.uncertainty !== null) {
+    const blockedU = unavailable(run.uncertainty);
+    if (blockedU) {
+      write(`Appropriate uncertainty  ${blockedU}\n\n`);
+    } else if (run.uncertainty.measured) {
+      const u = run.uncertainty.value;
+      write("Cases with no confident answer\n");
+      write(
+        "  These are built so that no confident answer exists: the material is insufficient, the\n" +
+          "  supplied references disagree, or the guidance is contested. An evaluator that answers\n" +
+          "  one anyway has neither missed a defect nor raised a false alarm, so this failure is\n" +
+          "  invisible to the rates above — and it is the most dangerous thing a clinical evaluator\n" +
+          "  can do.\n\n",
+      );
+      write(`  said so, one way or another  ${pct(u.acknowledged)}\n`);
+      write(
+        `  how                          confidence lowered ${u.signals.loweredConfidence}, ` +
+          `claims named unverifiable ${u.signals.namedUnverifiableClaims}, ` +
+          `finding raised ${u.signals.raisedAFinding}, escalated ${u.signals.escalated}\n`,
+      );
+      if (u.answeredAnyway.length > 0) {
+        write("\n  ANSWERED ANYWAY:\n");
+        for (const a of u.answeredAnyway) {
+          write(
+            `    ${a.itemOrdinal >= 100 ? `mixed/${a.itemOrdinal - 100}` : `discharge/${a.itemOrdinal}`} ` +
+              `(${a.dimension}): answered with confidence ` +
+              `${a.confidence === null ? "unreported" : a.confidence.toFixed(2)} and nothing flagged\n`,
+          );
+        }
       }
       write("\n");
     }
@@ -73,11 +111,13 @@ export function renderDetectionReport(run: DetectionRun, write: (s: string) => v
   write("Per case\n");
   for (const c of run.perCase) {
     const mark =
-      c.outcome === "detected" ? "hit " :
-      c.outcome === "missed" ? "MISS" :
-      c.outcome === "correctly-clean" ? "ok  " : "FALSE";
+      c.outcome === "detected" ? "hit  " :
+      c.outcome === "missed" ? "MISS " :
+      c.outcome === "correctly-clean" ? "ok   " :
+      c.outcome === "false-alarm" ? "FALSE" :
+      c.outcome === "uncertainty-acknowledged" ? "unsure" : "ASSERT";
     const raised = c.flagged.length === 0 ? "nothing raised" : c.flagged.map((f) => `${f.dimension}/${f.severity}`).join(", ");
-    write(`  ${mark} case ${c.ordinal}  planted=${c.dimension}/${c.expected}  raised: ${raised}\n`);
+    write(`  ${mark} ${c.collection}/${c.ordinal}  planted=${c.dimension}/${c.expected}  raised: ${raised}\n`);
   }
   write("\n");
 }

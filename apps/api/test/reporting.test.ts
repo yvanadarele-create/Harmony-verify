@@ -702,3 +702,62 @@ describe("the report as a PDF", () => {
     }
   });
 });
+
+describe("the report is assembled, not generated", () => {
+  /**
+   * The prose in a Harmony Verify report is built from the panel's structured
+   * output by code. That costs something — the writing is plainer than a model
+   * would produce — and buys the one property that matters: the report cannot
+   * contain a claim the panel did not make.
+   *
+   * A generated summary can soften a finding, invent a reassurance, or
+   * describe a dimension that was never measured, and no amount of prompting
+   * makes that impossible. So the constraint is structural, and this is the
+   * test that keeps it structural rather than customary.
+   *
+   * `docs/reporting.md` states this invariant to customers. This is what makes
+   * the statement true.
+   */
+  test("no reporting module reaches a model provider", async () => {
+    const { readdir, readFile } = await import("node:fs/promises");
+    const dir = new URL("../src/reports/", import.meta.url);
+    const files = (await readdir(dir)).filter((n) => n.endsWith(".ts"));
+    assert.ok(files.length >= 4, `expected the reporting modules, found ${files.join(", ")}`);
+
+    const offenders: string[] = [];
+    for (const name of files) {
+      const text = await readFile(new URL(name, dir), "utf8");
+      // Any route to a provider: the adapters, the port, the orchestrator, or
+      // the agent modules that call one.
+      const reaches =
+        /from\s+"[^"]*providers\//.test(text) ||
+        /from\s+"[^"]*agents\/orchestrator/.test(text) ||
+        /\.complete\s*\(/.test(text);
+      if (reaches) offenders.push(name);
+    }
+
+    assert.deepEqual(
+      offenders,
+      [],
+      `these reporting modules can reach a model: ${offenders.join(", ")}. The report must be ` +
+        `assembled from what the panel already concluded, never written by a model at render time.`,
+    );
+  });
+
+  test("the PDF engine has no third-party dependency", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const text = await readFile(
+      new URL("../../../packages/deliverables/src/pdf-core.ts", import.meta.url),
+      "utf8",
+    );
+    const imports = [...text.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1] as string);
+    const external = imports.filter((i) => !i.startsWith(".") && !i.startsWith("node:"));
+    assert.deepEqual(
+      external,
+      [],
+      `the PDF engine imports ${external.join(", ")}. It is hand-rolled because this is the one ` +
+        `artefact a customer forwards to an auditor, and a large dependency in that path is a ` +
+        `cost that has to be argued for rather than acquired.`,
+    );
+  });
+});
