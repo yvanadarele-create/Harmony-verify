@@ -64,6 +64,8 @@ for (const page of pages) {
 
   for (const ref of refs) {
     if (/^(https?:|mailto:|tel:|data:|#|\/\/)/.test(ref)) continue;
+    // Skip Vercel platform-provided scripts that only exist after deployment
+    if (ref.startsWith('/_vercel/')) continue;
 
     const [pathPart, frag] = ref.split("#");
     if (!pathPart) continue;
