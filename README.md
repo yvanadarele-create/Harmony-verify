@@ -51,7 +51,7 @@ packages/
   cognitive-data  Failure taxonomy and calibration set                      ✅ complete
 
 docs/             Architecture, configuration and decision records
-tests/            Cross-package tests (227 passing)
+tests/            Cross-package tests (240 passing)
 scripts/          Repo tooling
 infrastructure/   Deployment configuration
 ```

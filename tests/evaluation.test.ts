@@ -11,6 +11,10 @@ import {
   StubEvaluationProvider,
   RetryableProviderError,
   ProviderRefusalError,
+  AttributionError,
+  MalformedOutputError,
+  interpretAnthropicResponse,
+  parseJsonAnswer,
   auditTrail,
   calculateScore,
   createApiKey,
@@ -304,6 +308,144 @@ describe("runEvaluation", () => {
   });
 });
 
+/* --- Model attribution and fallback ----------------------------------- */
+
+type AnthropicResponse = Parameters<typeof interpretAnthropicResponse>[0];
+const REQUESTED = "claude-opus-5-5";
+const FALLBACK = "claude-opus-4-8";
+const answer = JSON.stringify(allPass());
+
+/** A Messages API response shape, built by hand so no network is involved. */
+function apiResponse(over: { model?: string; content?: unknown[]; iterations?: unknown[]; stop_reason?: string }): AnthropicResponse {
+  return {
+    id: "msg_test",
+    type: "message",
+    role: "assistant",
+    model: over.model ?? REQUESTED,
+    content: over.content ?? [{ type: "text", text: answer }],
+    stop_reason: over.stop_reason ?? "end_turn",
+    stop_details: null,
+    usage: { input_tokens: 1, output_tokens: 1, iterations: over.iterations ?? null },
+  } as unknown as AnthropicResponse;
+}
+
+const hop = (from: string, to: string) => ({ type: "fallback", from: { model: from }, to: { model: to }, trigger: { type: "refusal" } });
+const fallbackUsage = (model: string) => ({ type: "fallback_message", model, input_tokens: 1, output_tokens: 1 });
+
+describe("interpretAnthropicResponse", () => {
+  test("no fallback: the requested model is the actual model", () => {
+    const r = interpretAnthropicResponse(apiResponse({}), REQUESTED);
+    assert.deepEqual(r.attribution, { requestedModel: REQUESTED, actualModel: REQUESTED, fallbackUsed: false, declinedModels: [] });
+    assert.deepEqual(r.output, allPass());
+  });
+
+  test("mid-answer fallback: records the model that answered and parses only its text", () => {
+    const r = interpretAnthropicResponse(
+      apiResponse({
+        model: FALLBACK,
+        content: [{ type: "text", text: '{"criteria": [{"crit' }, hop(REQUESTED, FALLBACK), { type: "text", text: answer }],
+        iterations: [{ type: "message", model: REQUESTED }, fallbackUsage(FALLBACK)],
+      }),
+      REQUESTED,
+    );
+    assert.deepEqual(r.attribution, { requestedModel: REQUESTED, actualModel: FALLBACK, fallbackUsed: true, declinedModels: [REQUESTED] });
+    assert.deepEqual(r.output, allPass());
+  });
+
+  test("sticky fallback with no fallback block is still attributed to the fallback model", () => {
+    const r = interpretAnthropicResponse(apiResponse({ model: FALLBACK, iterations: [fallbackUsage(FALLBACK)] }), REQUESTED);
+    assert.equal(r.attribution.actualModel, FALLBACK);
+    assert.equal(r.attribution.fallbackUsed, true);
+  });
+
+  test("conflicting signals about who answered are rejected, not guessed", () => {
+    const res = apiResponse({
+      model: FALLBACK,
+      content: [hop(REQUESTED, "claude-sonnet-5"), { type: "text", text: answer }],
+      iterations: [fallbackUsage(FALLBACK)],
+    });
+    assert.throws(() => interpretAnthropicResponse(res, REQUESTED), AttributionError);
+  });
+
+  test("a different model with no fallback signal is rejected", () => {
+    assert.throws(() => interpretAnthropicResponse(apiResponse({ model: FALLBACK }), REQUESTED), AttributionError);
+  });
+
+  test("a fallback answer is rejected when fallback was turned off", () => {
+    const res = apiResponse({ model: FALLBACK, iterations: [fallbackUsage(FALLBACK)] });
+    assert.throws(() => interpretAnthropicResponse(res, REQUESTED, false), AttributionError);
+  });
+
+  test("refusal and truncation are reported as declines", () => {
+    assert.throws(() => interpretAnthropicResponse(apiResponse({ stop_reason: "refusal" }), REQUESTED), ProviderRefusalError);
+    assert.throws(() => interpretAnthropicResponse(apiResponse({ stop_reason: "max_tokens" }), REQUESTED), ProviderRefusalError);
+  });
+
+  test("ignores thinking and other non-text blocks", () => {
+    const r = interpretAnthropicResponse(apiResponse({ content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: answer }] }), REQUESTED);
+    assert.deepEqual(r.output, allPass());
+  });
+});
+
+describe("parseJsonAnswer", () => {
+  test("accepts whitespace and one code fence", () => {
+    assert.deepEqual(parseJsonAnswer(`\n  ${answer}  \n`), allPass());
+    assert.deepEqual(parseJsonAnswer("```json\n" + answer + "\n```"), allPass());
+  });
+
+  test("rejects prose around the JSON, two JSON values, and empty text", () => {
+    assert.throws(() => parseJsonAnswer(`Here is my evaluation: ${answer}`), MalformedOutputError);
+    assert.throws(() => parseJsonAnswer(answer + answer), MalformedOutputError);
+    assert.throws(() => parseJsonAnswer("   "), MalformedOutputError);
+  });
+});
+
+describe("engine model attribution", () => {
+  test("a fallback answer is stored with the requested and actual model", async () => {
+    const { deps, tenant, db } = setup(new StubEvaluationProvider(allPass(), FALLBACK, REQUESTED));
+    const rec = await runEvaluation(deps, tenant.id, request());
+    assert.deepEqual(rec.provenance.provider, {
+      name: "stub",
+      requestedModel: REQUESTED,
+      actualModel: FALLBACK,
+      fallbackUsed: true,
+      declinedModels: [REQUESTED],
+    });
+    const valid = auditTrail(db, tenant.id, rec.id).find((e) => e.event === "evaluation.model_result_valid")!;
+    assert.equal(valid.data["actualModel"], FALLBACK);
+    assert.equal(valid.data["requestedModel"], REQUESTED);
+  });
+
+  test("an unattributable answer is escalated with no score and no model named", async () => {
+    const provider: EvaluationProvider = {
+      name: "anthropic",
+      model: REQUESTED,
+      evaluate: async () => interpretAnthropicResponse(apiResponse({ model: FALLBACK }), REQUESTED),
+    };
+    const { deps, tenant } = setup(provider);
+    const rec = await runEvaluation(deps, tenant.id, request());
+    assert.equal(rec.status, "escalated");
+    assert.equal(rec.score, null);
+    assert.equal(rec.error?.code, "attribution_failed");
+    assert.equal(rec.provenance.attempts, 1);
+    assert.equal(rec.provenance.provider?.actualModel, null);
+    assert.equal(rec.provenance.provider?.requestedModel, REQUESTED);
+  });
+
+  test("malformed text gets one retry, then escalates", async () => {
+    const provider: EvaluationProvider = {
+      name: "anthropic",
+      model: REQUESTED,
+      evaluate: async () => interpretAnthropicResponse(apiResponse({ content: [{ type: "text", text: "Sorry, here: {" }] }), REQUESTED),
+    };
+    const { deps, tenant } = setup(provider);
+    const rec = await runEvaluation(deps, tenant.id, request());
+    assert.equal(rec.provenance.attempts, 2);
+    assert.equal(rec.error?.code, "invalid_model_output");
+    assert.equal(rec.status, "escalated");
+  });
+});
+
 /* --- Storage guarantees ------------------------------------------------- */
 
 describe("append-only storage", () => {
@@ -379,6 +521,13 @@ describe("evaluation API", () => {
       assert.equal(body.score.overall, 100);
       assert.equal(body.tenantId, undefined);
       assert.equal(body.provenance.promptVersion.startsWith("clinical-output-eval/"), true);
+      assert.deepEqual(body.provenance.provider, {
+        name: "stub",
+        requestedModel: "stub",
+        actualModel: "stub",
+        fallbackUsed: false,
+        declinedModels: [],
+      });
 
       const again = await api.call(`/v1/evaluations/${body.id}`, { key: api.keyA });
       assert.equal(again.status, 200);

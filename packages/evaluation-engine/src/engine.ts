@@ -2,7 +2,14 @@ import { createHash } from "node:crypto";
 import { ValidationError } from "@harmony/shared";
 import type { Db } from "@harmony/database";
 import { buildPrompt, PROMPT_VERSION } from "./prompt.js";
-import { ProviderRefusalError, RetryableProviderError, type EvaluationProvider } from "./provider.js";
+import {
+  AttributionError,
+  MalformedOutputError,
+  ProviderRefusalError,
+  RetryableProviderError,
+  type EvaluationProvider,
+  type ModelAttribution,
+} from "./provider.js";
 import type { ResourceRegistry } from "./registry.js";
 import { calculateScore } from "./score.js";
 import { DEFAULT_ESCALATION_POLICY, decideEscalation, type EscalationPolicy } from "./escalation.js";
@@ -64,29 +71,43 @@ export async function runEvaluation(deps: EngineDeps, tenantId: string, request:
   let engineError: { code: string; message: string } | undefined;
   let attempts = 0;
 
+  let attribution: ModelAttribution | null = null;
+
   if (!provider) {
     engineError = { code: "no_provider", message: "No evaluation provider is configured." };
   } else {
     while (attempts < maxAttempts) {
       attempts++;
       try {
-        const raw = await withTimeout((signal) => provider.evaluate(prompt, signal), timeoutMs);
-        const checked = validateModelEvaluation(raw, rubric, rubric.referenceIds, request.output);
+        const response = await withTimeout((signal) => provider.evaluate(prompt, signal), timeoutMs);
+        const who = {
+          requestedModel: response.attribution.requestedModel,
+          actualModel: response.attribution.actualModel,
+          fallbackUsed: response.attribution.fallbackUsed,
+        };
+        const checked = validateModelEvaluation(response.output, rubric, rubric.referenceIds, request.output);
         if (checked.ok) {
           evaluation = checked.value;
+          attribution = response.attribution;
           engineError = undefined;
-          appendAudit(db, tenantId, evaluationId, "evaluation.model_result_valid", { attempt: attempts, provider: provider.name, model: provider.model });
+          appendAudit(db, tenantId, evaluationId, "evaluation.model_result_valid", { attempt: attempts, provider: provider.name, ...who });
           break;
         }
         engineError = { code: "invalid_model_output", message: checked.problems.slice(0, 10).join("; ") };
-        appendAudit(db, tenantId, evaluationId, "evaluation.model_result_invalid", { attempt: attempts, problems: checked.problems.slice(0, 20) });
+        appendAudit(db, tenantId, evaluationId, "evaluation.model_result_invalid", { attempt: attempts, ...who, problems: checked.problems.slice(0, 20) });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        const refusal = err instanceof ProviderRefusalError;
-        engineError = { code: refusal ? "model_declined" : "provider_error", message };
-        appendAudit(db, tenantId, evaluationId, "evaluation.provider_failed", { attempt: attempts, code: engineError.code, message });
-        // Only transient failures are worth repeating. A refusal or an unknown error will recur.
-        if (!(err instanceof RetryableProviderError || err instanceof TimeoutError)) break;
+        const code =
+          err instanceof ProviderRefusalError ? "model_declined"
+          : err instanceof AttributionError ? "attribution_failed"
+          : err instanceof MalformedOutputError ? "invalid_model_output"
+          : "provider_error";
+        engineError = { code, message };
+        appendAudit(db, tenantId, evaluationId, "evaluation.provider_failed", { attempt: attempts, code, message });
+        // Transient failures and unparseable output are worth one more try. A refusal,
+        // an attribution conflict or an unknown error will recur.
+        const retryable = err instanceof RetryableProviderError || err instanceof TimeoutError || err instanceof MalformedOutputError;
+        if (!retryable) break;
       }
     }
   }
@@ -112,7 +133,15 @@ export async function runEvaluation(deps: EngineDeps, tenantId: string, request:
       promptVersion: PROMPT_VERSION,
       rubric: { id: rubric.id, version: rubric.version, status: rubric.status },
       references: references.map((r) => ({ id: r.id, version: r.version })),
-      provider: provider ? { name: provider.name, model: provider.model } : null,
+      provider: provider
+        ? {
+            name: provider.name,
+            requestedModel: provider.model,
+            actualModel: attribution?.actualModel ?? null,
+            fallbackUsed: attribution?.fallbackUsed ?? false,
+            declinedModels: attribution?.declinedModels ?? [],
+          }
+        : null,
       outputSha256,
       attempts,
       durationMs: Date.now() - started,
@@ -127,6 +156,8 @@ export async function runEvaluation(deps: EngineDeps, tenantId: string, request:
     status: record.status,
     outcome: score?.outcome ?? null,
     overall: score?.overall ?? null,
+    requestedModel: provider?.model ?? null,
+    actualModel: attribution?.actualModel ?? null,
   });
   if (escalation.required) {
     appendAudit(db, tenantId, evaluationId, "evaluation.escalated", { rules: escalation.reasons.map((r) => r.rule) });

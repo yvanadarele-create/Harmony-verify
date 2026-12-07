@@ -158,7 +158,18 @@ export interface Provenance {
   promptVersion: string;
   rubric: { id: string; version: number; status: RubricStatus };
   references: { id: string; version: number }[];
-  provider: { name: string; model: string } | null;
+  /**
+   * Null when no provider is configured. `actualModel` is the model that wrote the
+   * output that was scored, which differs from `requestedModel` when the vendor fell
+   * back to another model; it is null when no attempt produced a usable answer.
+   */
+  provider: {
+    name: string;
+    requestedModel: string;
+    actualModel: string | null;
+    fallbackUsed: boolean;
+    declinedModels: string[];
+  } | null;
   /** SHA-256 of the evaluated output, so the record proves what was evaluated. */
   outputSha256: string;
   attempts: number;

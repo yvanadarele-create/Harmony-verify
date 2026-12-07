@@ -57,7 +57,10 @@ curl -X POST localhost:8080/v1/evaluations \
    high-severity finding, unsafe recommendation, no valid result).
 8. Store the record (immutable) and append hash-chained audit events (append-only).
 9. Return the structured record with full provenance: engine, prompt, rubric and
-   reference versions, provider and model, output hash, attempts.
+   reference versions, provider, the requested model and the model that actually
+   answered (they differ when the API falls back after a refusal), output hash, attempts.
+   If the response does not establish which model answered, the result is discarded
+   and escalated as `attribution_failed` rather than recorded under the wrong model.
 
 ## Known limits of this first version
 
