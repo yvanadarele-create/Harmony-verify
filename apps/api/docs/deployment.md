@@ -11,6 +11,55 @@ brand.
 
 ---
 
+
+## Measuring the panel against reality
+
+Two commands, and they are not of equal worth.
+
+```bash
+# Detection against defects planted before the run.
+pnpm db validation:detect [--limit=N]
+
+# Agreement with reviews real reviewers actually submitted.
+pnpm db validation:agreement <organizationId>
+```
+
+**`validation:detect`** runs the agent panel over the synthetic validation
+dataset, whose defects were planted deliberately and never shown to the
+evaluator, and reports how many it found, how many it found but understated,
+and how often it flagged a clean control. The ground truth is independent of
+both the system under test and the evaluator, which makes it the strongest
+figure obtainable without a clinician in the room.
+
+It spends real money. `--limit=N` runs the first N cases so a first run against
+a new model is cheap. With `AI_PROVIDER=mock` it spends nothing and measures
+nothing: the mock is a handful of regular expressions, and the report says so
+in its first lines rather than its last.
+
+**`validation:agreement`** compares the panel against reviews qualified people
+submitted. This is the figure that matters and it cannot be manufactured. With
+no reviews it says so, which is the correct output rather than a failure.
+
+### Why the agreement report refuses to be quoted
+
+Run against the development database it will produce something like
+`76.9% agreement (193/251)`. That figure is worthless: those 251 reviews are
+fixtures the test suite created, with verified credentials and plausible
+verdicts, because the fixtures exist to exercise the real path. The arithmetic
+is correct and the rows are real rows, which is exactly what makes it
+dangerous.
+
+Nothing can separate a fixture from a clinician by inspecting the data. So the
+report marks itself unquotable unless all three hold:
+
+* `HARMONY_VALIDATION_CLAIM=1` — the operator asserts this deliberately,
+* `NODE_ENV=production` — a development database holds fixtures, and
+* no review carries a placeholder issuing body.
+
+Fail any one and the report opens with a banner saying the figures may not be
+quoted, and why. Do not remove that gate to make a number presentable.
+
+
 ## What you need before starting
 
 | | What | Why |

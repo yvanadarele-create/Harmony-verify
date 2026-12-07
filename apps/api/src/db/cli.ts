@@ -28,6 +28,10 @@ import {
 } from "./expert-admin.ts";
 import { runRetentionSweep } from "../jobs/retention.ts";
 import { printPreflight, runPreflight } from "./preflight.ts";
+import { createProvider } from "../providers/index.ts";
+import { findModelProfile } from "./repositories.ts";
+import { runDetection, measureAgainstReviews } from "../validation/run.ts";
+import { renderDetectionReport, renderReviewReport } from "../validation/report.ts";
 import { onboardPilot, pilotStatus } from "./pilot.ts";
 import {
   seedValidationDataset,
@@ -268,6 +272,58 @@ async function main(): Promise<void> {
         break;
       }
 
+      case "validation:detect": {
+        /* Runs the agent panel over the validation dataset, whose defects were
+           planted before the run, and reports how many it found and how often
+           it flagged a clean control.
+
+           It spends real money against a real provider, and the limit flag is
+           there so a first run can be cheap. With AI_PROVIDER=mock it spends
+           nothing and measures nothing, and the report says so in its first
+           line rather than its last. */
+        const provider = createProvider(config);
+        const rates = await db.withSystem(async (tx) => {
+          const profile = await findModelProfile(tx, provider.name, provider.model);
+          return {
+            inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
+            outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
+          };
+        });
+        const limitArg = process.argv.find((a) => a.startsWith("--limit="));
+        const run = await runDetection({
+          provider,
+          rates,
+          log,
+          limit: limitArg ? Number.parseInt(limitArg.slice("--limit=".length), 10) : undefined,
+        });
+        renderDetectionReport(run, (text) => void process.stdout.write(text));
+        // A missed planted defect is information, not a command failure: the
+        // point of the run is to find out. Only an unmeasurable dataset is.
+        if (!run.result.measured) exitCode = 1;
+        break;
+      }
+
+      case "validation:agreement": {
+        /* Reads the expert reviews that exist and measures agreement with
+           them. With no reviews it reports that, which is the correct output:
+           nothing here can be produced without a real reviewer. */
+        const organizationId = process.argv[3];
+        if (!organizationId) {
+          throw new Error(
+            "Usage: validation:agreement <organizationId>. Expert reviews are tenant-scoped, so the " +
+              "organization whose reviews to measure has to be named.",
+          );
+        }
+        const measurement = await db.withOrg(organizationId, (tx) =>
+          measureAgainstReviews(tx, {
+            databaseUrl: config.databaseUrl,
+            nodeEnv: process.env["NODE_ENV"] ?? "development",
+          }),
+        );
+        renderReviewReport(measurement, (text) => void process.stdout.write(text));
+        break;
+      }
+
       case "retention:sweep": {
         const result = await runRetentionSweep({ db, config, log });
         log.info("retention sweep finished", { ...result });
@@ -319,6 +375,7 @@ async function main(): Promise<void> {
             "              experts:approve · experts:set-status · experts:assign\n" +
             "  Knowledge   datasets:seed-validation\n" +
             "  Pilot       pilot:onboard · pilot:status\n" +
+            "  Validation  validation:detect [--limit=N] · validation:agreement <organizationId>\n" +
             "  Operations  retention:sweep · deploy:preflight\n",
         );
         process.exitCode = 2;
