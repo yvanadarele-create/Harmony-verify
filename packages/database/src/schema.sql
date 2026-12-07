@@ -190,3 +190,64 @@ CREATE TABLE IF NOT EXISTS expert_ratings (
   UNIQUE (review_id)
 );
 CREATE INDEX IF NOT EXISTS idx_ratings_expert ON expert_ratings(expert_id);
+
+-- Clinical Output Evaluation Engine ------------------------------------------
+--
+-- Tenants are API customers. Every evaluation and audit row carries a tenant id
+-- and every read filters on it.
+
+CREATE TABLE IF NOT EXISTS tenants (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+);
+
+-- Only a SHA-256 of each key is stored. The plaintext is shown once, at creation.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id          TEXT PRIMARY KEY,
+  tenant_id   TEXT NOT NULL REFERENCES tenants(id),
+  label       TEXT NOT NULL,
+  key_hash    TEXT NOT NULL UNIQUE,
+  created_at  TEXT NOT NULL,
+  revoked_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_tenant ON api_keys(tenant_id);
+
+-- Written once, when the evaluation finishes. A correction is a new evaluation,
+-- never an edit, so the triggers below refuse UPDATE and DELETE outright.
+CREATE TABLE IF NOT EXISTS evaluations (
+  id              TEXT PRIMARY KEY,
+  tenant_id       TEXT NOT NULL REFERENCES tenants(id),
+  status          TEXT NOT NULL CHECK (status IN ('completed','escalated')),
+  rubric_id       TEXT NOT NULL,
+  rubric_version  INTEGER NOT NULL,
+  output_sha256   TEXT NOT NULL,
+  record          TEXT NOT NULL,
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evaluations_tenant ON evaluations(tenant_id, created_at);
+
+CREATE TRIGGER IF NOT EXISTS evaluations_no_update BEFORE UPDATE ON evaluations
+BEGIN SELECT RAISE(ABORT, 'evaluations are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS evaluations_no_delete BEFORE DELETE ON evaluations
+BEGIN SELECT RAISE(ABORT, 'evaluations are immutable'); END;
+
+-- Append-only, hash-chained audit trail. Each row's hash covers its own content
+-- and the previous row's hash, so a removed or altered row breaks the chain even
+-- if someone bypasses the triggers with direct file access.
+CREATE TABLE IF NOT EXISTS evaluation_audit (
+  seq            INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id      TEXT NOT NULL,
+  evaluation_id  TEXT NOT NULL,
+  event          TEXT NOT NULL,
+  data           TEXT NOT NULL,
+  at             TEXT NOT NULL,
+  prev_hash      TEXT NOT NULL,
+  hash           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_evaluation_audit_eval ON evaluation_audit(tenant_id, evaluation_id);
+
+CREATE TRIGGER IF NOT EXISTS evaluation_audit_no_update BEFORE UPDATE ON evaluation_audit
+BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS evaluation_audit_no_delete BEFORE DELETE ON evaluation_audit
+BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;

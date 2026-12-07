@@ -1,0 +1,31 @@
+{
+  "name": "@harmony/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Harmony Verify evaluation API: a long-running Node service, deployed separately from the static site",
+  "main": "./dist/app.js",
+  "types": "./dist/app.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "admin": "node dist/admin.js"
+  },
+  "dependencies": {
+    "@harmony/config": "workspace:*",
+    "@harmony/database": "workspace:*",
+    "@harmony/evaluation-engine": "workspace:*",
+    "@harmony/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "@types/node": "^22.10.2"
+  }
+}

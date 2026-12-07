@@ -105,6 +105,25 @@ export function anthropicModel(source: Env = env()): string {
 }
 
 /**
+ * Model used by the Clinical Output Evaluation Engine. Separate from
+ * ANTHROPIC_MODEL so evaluation can be pinned and upgraded on its own schedule:
+ * a model change alters results, and is recorded on every evaluation.
+ */
+export function evaluationModel(source: Env = env()): string {
+  return optional("EVALUATION_MODEL", "claude-opus-5-5", source);
+}
+
+/** Port for the evaluation API service (apps/api). */
+export function apiPort(source: Env = env()): number {
+  const raw = optional("API_PORT", "8080", source);
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new MissingConfigError("API_PORT", `Expected a TCP port number, got "${raw}".`);
+  }
+  return port;
+}
+
+/**
  * Encrypts expert bank account numbers at rest. Durable state, not a throwaway:
  * rotating it without re-encrypting existing rows makes stored account numbers
  * permanently unreadable.
@@ -174,7 +193,7 @@ export function describeConfig(source: Env = env()): ConfigStatus[] {
     { key: "ADMIN_EMAIL", present: has("ADMIN_EMAIL"), requiredFor: "admin role assignment" },
     { key: "PAYSTACK_SECRET_KEY", present: has("PAYSTACK_SECRET_KEY"), requiredFor: "taking payment" },
     { key: "PAYSTACK_PUBLIC_KEY", present: has("PAYSTACK_PUBLIC_KEY"), requiredFor: "checkout widget" },
-    { key: "ANTHROPIC_API_KEY", present: has("ANTHROPIC_API_KEY"), requiredFor: "AI triage and the site assistant" },
+    { key: "ANTHROPIC_API_KEY", present: has("ANTHROPIC_API_KEY"), requiredFor: "AI triage, the site assistant and the evaluation engine" },
     { key: "PAYOUT_ENCRYPTION_SECRET", present: has("PAYOUT_ENCRYPTION_SECRET"), requiredFor: "storing expert bank details" },
     { key: "SESSION_SECRET", present: has("SESSION_SECRET"), requiredFor: "signing sessions" },
   ];
@@ -192,6 +211,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bpk_(?:live|test)_[A-Za-z0-9]+/g,
   /\bsk-ant-[A-Za-z0-9_-]+/g,
   /\bBearer\s+[A-Za-z0-9._-]{16,}/gi,
+  /\bhv_[A-Za-z0-9_-]{20,}/g,
 ];
 
 export function redact(input: string): string {

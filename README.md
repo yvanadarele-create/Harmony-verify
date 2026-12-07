@@ -30,7 +30,7 @@ apps/
   dashboard       Customer application                                      ⏳ planned
   expert-portal   Expert review application                                 ⏳ planned
   admin           Internal admin console                                    ⏳ planned
-  api             Backend API                                               ⏳ planned
+  api             Evaluation API: auth, POST/GET /v1/evaluations, rubrics   🟡 first slice
 
 packages/
   design-system   Canonical design tokens (source of truth for all CSS)     ✅ complete
@@ -45,12 +45,13 @@ packages/
   payments        Paystack — a new payment page per charge                  ✅ complete
   ui              Status mapping and formatting (framework-agnostic)        ✅ complete
   ai-engine       Optional LLM refinement over deterministic rules          ✅ complete
+  evaluation-engine  Clinical output evaluation: rubrics, scoring, escalation, audit  🟡 first slice
   analytics       Aggregate quality metrics                                 ✅ complete
   notifications   Email composition and delivery                            ✅ complete
   cognitive-data  Failure taxonomy and calibration set                      ✅ complete
 
 docs/             Architecture, configuration and decision records
-tests/            Cross-package tests (160 passing)
+tests/            Cross-package tests (240 passing)
 scripts/          Repo tooling
 infrastructure/   Deployment configuration
 ```
