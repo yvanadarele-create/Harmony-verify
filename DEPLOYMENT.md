@@ -3,6 +3,21 @@
 The repository root carries `railway.json` so a Railway service can build and
 run `apps/api` out of the monorepo. The same sequence works on any host.
 
+## The build command builds the dependency graph, not one package
+
+```
+pnpm install --frozen-lockfile && pnpm turbo run build --filter=@harmony/api
+```
+
+`pnpm --filter @harmony/api build` is the obvious thing to write and it fails:
+the API imports four workspace packages, and `tsc` cannot resolve their types
+until their own output exists. The first Railway build died on `Cannot find
+module '@harmony/shared'`.
+
+`turbo` is used rather than pnpm's `...` syntax because `turbo.json` already
+declares `build: { dependsOn: ["^build"] }`. The deployment and a local build
+then follow the same rule, instead of two rules that can drift apart.
+
 ## The start sequence, and why it is in that order
 
 ```
