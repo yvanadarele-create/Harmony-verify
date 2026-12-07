@@ -164,7 +164,7 @@ Found and fixed this session:
   reads return nothing silently.
 
 **Still outstanding and yours to do: rotate the two live keys** pasted in chat
-earlier (a Paystack `sk_live_…` and an Anthropic `sk-ant-api03-…`). Neither has
+earlier (one live Paystack secret key and one live Anthropic API key). Neither has
 entered any commit — verified on every commit — but both were exposed in
 plaintext and must be rotated at the provider.
 

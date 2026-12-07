@@ -196,8 +196,7 @@ distinction is the whole of the blocker above.
 **8. Security and deployment problems**
 
 * **Outstanding, and yours to do: rotate two live keys** exposed in plaintext
-  chat earlier in this project — a Paystack `sk_live_…` and an Anthropic
-  `sk-ant-api03-…`. Neither has ever entered a commit; I verify that on every
+  chat earlier in this project — one live Paystack secret key and one live Anthropic API key. Neither has ever entered a commit; I verify that on every
   commit. Both must still be rotated at the provider, because they were seen.
 * All credentials on the staging service were generated fresh this session.
   Nothing previously exposed was reused, and no secret value appears in this
