@@ -67,6 +67,9 @@ const EXPECTED_DEFINERS = [
   "find_user_credentials", "list_memberships", "record_user_login",
   "register_expert", "register_organization", "resolve_api_key", "resolve_session",
   "submit_expert_credential", "submit_expert_review", "supersede_reports",
+  // Migration 019.
+  "organization_members",
+  "add_organization_member",
 ];
 
 export async function runPreflight(deps: { db: Db; config: Config }): Promise<PreflightReport> {

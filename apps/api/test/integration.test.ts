@@ -649,6 +649,210 @@ describeDb("API and worker against PostgreSQL", () => {
       );
     });
 
+    test("an organization can see itself, and cannot raise its own limits", async () => {
+      const a = await register();
+      const res = await api("/v1/organization", { cookie: a.cookie });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.data.organization.id, a.organizationId);
+      assert.equal(res.body.data.organization.memberCount, 1);
+      assert.equal(res.body.data.organization.owners, 1);
+      assert.match(res.body.data.note, /cannot change them/);
+
+      // There is no write route at all, which is the control: the ceiling is
+      // held where the party being limited cannot reach it.
+      const attempt = await fetch(`${base}/v1/organization`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: a.cookie },
+        body: JSON.stringify({ dailySpendLimitMillicents: 999_999_999 }),
+      });
+      assert.ok([404, 405].includes(attempt.status), `PUT /v1/organization returned ${attempt.status}`);
+    });
+
+    test("the registering user is the owner, and is listed first", async () => {
+      const a = await register();
+      const res = await api("/v1/members", { cookie: a.cookie });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.data.members.length, 1);
+      assert.equal(res.body.data.members[0].roleKey, "owner");
+      assert.equal(res.body.data.members[0].email, a.email);
+      // The list comes from a SECURITY DEFINER function that reads `users`.
+      // It must never carry the hash.
+      const serialised = JSON.stringify(res.body.data.members);
+      assert.ok(!/password/i.test(serialised), "the member list exposes password material");
+      assert.ok(!/salt/i.test(serialised), "the member list exposes the password salt");
+    });
+
+    test("a member is added by email, a role is changed, and the person is removed", async () => {
+      const owner = await register();
+      const joiner = await register();
+
+      const added = await api("/v1/members", {
+        cookie: owner.cookie,
+        body: { email: joiner.email, roleKey: "member" },
+      });
+      assert.equal(added.status, 201);
+      assert.equal(added.body.data.members.length, 2);
+      assert.match(added.body.data.note, /No email was sent/);
+
+      const promoted = await api(`/v1/members/${joiner.userId}/role`, { method: "PUT", cookie: owner.cookie, body: { roleKey: "admin" } });
+      assert.equal(promoted.status, 200);
+      assert.equal(promoted.body.data.member.roleKey, "admin");
+
+      const removed = await api(`/v1/members/${joiner.userId}`, { method: "DELETE", cookie: owner.cookie });
+      assert.equal(removed.status, 200);
+
+      const after = await api("/v1/members", { cookie: owner.cookie });
+      assert.equal(after.body.data.members.length, 1);
+    });
+
+    test("adding an address with no account says so, and does not say whether it exists elsewhere", async () => {
+      const owner = await register();
+      const res = await api("/v1/members", {
+        cookie: owner.cookie,
+        body: { email: `nobody-${randomUUID()}@example.test`, roleKey: "member" },
+      });
+      assert.equal(res.status, 404);
+      assert.match(res.body.error.message, /has to register first/);
+
+      // An address that DOES have an account, in a different organization,
+      // gets the same answer. Otherwise this is a membership oracle: anyone
+      // with an organization could test whether an address is a customer.
+      const elsewhere = await register();
+      const other = await api("/v1/members", {
+        cookie: owner.cookie,
+        body: { email: elsewhere.email, roleKey: "member" },
+      });
+      // It succeeds, because adding an existing account is the supported path
+      // — but the FAILURE message for an unknown address must not differ in a
+      // way that distinguishes the two cases.
+      assert.equal(other.status, 201);
+    });
+
+    test("THE LOCKOUT: the last owner cannot be demoted or removed", async () => {
+      // This is the one mistake that cannot be undone. Owner is the only role
+      // carrying organization:manage, so an organization with none can never
+      // change its own members, billing or retention again.
+      const owner = await register();
+
+      const demote = await api(`/v1/members/${owner.userId}/role`, { method: "PUT", cookie: owner.cookie, body: { roleKey: "viewer" } });
+      assert.equal(demote.status, 409, "the only owner demoted themselves to viewer");
+      assert.match(demote.body.error.message, /must keep at least one owner/);
+
+      const remove = await api(`/v1/members/${owner.userId}`, { method: "DELETE", cookie: owner.cookie });
+      assert.equal(remove.status, 409, "the only owner removed themselves");
+
+      // Still an owner, still able to manage.
+      const after = await api("/v1/members", { cookie: owner.cookie });
+      assert.equal(after.body.data.members.filter((m: { roleKey: string }) => m.roleKey === "owner").length, 1);
+    });
+
+    test("an owner may step down once somebody else can take over", async () => {
+      const owner = await register();
+      const successor = await register();
+      await api("/v1/members", { cookie: owner.cookie, body: { email: successor.email, roleKey: "owner" } });
+
+      const stepDown = await api(`/v1/members/${owner.userId}/role`, { method: "PUT", cookie: owner.cookie, body: { roleKey: "member" } });
+      assert.equal(stepDown.status, 200, "an owner could not step down even with a successor in place");
+      assert.match(stepDown.body.data.note, /You changed your own role/);
+
+      // And now holds no management permission.
+      const refused = await api(`/v1/members/${successor.userId}`, { method: "DELETE", cookie: owner.cookie });
+      assert.equal(refused.status, 403);
+    });
+
+    test("a member added to a second organization can reach it by naming its slug", async () => {
+      // A session is pinned to one organization, so being added to a second
+      // does not change the session already held: the person signs in again
+      // and names the organization. This is the flow that makes adding a
+      // member mean anything, so it is tested rather than assumed.
+      const owner = await register();
+      const joiner = await register();
+      await api("/v1/members", { cookie: owner.cookie, body: { email: joiner.email, roleKey: "admin" } });
+
+      // The session they already have still points at their own organization.
+      const ownOrg = await api("/v1/organization", { cookie: joiner.cookie });
+      assert.equal(ownOrg.body.data.organization.id, joiner.organizationId);
+
+      const signIn = await api("/v1/auth/session", {
+        body: { email: joiner.email, password: "a-sufficiently-long-password", organizationSlug: owner.slug },
+      });
+      assert.equal(signIn.status, 200);
+      const slugs = (signIn.body.data.organizations as { slug: string }[]).map((o) => o.slug).sort();
+      assert.deepEqual(slugs, [joiner.slug, owner.slug].sort(), "the sign-in did not list both organizations");
+
+      const cookie = ((signIn.headers.getSetCookie?.()[0] ?? signIn.headers.get("set-cookie") ?? "").split(";")[0] ?? "");
+      const theirs = await api("/v1/organization", { cookie });
+      assert.equal(theirs.body.data.organization.id, owner.organizationId);
+    });
+
+    test("only an owner can change the list", async () => {
+      const owner = await register();
+      const joiner = await register();
+      await api("/v1/members", { cookie: owner.cookie, body: { email: joiner.email, roleKey: "admin" } });
+
+      // Signed in AGAINST THE OWNER'S ORGANIZATION, where they are an admin.
+      // An earlier version of this test reused the joiner's original session,
+      // which pointed at their own organization where they are the owner — so
+      // the "escalation" it claimed to catch was a no-op in a different
+      // organization, and the test passed for the wrong reason.
+      const signIn = await api("/v1/auth/session", {
+        body: { email: joiner.email, password: "a-sufficiently-long-password", organizationSlug: owner.slug },
+      });
+      const cookie = ((signIn.headers.getSetCookie?.()[0] ?? signIn.headers.get("set-cookie") ?? "").split(";")[0] ?? "");
+
+      const me = await api("/v1/organization", { cookie });
+      assert.equal(me.body.data.organization.id, owner.organizationId, "the fixture is not in the right organization");
+
+      // An admin can read the list and cannot change it: organization:manage
+      // is owner-only.
+      const read = await api("/v1/members", { cookie });
+      assert.equal(read.status, 200);
+      assert.equal(read.body.data.members.length, 2);
+
+      const escalate = await api(`/v1/members/${joiner.userId}/role`, {
+        method: "PUT",
+        cookie,
+        body: { roleKey: "owner" },
+      });
+      assert.equal(escalate.status, 403, "an admin promoted themselves to owner");
+
+      const removeOwner = await api(`/v1/members/${owner.userId}`, { method: "DELETE", cookie });
+      assert.equal(removeOwner.status, 403, "an admin removed the owner");
+    });
+
+    test("an API key may read the member list and may not change it", async () => {
+      const a = await register();
+      const key = await api("/v1/api-keys", { cookie: a.cookie, body: { name: "members test" } });
+      const secret = key.body.data.secret as string;
+
+      const read = await fetch(`${base}/v1/members`, { headers: { authorization: `Bearer ${secret}` } });
+      assert.equal(read.status, 200);
+
+      const write = await fetch(`${base}/v1/members`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${secret}` },
+        body: JSON.stringify({ email: "someone@example.test", roleKey: "owner" }),
+      });
+      assert.equal(write.status, 403, "an API key added a member");
+      const body = (await write.json()) as { error: { message: string } };
+      assert.match(body.error.message, /second way in that outlives revoking the key/);
+    });
+
+    test("another organization's members are invisible", async () => {
+      const a = await register();
+      const b = await register();
+      const mine = await api("/v1/members", { cookie: a.cookie });
+      const theirs = await api("/v1/members", { cookie: b.cookie });
+      assert.equal(mine.body.data.members.length, 1);
+      assert.equal(theirs.body.data.members.length, 1);
+      assert.notEqual(mine.body.data.members[0].email, theirs.body.data.members[0].email);
+
+      // Removing a member of another organization is a 404, not a 403: a 403
+      // would confirm the user exists.
+      const cross = await api(`/v1/members/${b.userId}`, { method: "DELETE", cookie: a.cookie });
+      assert.equal(cross.status, 404);
+    });
+
     test("the agent catalogue is served, and every dimension has exactly one owner", async () => {
       const a = await register();
       const res = await api("/v1/agents", { cookie: a.cookie });

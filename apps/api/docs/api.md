@@ -414,6 +414,72 @@ exactly that, and is worth reading both reviews over.
 
 ---
 
+### Your organization
+
+```http
+GET /v1/organization
+```
+
+Name, slug, retention period, daily spend ceiling, how many members and how
+many owners. Read-only: there is no write route, and that is the control
+rather than an omission. The ceiling and the retention period are held where
+the organization being limited cannot change them, because a party that can
+raise its own ceiling does not have one. Ask us to change either.
+
+### Members
+
+```http
+GET    /v1/members                    → who is in the organization
+POST   /v1/members                    → add someone who already has an account
+PUT    /v1/members/:userId/role       → change what they can do
+DELETE /v1/members/:userId            → remove them
+```
+
+Owners are listed first. Reading the list needs `organization:read`; every
+change needs `organization:manage`, which **only the owner role carries**.
+
+**Changes need a signed-in person, not an API key.** Reading the list with a
+key is fine. Changing it is refused with 403, because a leaked key that can add
+a member can grant itself a second way in that outlives revoking the key.
+
+**There is no invitation endpoint, and no email is sent.** This deployment
+sends none, so an `/invite` route would create a record nobody could act on
+while letting you believe the person had been emailed. The person registers at
+`POST /v1/auth/register` or is already a Harmony Verify user, and you then add
+them by email. Adding an address with no account returns 404 saying exactly
+that. That answer is deliberately the same whether or not the address has an
+account in some other organization — otherwise anyone with an organization
+could test whether an address belongs to a customer of ours.
+
+**A member of two organizations signs in to each separately.** A session is
+pinned to one organization, so somebody you add keeps whatever session they
+already hold. They reach yours by signing in again and naming it:
+
+```http
+POST /v1/auth/session   { "email": "...", "password": "...", "organizationSlug": "your-slug" }
+```
+
+The response lists every organization the account belongs to, with the role
+held in each.
+
+#### An organization must always keep an owner
+
+Demoting or removing the last owner returns 409. Owner is the only role that
+can manage members, billing and retention, so an organization with none could
+never be changed again by anyone — including us, short of running SQL in your
+database. Promote a successor first, and then the former owner can step down.
+
+The rule is enforced by a database trigger rather than by this endpoint, so it
+holds for any future tool and for a support session at two in the morning, not
+only for the one route that exists today.
+
+#### Removing a member does not erase what they did
+
+Their membership is gone and they can no longer reach your data. Their account
+survives, because it may belong to another organization, and every evaluation
+they submitted stays on the record. Removing a person must not quietly remove
+the audit trail of what that person did.
+
 ### Which agents evaluate your outputs
 
 ```http

@@ -4,6 +4,7 @@ import { authenticate } from "./authenticate.ts";
 import { sendError, sendJson } from "./respond.ts";
 import { Router, type Method, type RequestContext } from "./router.ts";
 import { registerAgentRoutes } from "./routes/agents.ts";
+import { registerMemberRoutes } from "./routes/members.ts";
 import { registerApiKeyRoutes } from "./routes/api-keys.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
 import { registerEvaluationRoutes } from "./routes/evaluations.ts";
@@ -21,6 +22,7 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerEvaluationRoutes(router, deps);
   registerOrganizationRoutes(router, deps);
   registerAgentRoutes(router, deps);
+  registerMemberRoutes(router, deps);
   registerExpertRoutes(router, deps);
   return router;
 }
