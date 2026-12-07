@@ -13,6 +13,7 @@ import {
 import { BadRequest, Conflict, Unauthorized, ValidationFailed } from "../../lib/errors.ts";
 import { email as emailCheck, obj, str, tryParse, nullable } from "../../lib/validate.ts";
 import { clearedSessionCookie, readCookie, requirePrincipal, SESSION_COOKIE, sessionCookie } from "../authenticate.ts";
+import { clientAddress } from "../client-address.ts";
 import { sendData } from "../respond.ts";
 import type { Router } from "../router.ts";
 import { readJsonBody } from "../router.ts";
@@ -36,7 +37,7 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
   const ttlSeconds = deps.config.sessionTtlHours * 3600;
 
   router.post("/v1/auth/register", async (ctx) => {
-    deps.limiter.check(`register:${clientKey(ctx.req.socket.remoteAddress)}`);
+    deps.limiter.check(`register:${clientAddress(ctx.req, deps.config.rateLimit)}`);
     const body = parse(registerBody, await readJsonBody(ctx.req));
 
     let stored;
@@ -102,7 +103,7 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
   router.post("/v1/auth/session", async (ctx) => {
     // Rate limited by address *and* by the address/account pair, so one
     // noisy network cannot lock out an account it does not own.
-    deps.limiter.check(`login:${clientKey(ctx.req.socket.remoteAddress)}`);
+    deps.limiter.check(`login:${clientAddress(ctx.req, deps.config.rateLimit)}`);
     const body = parse(loginBody, await readJsonBody(ctx.req));
 
     const user = await deps.db.withSystem((tx) => findUserByEmail(tx, body.email));
@@ -190,4 +191,3 @@ function parse<T>(check: Parameters<typeof tryParse<T>>[0], value: unknown): T {
   return out.value;
 }
 
-const clientKey = (addr: string | undefined): string => addr ?? "unknown";

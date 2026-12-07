@@ -489,11 +489,19 @@ describeDb("deployment preflight", () => {
 
   test("it reports the known open findings rather than passing silently", async () => {
     const report = await runPreflight({ db: appDb, config: cfg });
-    for (const id of ["known.proxy-rate-limit", "known.no-force-rls", "known.audit-not-chained"]) {
+    // M4 and M7 were closed on 7 December and their entries became real
+    // checks rather than stated limitations. What is left open is still
+    // reported as failing rather than passing quietly.
+    for (const id of ["known.audit-not-chained"]) {
       const check = report.checks.find((c) => c.id === id);
       assert.ok(check, `${id} must be reported`);
       assert.equal(check.passed, false, `${id} must not be marked as passing while it is open`);
       assert.match(check.detail, /./);
+    }
+    for (const id of ["config.trusted-proxy-hops", "db.rls.forced", "db.definers.owned"]) {
+      const check = report.checks.find((c) => c.id === id);
+      assert.ok(check, `${id} must be checked now that the finding is closed`);
+      assert.equal(check.passed, true, `${check?.title}: ${check?.detail}`);
     }
   });
 

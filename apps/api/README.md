@@ -548,6 +548,46 @@ editing an already-applied migration is an error rather than a quiet divergence.
 
 ---
 
+## Two findings closed on 7 December
+
+**M4 — rate limits behind a proxy.** Keys came from `req.socket.remoteAddress`
+with no forwarded-header handling, so behind a load balancer every caller
+shared one bucket: one noisy client locked out everyone.
+
+The fix is not "read `X-Forwarded-For`". That header is caller-supplied —
+anything the client sends arrives at its left, and the proxy appends what it
+actually saw on the right. Trusting the leftmost entry would let any caller
+pick their own bucket, which is unlimited rather than merely coarse. The only
+safe reading is positional from the right, and it depends on how many proxies
+are really in front. That is deployment knowledge, so it is configuration:
+`TRUSTED_PROXY_HOPS`, defaulting to 0, which ignores the header entirely.
+
+**M7 — row-level security is now forced.** Policies do not apply to a table's
+owner unless forced, so a `DATABASE_URL` pointed at the owner had no tenant
+isolation at all.
+
+This took longer than it looks because forcing it breaks every cross-tenant
+`SECURITY DEFINER` function — `claim_evaluation_job`, `resolve_session`,
+`expired_evaluation_content` — which were all owned by the table owner. That
+would have been a worse bug than the one being fixed, and a silent one.
+Verified on a scratch database before writing the migration:
+
+| | result |
+| - | ------ |
+| non-superuser owner + FORCE, no tenant set | 0 rows — the fix works |
+| definer owned by that owner, called by the app | 0 rows — the breakage |
+| definer owned by a `BYPASSRLS` role | all rows — the answer |
+
+So the nineteen privileged functions moved to `harmony_definer`, a NOLOGIN
+`BYPASSRLS` role that exists for exactly that. Its owned functions are now the
+complete list of doors that may cross a tenant boundary — enforced by
+ownership rather than only described in the table above.
+
+**The limit, stated.** A superuser bypasses row-level security whether or not
+it is forced. In a deployment whose owner is a superuser — as the development
+database here is — this changes nothing observable. It bites when the owner is
+an ordinary role, which the runbook requires and `deploy:preflight` now checks.
+
 ## Deletion and retention
 
 A customer can erase an evaluation (`DELETE /v1/evaluations/:id`, owners and

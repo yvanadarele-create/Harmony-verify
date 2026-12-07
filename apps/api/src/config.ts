@@ -88,6 +88,16 @@ export interface Config {
     /** Requests per window, per principal or address, on protected public routes. */
     max: number;
     windowMs: number;
+    /**
+     * How many proxies sit in front of this service.
+     *
+     * 0 means none, and the X-Forwarded-For header is ignored entirely —
+     * correct, because a header the caller writes is a header the caller can
+     * forge. Behind one load balancer this is 1. Setting it too high is the
+     * safe direction: reading past the start of the list yields nothing and
+     * falls back to the socket address.
+     */
+    trustedProxyHops: number;
   };
   retention: {
     /**
@@ -137,6 +147,7 @@ export function loadConfig(): Config {
     rateLimit: {
       max: int("RATE_LIMIT_MAX", 30),
       windowMs: int("RATE_LIMIT_WINDOW_MS", 60_000),
+      trustedProxyHops: int("TRUSTED_PROXY_HOPS", 0),
     },
     retention: {
       // Two years. Long enough that a customer can come back to last year's

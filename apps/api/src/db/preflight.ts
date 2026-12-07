@@ -312,29 +312,89 @@ export async function runPreflight(deps: { db: Db; config: Config }): Promise<Pr
     remedy: "A very high limit is effectively none.",
   });
 
-  // Stated rather than checked, because it cannot be checked from here.
+  // M4. Nothing here can tell whether a proxy is actually in front, so what
+  // it checks is that the deployment has been told — and warns loudly when a
+  // production deployment has not, because the default is to ignore the
+  // header and that is wrong behind a load balancer.
   add({
-    id: "known.proxy-rate-limit",
-    title: "Known limitation: rate limits collapse behind a proxy",
-    severity: "warning",
-    passed: false,
+    id: "config.trusted-proxy-hops",
+    title: "The number of proxies in front of the service is configured",
+    severity: config.isProduction ? "blocker" : "note",
+    passed: !config.isProduction || config.rateLimit.trustedProxyHops > 0,
     detail:
-      "Rate limit keys come from the connecting address with no forwarded-header handling. Behind " +
-      "a load balancer or CDN every caller shares one bucket.",
+      config.rateLimit.trustedProxyHops === 0
+        ? "TRUSTED_PROXY_HOPS is 0: forwarded headers are ignored and rate limits key on the " +
+          "socket address."
+        : `TRUSTED_PROXY_HOPS is ${config.rateLimit.trustedProxyHops}.`,
     remedy:
-      "Audit finding M4, open. Needs a trusted-proxy setting, because a forwarded header is " +
-      "caller-supplied and trusting it blindly is worse than ignoring it.",
+      "Behind a load balancer the socket address is the balancer's and every caller shares one " +
+      "rate-limit bucket. Set it to the number of proxies actually in front. Too high is the " +
+      "safe direction: it falls back to the socket rather than trusting an entry the caller wrote.",
   });
 
+  // M7. Forcing it is what makes the policies apply to the table owner.
+  const forced = await db.withSystem((tx) =>
+    tx.query<{ relname: string }>(
+      `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+          AND c.relrowsecurity AND NOT c.relforcerowsecurity`));
   add({
-    id: "known.no-force-rls",
-    title: "Known limitation: row-level security is not forced",
-    severity: "warning",
-    passed: false,
-    detail:
-      "No table uses FORCE ROW LEVEL SECURITY, so policies do not apply to the table owner. The " +
-      "checks above are what stand between a misconfigured DATABASE_URL and no isolation at all.",
-    remedy: "Audit finding M7, open.",
+    id: "db.rls.forced",
+    title: "Row-level security is forced, so it applies to the table owner too",
+    severity: "blocker",
+    passed: forced.rowCount === 0,
+    detail: forced.rowCount === 0
+      ? "Every table with a policy forces it."
+      : `Not forced: ${forced.rows.map((r) => r.relname).join(", ")}.`,
+    remedy:
+      "Without FORCE, a policy does not apply to the owner, and a DATABASE_URL pointed at the " +
+      "owner role has no tenant isolation at all.",
+  });
+
+  // ...and forcing it is worth nothing if the owner is a superuser, which
+  // bypasses row-level security whether or not it is forced.
+  const owners = await db.withSystem((tx) =>
+    tx.query<{ rolname: string; rolsuper: boolean }>(
+      `SELECT DISTINCT r.rolname, r.rolsuper
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_roles r ON r.oid = c.relowner
+        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity`));
+  const superOwners = owners.rows.filter((r) => r.rolsuper).map((r) => r.rolname);
+  add({
+    id: "db.owner.not-superuser",
+    title: "The role that owns the tables is not a superuser",
+    severity: config.isProduction ? "blocker" : "warning",
+    passed: superOwners.length === 0,
+    detail: superOwners.length === 0
+      ? `Owned by ${owners.rows.map((r) => r.rolname).join(", ")}, none a superuser.`
+      : `Superuser owner(s): ${superOwners.join(", ")}.`,
+    remedy:
+      "A superuser bypasses row-level security whether or not it is forced, so every policy in " +
+      "the schema is inert against that role. Create the owner as an ordinary role: " +
+      "CREATE ROLE harmony LOGIN NOSUPERUSER NOBYPASSRLS; and let a DBA own the cluster.",
+  });
+
+  // The privileged functions must be owned by the role that exists for them,
+  // or they stop working under FORCE — silently, in the cross-tenant cases.
+  const strays = await db.withSystem((tx) =>
+    tx.query<{ proname: string; owner: string }>(
+      `SELECT p.proname, pg_get_userbyid(p.proowner) AS owner
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.prosecdef
+          AND pg_get_userbyid(p.proowner) <> 'harmony_definer'`));
+  add({
+    id: "db.definers.owned",
+    title: "Every privileged function is owned by harmony_definer",
+    severity: "blocker",
+    passed: strays.rowCount === 0,
+    detail: strays.rowCount === 0
+      ? "All of them."
+      : `Owned by someone else: ${strays.rows.map((r) => `${r.proname} (${r.owner})`).join(", ")}.`,
+    remedy:
+      "Under FORCE, a definer function owned by the table owner is subject to the policies and " +
+      "its cross-tenant queries return nothing — without an error. harmony_definer is the role " +
+      "that may cross a boundary, and its owned functions are the complete list of doors.",
   });
 
   add({
