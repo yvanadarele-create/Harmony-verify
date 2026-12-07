@@ -5,7 +5,8 @@
   "description": "Harmony Verify \u2014 clinical verification infrastructure for healthcare AI",
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.6.0",
+    "pnpm": ">=10"
   },
   "scripts": {
     "build": "turbo run build",

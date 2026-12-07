@@ -3,18 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Harmony Verify backend — evaluation API, job worker and the Clinical Output Evaluation Agent",
+  "description": "Harmony Verify backend \u2014 evaluation API, job worker and the Clinical Output Evaluation Agent",
   "main": "./dist/index.js",
   "scripts": {
     "dev": "node --experimental-strip-types --watch src/index.ts",
-    "start": "node dist/index.js",
-    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/index.js",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:migrate": "node --experimental-strip-types src/db/cli.ts migrate",
     "db:status": "node --experimental-strip-types src/db/cli.ts status",
     "db:bootstrap": "node --experimental-strip-types src/db/cli.ts bootstrap",
     "db:seed": "node --experimental-strip-types src/db/cli.ts seed",
-    "test": "node --experimental-strip-types --test --test-concurrency=1 test/*.test.ts"
+    "test": "node --experimental-strip-types --test --test-concurrency=1 test/*.test.ts",
+    "db:migrate:dist": "node dist/src/db/cli.js migrate",
+    "db:seed:dist": "node dist/src/db/cli.js seed",
+    "db:bootstrap:dist": "node dist/src/db/cli.js bootstrap",
+    "deploy:preflight:dist": "node dist/src/db/cli.js deploy:preflight"
   },
   "dependencies": {
     "@harmony/shared": "workspace:*",
@@ -27,5 +31,8 @@
     "typescript": "^5.7.2",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10"
+  },
+  "engines": {
+    "node": ">=22.6.0"
   }
 }
