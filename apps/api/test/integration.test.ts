@@ -1,5 +1,6 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { announceSkip } from "./needs-database.ts";
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
@@ -12,6 +13,7 @@ import { createWorker } from "../src/jobs/worker.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
 import { silentLogger } from "../src/lib/log.ts";
 import { claimJob, jobStats } from "../src/db/repositories.ts";
+import { agentRunsFor } from "../src/db/agent-runs.ts";
 
 /**
  * End-to-end against a real PostgreSQL.
@@ -25,12 +27,8 @@ import { claimJob, jobStats } from "../src/db/repositories.ts";
  */
 
 const DATABASE_URL = process.env["DATABASE_URL"];
+announceSkip("API and worker against PostgreSQL");
 const describeDb = DATABASE_URL ? describe : describe.skip;
-
-if (!DATABASE_URL) {
-  // eslint-disable-next-line no-console
-  console.log("# integration tests skipped: DATABASE_URL is not set");
-}
 
 describeDb("API and worker against PostgreSQL", () => {
   let db: Db;
@@ -608,7 +606,105 @@ describeDb("API and worker against PostgreSQL", () => {
       assert.ok(after.body.data.result, "a completed evaluation must carry a result");
       assert.equal(after.body.data.result.dimensions.length, 7);
       assert.equal(after.body.data.result.evaluatorProvider, "mock");
-      assert.ok(after.body.data.result.agentVersion.startsWith("clinical-output-agent@"));
+      // The panel's identity, not one agent's. Each agent's own version is in
+      // the execution trace; this is what the report prints on its face.
+      assert.match(after.body.data.result.agentVersion, /^harmony\.orchestrator@\d+\.\d+\.\d+ \(\d+ agents\)$/);
+    });
+
+    test("the orchestration is recorded in agent_runs and agent_steps", async () => {
+      // These two tables existed from the expert-infrastructure migration and
+      // had never been written to. Schema with no writer is not an audit
+      // trail, so this asserts there is now a writer and that it records each
+      // agent by name.
+      const a = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      const id = created.body.data.evaluation.id;
+      await drainOne();
+
+      const runs = await db.withOrg(a.organizationId, (tx) => agentRunsFor(tx, id));
+      assert.equal(runs.length, 1, "the evaluation ran but no agent run was recorded");
+      const run = runs[0] as (typeof runs)[number];
+      assert.match(run.orchestratorVersion, /^harmony\.orchestrator@/);
+      assert.equal(run.outcome, "completed");
+      assert.equal(run.provider, "mock");
+
+      const names = run.steps.map((st) => st.step);
+      assert.ok(names.includes("plan-resolved"));
+      assert.ok(names.includes("applicability"));
+      assert.ok(names.includes("provider-call:panel"));
+      assert.ok(names.includes("complete"));
+      for (const agentId of ["clinical-accuracy", "safety-risk", "expert-coordination", "reporting"]) {
+        assert.ok(names.includes(`agent:${agentId}`), `${agentId} is missing from the persisted trace`);
+      }
+
+      // The submitted output text must not have been copied into the trace:
+      // erase_evaluation_content does not clear these tables, so anything
+      // written here outlives the retention guarantee.
+      const serialised = JSON.stringify(run.steps);
+      const sample = (EXAMPLE.outputs[0] as { output: string }).output.slice(0, 40);
+      assert.ok(sample.length > 20);
+      assert.ok(
+        !serialised.includes(sample),
+        "the persisted trace contains submitted output, which the erasure path does not reach",
+      );
+    });
+
+    test("the agent catalogue is served, and every dimension has exactly one owner", async () => {
+      const a = await register();
+      const res = await api("/v1/agents", { cookie: a.cookie });
+      assert.equal(res.status, 200);
+      assert.match(res.body.data.orchestrator, /^harmony\.orchestrator@/);
+
+      const agents = res.body.data.agents as {
+        id: string;
+        version: string;
+        execution: string;
+        dimensions: string[];
+        mayRead: string[];
+        mustNot: string[];
+      }[];
+      assert.equal(agents.length, 10);
+
+      const owners = new Map<string, string[]>();
+      for (const agent of agents) {
+        assert.ok(["model-judgment", "deterministic"].includes(agent.execution));
+        assert.ok(agent.mayRead.length > 0, `${agent.id} declares no knowledge sources`);
+        for (const d of agent.dimensions) owners.set(d, [...(owners.get(d) ?? []), agent.id]);
+      }
+      assert.equal(owners.size, 7, "a rubric dimension is unowned or owned twice");
+      for (const [dimension, who] of owners) {
+        assert.equal(who.length, 1, `${dimension} is owned by ${who.join(" and ")}`);
+      }
+
+      // The limit that matters most, visible to the customer on every agent
+      // that could otherwise be read as giving clinical advice.
+      for (const agent of agents.filter((x) => x.execution === "model-judgment")) {
+        assert.ok(
+          agent.mustNot.some((m) => /diagnos/i.test(m)),
+          `${agent.id} does not publish a prohibition on diagnosing`,
+        );
+      }
+    });
+
+    test("the catalogue needs authentication", async () => {
+      const res = await api("/v1/agents");
+      assert.equal(res.status, 401);
+    });
+
+    test("the trace is served over HTTP and is tenant-scoped", async () => {
+      const a = await register();
+      const b = await register();
+      const created = await api("/v1/evaluations", { cookie: a.cookie, body: EXAMPLE });
+      const id = created.body.data.evaluation.id;
+      await drainOne();
+
+      const mine = await api(`/v1/evaluations/${id}/trace`, { cookie: a.cookie });
+      assert.equal(mine.status, 200);
+      assert.equal(mine.body.data.runs.length, 1);
+
+      // Another organization must not learn the evaluation exists.
+      const theirs = await api(`/v1/evaluations/${id}/trace`, { cookie: b.cookie });
+      assert.equal(theirs.status, 404);
     });
 
     test("the report is available through the API in both formats", async () => {

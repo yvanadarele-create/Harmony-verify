@@ -414,6 +414,59 @@ exactly that, and is worth reading both reviews over.
 
 ---
 
+### Which agents evaluate your outputs
+
+```http
+GET /v1/agents
+```
+
+The catalogue. One entry per agent, with its version, what it is for, what it
+is allowed to read, what it must never do, and when it insists a human reviews
+the result. It is a property of the deployment rather than of your
+organization, so two reports produced by the same catalogue version were
+produced by the same panel.
+
+Each agent is one of two kinds. `execution: "model-judgment"` means a language
+model answers that agent's question. `execution: "deterministic"` means no
+model is involved and the agent's output follows from its inputs, which is why
+calibration, escalation routing and report assembly are all deterministic: a
+verification service cannot have its gate on human review decided by something
+that answers differently on a second reading.
+
+**The number of agents does not set the cost of an evaluation.** The
+model-judgment agents compose their questions into a single provider call and
+each reads back its own part of the answer. Adding an agent adds a question,
+not a bill.
+
+`dimensions` is what each agent scores. Every dimension in the rubric is owned
+by exactly one agent, and two agents own none: the coordination agent decides
+whether a human must review, and the reporting agent assembles the findings the
+report carries.
+
+### The execution trace for one evaluation
+
+```http
+GET /v1/evaluations/:id/trace
+```
+
+Which agents ran on your evaluation, in order, and what each decided: the plan
+that was resolved with each agent's version, the agents that were skipped and
+why, the provider call, each agent's dimension scores and finding counts, and
+the completion.
+
+Use it to answer "why does this report say that". A finding names the agent and
+version that produced it; the trace says what that agent was given and what
+else it concluded at the time.
+
+Steps carry counts, durations and decisions only — never prompt text, never
+your submitted outputs, never a quoted span. That is deliberate rather than
+incidental: erasing an evaluation's content (`DELETE /v1/evaluations/:id`) does
+not clear this table, so anything written here would outlive the retention
+guarantee. An evaluation submitted before the trace existed returns
+`runs: []`.
+
+---
+
 ### Rubrics
 
 ```http

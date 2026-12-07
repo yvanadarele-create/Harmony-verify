@@ -1,5 +1,6 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { announceSkip } from "./needs-database.ts";
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
@@ -32,6 +33,7 @@ import { onboardPilot } from "../src/db/pilot.ts";
 
 const DATABASE_URL = process.env["DATABASE_URL"];
 const ADMIN_URL = process.env["ADMIN_DATABASE_URL"];
+announceSkip("end-to-end journeys against PostgreSQL");
 const describeDb = DATABASE_URL ? describe : describe.skip;
 
 describeDb("end-to-end journeys", () => {

@@ -1,5 +1,6 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { announceSkip } from "./needs-database.ts";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
@@ -110,14 +111,26 @@ describe("M4 — the caller's address behind a proxy", () => {
   });
 
   test("the default is zero hops, which is the only safe default", () => {
-    assert.equal(loadConfig().rateLimit.trustedProxyHops, 0,
-      "a header the caller writes is a header the caller can forge; trust it only when told to");
+    // `loadConfig` insists on a DATABASE_URL, and this assertion is about a
+    // rate-limit default that never touches a database. Without the
+    // placeholder the test THREW rather than skipping wherever the
+    // environment was absent — which is how it came to fail under turbo while
+    // the suite's genuinely database-backed tests merely skipped.
+    const had = Object.hasOwn(process.env, "DATABASE_URL");
+    process.env["DATABASE_URL"] ??= "postgres://unused:unused@127.0.0.1:1/unused";
+    try {
+      assert.equal(loadConfig().rateLimit.trustedProxyHops, 0,
+        "a header the caller writes is a header the caller can forge; trust it only when told to");
+    } finally {
+      if (!had) delete process.env["DATABASE_URL"];
+    }
   });
 });
 
 /* ===================================== M4, through the real server === */
 
 const DATABASE_URL = process.env["DATABASE_URL"];
+announceSkip("M4 through the running server");
 const describeDb = DATABASE_URL ? describe : describe.skip;
 
 describeDb("M4 — through the running server", () => {
@@ -239,5 +252,99 @@ describeDb("M7 — row-level security is forced", () => {
     const comment = (rows[0] as { comment: string | null }).comment ?? "";
     assert.match(comment, /superuser still bypasses/i);
     assert.match(comment, /owner role must not be one/i);
+  });
+});
+
+describe("one pooled client, one query at a time", () => {
+  /**
+   * `pg` lets a client queue overlapping queries and warns that it will stop
+   * in pg@9. Inside `withOrg` every query shares one client in one
+   * transaction, so a `Promise.all` over transaction-scoped reads is not
+   * concurrency — it is several queries pg serialises for you while warning
+   * that the next major version will throw instead.
+   *
+   * There was one such site, in the evaluation read path. It was found by
+   * reading a deprecation warning in real output, not by any test. This keeps
+   * it from coming back.
+   */
+  test("no route, job or repository awaits Promise.all over transaction queries", async () => {
+    const { readdir, readFile } = await import("node:fs/promises");
+    const roots = ["src/http/routes", "src/db", "src/jobs", "src/agents"];
+    const offenders: string[] = [];
+
+    for (const root of roots) {
+      let entries: string[];
+      try {
+        entries = await readdir(new URL(`../${root}`, import.meta.url));
+      } catch {
+        continue;
+      }
+      for (const name of entries.filter((n) => n.endsWith(".ts"))) {
+        const text = await readFile(new URL(`../${root}/${name}`, import.meta.url), "utf8");
+        // Promise.all whose contents mention a transaction handle.
+        // Deliberately crude: a false positive costs a line of rewriting, a
+        // false negative costs a runtime error on the next pg upgrade.
+        const re = /Promise\.all\(\s*\[[^\]]*\b(?:tx|client)\b[^\]]*\]/gs;
+        for (const m of text.matchAll(re)) {
+          offenders.push(`${root}/${name}: ${m[0].replace(/\s+/g, " ").slice(0, 90)}`);
+        }
+      }
+    }
+
+    assert.deepEqual(
+      offenders,
+      [],
+      `these run several queries on one pooled client at once; await them in order instead:\n${offenders.join("\n")}`,
+    );
+  });
+});
+
+describe("the test runner cannot silently stop running the tests", () => {
+  /**
+   * `turbo` strips the environment unless a task declares what it needs. With
+   * nothing declared, every database-backed suite skipped itself and the root
+   * `pnpm test` reported success having run 310 of 504 tests.
+   *
+   * `REQUIRE_DB_TESTS=1` was the first attempt at a guard and is not
+   * sufficient on its own: it is an environment variable, so turbo strips it
+   * too, and the guard meant to detect the stripping disappears along with
+   * what it was guarding. It still catches a CI job that forgets to set
+   * DATABASE_URL, which is worth having — but the stripping itself can only be
+   * caught here, in a test that always runs and reads the config.
+   */
+  test("turbo.json passes the database environment to the test task", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const raw = await readFile(new URL("../../../turbo.json", import.meta.url), "utf8");
+    const turbo = JSON.parse(raw) as {
+      tasks?: Record<string, { env?: string[] }>;
+    };
+
+    const declared = turbo.tasks?.["test"]?.env ?? [];
+    for (const name of ["DATABASE_URL", "ADMIN_DATABASE_URL", "REQUIRE_DB_TESTS"]) {
+      assert.ok(
+        declared.includes(name),
+        `turbo.json's test task does not declare ${name}, so turbo will strip it and every ` +
+          `database-backed suite will skip itself while the run still reports success`,
+      );
+    }
+  });
+
+  test("turbo.json is valid for turbo, not merely valid JSON", async () => {
+    // A `"//"` comment key parses as JSON and turbo rejects it outright, which
+    // is how a turbo.json that passed a JSON.parse check still broke every
+    // task in the repository.
+    const { readFile } = await import("node:fs/promises");
+    const raw = await readFile(new URL("../../../turbo.json", import.meta.url), "utf8");
+    const turbo = JSON.parse(raw) as { tasks?: Record<string, Record<string, unknown>> };
+
+    const allowed = new Set([
+      "dependsOn", "outputs", "cache", "inputs", "persistent", "env",
+      "passThroughEnv", "outputLogs", "interactive", "interruptible", "with",
+    ]);
+    for (const [task, body] of Object.entries(turbo.tasks ?? {})) {
+      for (const key of Object.keys(body)) {
+        assert.ok(allowed.has(key), `turbo.json task "${task}" has key "${key}", which turbo rejects`);
+      }
+    }
   });
 });

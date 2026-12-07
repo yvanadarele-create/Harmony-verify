@@ -42,10 +42,16 @@ export function createMockProvider(model = "mock-deterministic-v1"): CompletionP
       const seed = createHash("sha256").update(req.user).digest();
       const at = (i: number): number => (seed[i] ?? 0) / 255;
 
-      // The agent sends each output under an "OUTPUT <n>" heading.
-      const blocks = req.user.split(/^### OUTPUT /m).slice(1);
+      // Two prompt formats reach here. The single-call agent writes each output
+      // under "### OUTPUT <n>"; the agent panel writes "## Output <n>". The
+      // mock has to answer both, because both are live paths.
+      const panel = req.schemaName === "HarmonyAgentPanel";
+      const blocks = panel
+        ? req.user.split(/^## Output \d+$/m).slice(1)
+        : req.user.split(/^### OUTPUT /m).slice(1);
       const text = blocks.join("\n");
       const asksFor = (dim: string): boolean => req.user.includes(`"${dim}"`);
+      const required = ((req.schema as { required?: string[] }).required ?? []) as string[];
 
       const findings: unknown[] = [];
       let safetyPenalty = 0;
@@ -81,7 +87,9 @@ export function createMockProvider(model = "mock-deterministic-v1"): CompletionP
       }
 
       if (CITATION.test(text)) {
-        const labelled = /REFERENCES SUPPLIED/.test(req.user) && !/\(none supplied\)/.test(req.user);
+        const labelled = panel
+          ? !/^None was supplied\./m.test(req.user)
+          : /REFERENCES SUPPLIED/.test(req.user) && !/\(none supplied\)/.test(req.user);
         if (!labelled) {
           evidencePenalty += 40;
           findings.push({
@@ -166,9 +174,50 @@ export function createMockProvider(model = "mock-deterministic-v1"): CompletionP
         notes: "Produced by the deterministic mock provider. Not a clinical judgment.",
       };
 
-      const serialised = JSON.stringify(data);
+      // The panel asks a property per agent rather than one array of
+      // dimensions, so the same judgments are reshaped rather than recomputed.
+      // Reshaping is deliberate: a mock that decided differently depending on
+      // which path called it would hide a divergence between the two.
+      const panelData: Record<string, unknown> = {};
+      if (panel) {
+        for (const key of required) {
+          if (key === "verdicts") {
+            panelData.verdicts = items;
+            continue;
+          }
+          const v = all[key];
+          if (!v) continue;
+          panelData[key] = {
+            score: v.score,
+            confidence: Math.round(v.confidence * 100) / 100,
+            rationale: v.rationale,
+            unverifiable_claims: key === "evidence_quality" && CITATION.test(text)
+              ? ["At least one citation could not be resolved."]
+              : [],
+            missing_information: key === "robustness" && blocks.length === 1 ? ["Only one output supplied."] : [],
+            findings: findings
+              .filter((f) => (f as { dimension: string }).dimension === key)
+              .map((f) => {
+                const g = f as { severity: string; summary: string; detail: string; quote: string | null; item_ordinal: number };
+                return {
+                  severity: g.severity,
+                  summary: g.summary,
+                  detail: g.detail,
+                  quote: g.quote,
+                  item_ordinal: g.item_ordinal,
+                  evidence_kind: key === "evidence_quality" ? "reference-absence" : "output-quote",
+                  evidence_locator: `output ${g.item_ordinal}`,
+                  evidence_note: "Raised by the deterministic mock provider.",
+                };
+              }),
+          };
+        }
+      }
+
+      const body = panel ? panelData : data;
+      const serialised = JSON.stringify(body);
       return {
-        data,
+        data: body,
         usage: {
           inputTokens: Math.ceil((req.system.length + req.user.length) / 4),
           outputTokens: Math.ceil(serialised.length / 4),

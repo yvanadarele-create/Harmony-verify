@@ -12,7 +12,15 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "outputs": ["coverage/**"]
+      "outputs": ["coverage/**"],
+      "env": [
+        "NODE_ENV",
+        "DATABASE_URL",
+        "ADMIN_DATABASE_URL",
+        "REQUIRE_DB_TESTS",
+        "AI_PROVIDER",
+        "AI_MODEL"
+      ]
     },
     "typecheck": {
       "dependsOn": ["^build"]

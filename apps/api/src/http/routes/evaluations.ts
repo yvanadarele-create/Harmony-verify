@@ -223,11 +223,15 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
     const found = await deps.db.withOrg(p.organizationId, async (tx) => {
       const row = await findEvaluation(tx, id);
       if (!row) return null;
-      const [items, references, result] = await Promise.all([
-        loadEvaluationItems(tx, id),
-        loadEvaluationReferences(tx, id),
-        findResult(tx, id),
-      ]);
+      // Sequential, not Promise.all. These three run on one pooled client
+      // inside a transaction, and a client can only execute one query at a
+      // time: pg was serialising them anyway while warning that it will stop
+      // doing so in pg@9. The concurrency was never real, so nothing is lost
+      // by asking in order — and the warning was the only thing standing
+      // between this and a runtime error on the next major upgrade.
+      const items = await loadEvaluationItems(tx, id);
+      const references = await loadEvaluationReferences(tx, id);
+      const result = await findResult(tx, id);
       return { row, items, references, result };
     });
 

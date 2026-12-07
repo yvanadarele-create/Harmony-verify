@@ -1,5 +1,8 @@
 import { hostname } from "node:os";
-import { runClinicalOutputEvaluation, AgentInputInvalid, CostCeilingExceeded } from "../agent/clinical-output-agent.ts";
+import { AgentInputInvalid, CostCeilingExceeded } from "../agent/clinical-output-agent.ts";
+import { runOrchestratedEvaluation } from "../agents/evaluation.ts";
+import { PROMPT_VERSION } from "../agent/prompt.ts";
+import { databaseTraceSink } from "../db/agent-runs.ts";
 import { RUBRIC } from "../agent/rubric.ts";
 import { ModelResponseInvalid } from "../agent/guards.ts";
 import type { Db } from "../db/pool.ts";
@@ -220,10 +223,13 @@ async function processJob(
     }
 
     await setEvaluationStatus(tx, evaluation.id, "running");
-    const [items, references] = await Promise.all([
-      loadEvaluationItems(tx, evaluation.id),
-      loadEvaluationReferences(tx, evaluation.id),
-    ]);
+    // In order, not Promise.all: both run on the one pooled client this
+    // transaction holds, and a client executes one query at a time. pg
+    // serialises them while warning it will throw in pg@9, so the parallelism
+    // was never real and the warning was the only thing between this and a
+    // breakage on the next upgrade.
+    const items = await loadEvaluationItems(tx, evaluation.id);
+    const references = await loadEvaluationReferences(tx, evaluation.id);
     return { kind: "run" as const, evaluation, items, references };
   });
 
@@ -273,7 +279,12 @@ async function processJob(
     );
   }
 
-  const outcome = await runClinicalOutputEvaluation(
+  // The agent panel. Ten agents, one provider call: the model-judgment agents
+  // compose their questions into a single request rather than each paying for
+  // its own, and the deterministic ones call no model at all. See
+  // src/agents/types.ts for why an agent is a unit of responsibility rather
+  // than a unit of provider call.
+  const outcome = await runOrchestratedEvaluation(
     {
       title: loaded.evaluation.title,
       systemUnderTest: loaded.evaluation.systemUnderTest,
@@ -290,6 +301,19 @@ async function processJob(
       // So the pre-flight ceiling forecasts what the retry loop can actually
       // spend, rather than one attempt of it.
       maxAttempts: deps.config.ai.maxAttempts,
+      evaluationId: loaded.evaluation.id,
+      // Writes agent_runs and agent_steps in its own transaction, so the
+      // record of the work survives a failure to save the work.
+      trace: databaseTraceSink(
+        deps.db,
+        {
+          evaluationId: loaded.evaluation.id,
+          organizationId: job.organizationId,
+          rubricVersionId: loaded.evaluation.rubricVersionId,
+          promptVersion: PROMPT_VERSION,
+        },
+        log,
+      ),
     },
   );
 

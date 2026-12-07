@@ -408,6 +408,49 @@ export async function runPreflight(deps: { db: Db; config: Config }): Promise<Pr
     remedy: "Audit finding R6, open.",
   });
 
+  /* --- The agent execution trace --------------------------------------- */
+
+  /* The worker writes one agent_runs row and one agent_steps row per decision
+     for every evaluation, and `databaseTraceSink` deliberately swallows a
+     write failure: an audit record is not worth failing a completed evaluation
+     over. The cost of that choice is that a deployment where the application
+     role cannot write these tables loses its entire audit trail silently, with
+     only a log line to say so. This is the check that makes it loud. */
+  const traceWritable = await db.withSystem(async (tx) => {
+    const { rows } = await tx.query<{ relname: string; insertable: boolean }>(
+      `SELECT c.relname,
+              has_table_privilege(current_user, c.oid, 'INSERT') AS insertable
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname IN ('agent_runs', 'agent_steps')
+        ORDER BY c.relname`,
+    );
+    return rows;
+  });
+
+  const missingTraceTables = ["agent_runs", "agent_steps"].filter(
+    (t) => !traceWritable.some((r) => r.relname === t),
+  );
+  const unwritable = traceWritable.filter((r) => !r.insertable).map((r) => r.relname);
+
+  add({
+    id: "agents.trace.writable",
+    title: "The agent execution trace can be written",
+    severity: "warning",
+    passed: missingTraceTables.length === 0 && unwritable.length === 0,
+    detail:
+      missingTraceTables.length > 0
+        ? `Missing table(s): ${missingTraceTables.join(", ")}.`
+        : unwritable.length > 0
+          ? `The application role cannot INSERT into ${unwritable.join(", ")}.`
+          : "Both tables exist and the application role can insert into them.",
+    remedy:
+      "Run the migrations, then GRANT INSERT ON agent_runs, agent_steps TO harmony_app. Without " +
+      "this, every evaluation still completes and scores normally, but no execution trace is " +
+      "recorded: GET /v1/evaluations/:id/trace returns nothing and there is no record of which " +
+      "agent produced which finding.",
+  });
+
   const blockers = checks.filter((c) => c.severity === "blocker" && !c.passed).length;
   const warnings = checks.filter((c) => c.severity === "warning" && !c.passed).length;
   return { checks, blockers, warnings, safeToProceed: blockers === 0 };
