@@ -148,11 +148,18 @@ the payload is not.
 
 ```http
 GET /health         → liveness. No auth.
+GET /health/live    → the same thing, under the name most orchestrators expect.
 GET /health/ready   → database and provider state. No auth.
 ```
 
-Use `/health` for a load balancer and `/health/ready` to decide whether to send
-work.
+Use `/health` (or `/health/live`, which is the same handler) for a load
+balancer, and `/health/ready` to decide whether to send work.
+
+The two are deliberately different. Liveness says the process is up; readiness
+says it can do work, which means the database answers. Point a load balancer at
+readiness and a momentary database blip rolls back a deployment that was fine;
+point a deploy gate at liveness and traffic goes to a process that cannot
+serve it.
 
 ### Register an organization
 
