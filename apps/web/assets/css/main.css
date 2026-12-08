@@ -5035,3 +5035,496 @@ body[data-cal-open="true"] {
     color: #000;
   }
 }
+
+/* ===================================================================
+   Agent catalogue, architecture diagram and status table
+   =================================================================== */
+
+/* The catalogue is a list of disclosures rather than a grid of cards. Ten
+   agents each with seven labelled attributes is far too much text to show at
+   once, and a grid of truncated cards hides exactly the detail the page exists
+   to publish. Collapsed, the summary row carries the three things needed to
+   scan the set: name, identifier, and the dimension and weight it owns. */
+.agent-group {
+  margin-top: clamp(34px, 4.5vw, 56px);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--sf-rule, var(--border));
+  color: var(--sf-accent, var(--gold));
+}
+
+.agents {
+  display: grid;
+  gap: 2px;
+  margin-top: 18px;
+}
+
+.agent {
+  background: var(--navy-900);
+  border-left: 2px solid transparent;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.section--mid .agent {
+  background: var(--navy-800);
+}
+
+.agent[open] {
+  border-left-color: var(--gold);
+}
+
+.agent--coord[open] {
+  border-left-color: var(--steel);
+}
+
+.agent > summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 18px;
+  align-items: baseline;
+  padding: clamp(18px, 2vw, 24px) clamp(16px, 2vw, 28px);
+  cursor: pointer;
+  list-style: none;
+}
+
+.agent > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The caret is drawn rather than typed: a text arrow inherits the heading font
+   and sits off the baseline at every size. */
+.agent > summary::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 1;
+  width: 9px;
+  height: 9px;
+  align-self: center;
+  border-right: 1.5px solid var(--sf-accent, var(--gold));
+  border-bottom: 1.5px solid var(--sf-accent, var(--gold));
+  transform: rotate(45deg);
+  transition: transform var(--dur) var(--ease);
+}
+
+.agent[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.agent > summary:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+.agent-name {
+  grid-column: 1;
+  font-family: var(--font-display);
+  font-size: clamp(1.02rem, 1.5vw, 1.2rem);
+  color: var(--sf-fg, var(--foreground));
+}
+
+.agent-meta {
+  grid-column: 1;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--sf-fg-2, var(--muted-foreground));
+}
+
+.agent-meta code {
+  background: none;
+  padding: 0;
+  color: var(--sf-mark, var(--gold));
+}
+
+.agent-flag {
+  grid-column: 1;
+  justify-self: start;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border: 1px solid var(--sf-rule, var(--border));
+  color: var(--sf-fg-2, var(--muted-foreground));
+}
+
+.agent-flag--req {
+  border-color: var(--border-gold-strong);
+  color: var(--gold-light);
+}
+
+.agent-flag--gate {
+  border-color: rgba(69, 101, 138, 0.8);
+  color: var(--on-slate-2);
+}
+
+.agent-body {
+  padding: 0 clamp(16px, 2vw, 28px) clamp(22px, 2.6vw, 30px);
+}
+
+.agent-body dl {
+  margin: 0;
+  display: grid;
+  gap: 2px 28px;
+  border-top: 1px solid var(--sf-rule, var(--border));
+  padding-top: 18px;
+}
+
+.agent-body dt {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sf-accent, var(--gold));
+  margin-top: 14px;
+}
+
+.agent-body dt:first-of-type {
+  margin-top: 0;
+}
+
+.agent-body dd {
+  margin: 4px 0 0;
+  max-width: var(--measure);
+  color: var(--sf-fg-2, var(--muted-foreground));
+  font-size: 0.94rem;
+  line-height: 1.62;
+}
+
+.agent-body dd strong,
+.agent-body dd em {
+  color: var(--sf-fg, var(--foreground));
+}
+
+.agent-body dd code {
+  font-size: 0.82em;
+  color: var(--sf-mark, var(--gold));
+}
+
+@media (min-width: 860px) {
+  .agent > summary {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 20px;
+  }
+  .agent-name { grid-column: 1; }
+  .agent-meta { grid-column: 2; }
+  .agent-flag { grid-column: 3; margin-top: 0; }
+  .agent > summary::after { grid-column: 4; }
+  .agent-body dl {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+  .agent-body dt { margin-top: 0; padding-top: 14px; }
+  .agent-body dt:first-of-type { padding-top: 0; }
+  .agent-body dd { margin-top: 0; padding-top: 14px; }
+  .agent-body dd:first-of-type { padding-top: 0; }
+}
+
+/* --- Architecture diagram ------------------------------------------------
+   Laid out in HTML rather than drawn as SVG on purpose: the agent names are
+   the content, and SVG text either shrinks to illegibility on a phone or needs
+   a second mobile drawing to maintain. This reflows. */
+.arch {
+  margin: clamp(30px, 4vw, 48px) 0 0;
+}
+
+.arch-stage {
+  display: grid;
+  gap: 2px;
+  background: var(--navy-800);
+  border: 1px solid var(--sf-rule, var(--border));
+  padding: clamp(18px, 2.2vw, 28px);
+}
+
+@media (min-width: 900px) {
+  .arch-stage:not(.arch-stage--single) {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .arch-label { grid-column: 1 / -1; }
+}
+
+.arch-label {
+  margin: 0 0 14px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.arch-call {
+  border: 1px dashed var(--border-gold-strong);
+  padding: clamp(14px, 1.8vw, 20px);
+}
+
+.arch-aside {
+  border: 1px solid var(--sf-rule, var(--border));
+  padding: clamp(14px, 1.8vw, 20px);
+}
+
+.arch-call-head,
+.arch-aside-head {
+  margin: 0 0 12px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+}
+
+.arch-aside-head {
+  color: var(--on-slate-2);
+}
+
+.arch-nodes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.arch-node {
+  font-size: 0.82rem;
+  padding: 7px 12px;
+  background: var(--navy-900);
+  border: 1px solid var(--sf-rule, var(--border));
+  color: var(--sf-fg, var(--foreground));
+}
+
+.arch-node--req {
+  border-color: var(--border-gold-strong);
+}
+
+.arch-node--opinion {
+  border-style: dashed;
+  color: var(--sf-fg-2, var(--muted-foreground));
+}
+
+.arch-node--computed,
+.arch-node--gate {
+  border-color: rgba(69, 101, 138, 0.9);
+}
+
+.arch-call-note {
+  margin: 12px 0 0;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  color: var(--sf-fg-2, var(--muted-foreground));
+  max-width: 52ch;
+}
+
+/* A vertical rule with a centred label, so the stages read as a sequence
+   rather than three unrelated panels. */
+.arch-arrow {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 14px 0;
+  position: relative;
+}
+
+.arch-arrow::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto;
+  left: 50%;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, var(--border-gold-strong), transparent);
+}
+
+.arch-arrow span {
+  position: relative;
+  background: var(--navy-900);
+  padding: 4px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.section--mid .arch-arrow span {
+  background: var(--navy-800);
+}
+
+.arch-ends {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sf-rule, var(--border));
+}
+
+.arch-end {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  border: 1px solid var(--sf-rule, var(--border));
+  color: var(--sf-fg-2, var(--muted-foreground));
+}
+
+.arch-end--gold {
+  border-color: var(--border-gold-strong);
+  color: var(--gold-light);
+}
+
+.arch figcaption {
+  margin-top: clamp(16px, 2vw, 22px);
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--sf-fg-2, var(--muted-foreground));
+  max-width: var(--measure);
+}
+
+/* --- Status table -------------------------------------------------------- */
+.status-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: clamp(18px, 2.4vw, 28px);
+  font-size: 0.92rem;
+}
+
+.status-table th,
+.status-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 16px 20px 16px 0;
+  border-bottom: 1px solid var(--sf-rule, var(--border));
+}
+
+.status-table thead th {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sf-accent, var(--gold));
+  padding-bottom: 10px;
+  font-weight: 400;
+}
+
+.status-table tbody th {
+  font-weight: 500;
+  color: var(--sf-fg, var(--foreground));
+  min-width: 15rem;
+}
+
+.status-table td {
+  color: var(--sf-fg-2, var(--muted-foreground));
+  line-height: 1.6;
+}
+
+.status-table td strong {
+  color: var(--sf-fg, var(--foreground));
+}
+
+.st {
+  display: inline-block;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 5px 10px;
+  border: 1px solid currentcolor;
+}
+
+.st--on { color: var(--success); }
+.st--part { color: var(--gold-light); }
+.st--off { color: var(--destructive-text); }
+
+/* An editorial aside on a dark surface.
+   Distinct from .note, which is a clinical document specimen rendered on paper
+   — using that for commentary makes the page's own voice look like a quoted
+   artefact, and puts a white box in the middle of the navy spine. */
+.callout {
+  margin-top: clamp(22px, 2.6vw, 32px);
+  padding: clamp(16px, 2vw, 22px) clamp(18px, 2.2vw, 26px);
+  border-left: 2px solid var(--sf-accent, var(--gold));
+  background: linear-gradient(90deg, rgba(212, 175, 55, 0.055), transparent 62%);
+  max-width: 76ch;
+}
+
+.callout p {
+  margin: 0;
+  color: var(--sf-fg-2, var(--muted-foreground));
+  font-size: 0.95rem;
+  line-height: 1.68;
+}
+
+.callout p + p {
+  margin-top: 12px;
+}
+
+.callout strong {
+  color: var(--sf-fg, var(--foreground));
+  font-weight: 500;
+}
+
+.callout-head {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sf-accent, var(--gold));
+}
+
+.agent-group-note {
+  margin: 14px 0 0;
+  max-width: var(--measure);
+  color: var(--sf-fg-2, var(--muted-foreground));
+  font-size: 0.94rem;
+  line-height: 1.62;
+}
+
+/* The collapsed rows need a visible division or ten agents read as one block
+   of loose text. A hairline between rows, and a hover that lifts the row,
+   so the set is scannable before anything is expanded. */
+.agents .agent + .agent {
+  border-top: 1px solid var(--sf-rule, var(--border));
+}
+
+.agent:hover:not([open]) {
+  background: rgba(212, 175, 55, 0.045);
+  border-left-color: var(--border-gold-strong);
+}
+
+.agent[open] {
+  background: rgba(10, 19, 37, 0.55);
+}
+
+.section--mid .agent[open] {
+  background: rgba(10, 19, 37, 0.42);
+}
+
+/* The caret was inheriting the surface accent and disappearing against navy at
+   rest. It needs to read as an affordance when the row is closed. */
+.agent > summary::after {
+  border-right-color: var(--muted-foreground);
+  border-bottom-color: var(--muted-foreground);
+}
+
+.agent:hover > summary::after,
+.agent[open] > summary::after {
+  border-right-color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+
+/* --border is 1.2:1 against navy-800 — correct for a structural edge, too faint
+   for the division between ten rows a reader is meant to scan. */
+.agents .agent + .agent {
+  border-top-color: rgba(233, 237, 245, 0.1);
+}
+
+/* Knowledge-source tokens are reference, not emphasis. In gold a whole line of
+   them outweighs the sentence above it. */
+.agent-body dd code {
+  color: var(--on-slate-2);
+}

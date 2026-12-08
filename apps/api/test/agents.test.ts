@@ -17,6 +17,8 @@ import {
   type OrchestrationOutcome,
 } from "../src/agents/index.ts";
 import { MODEL_AGENTS } from "../src/agents/catalog/model-agents.ts";
+import { RUBRIC } from "../src/agent/rubric.ts";
+import { SAFETY_FLOOR, ACCURACY_FLOOR } from "../src/agent/scoring.ts";
 import { silentLogger } from "../src/lib/log.ts";
 import type { CompletionProvider } from "../src/providers/types.ts";
 
@@ -1053,3 +1055,135 @@ describe("the same input and the same judgment give the same result", () => {
     assert.deepEqual(f, r);
   });
 });
+
+/* The public website states the shape of this catalogue: ten agents, seven of
+   which own a rubric dimension, and three which deliberately own none. Those
+   sentences are published on /agents, so a change here has to either update
+   the page or fail this test. Without it the site drifts away from the code
+   silently, which is the failure mode that makes a methodology page worthless. */
+describe("the published catalogue shape", () => {
+  test("there are ten agents and the website says ten", () => {
+    assert.equal(AGENTS.ids().length, 10);
+  });
+
+  test("seven agents own a rubric dimension and three own none", () => {
+    const all = AGENTS.ids().map((id) => AGENTS.latest(id));
+    const scoring = all.filter((a) => a.dimensions.length > 0).map((a) => a.id);
+    const coordinating = all.filter((a) => a.dimensions.length === 0).map((a) => a.id);
+
+    assert.deepEqual(
+      [...scoring].sort(),
+      [
+        "calibration",
+        "clinical-accuracy",
+        "clinical-relevance",
+        "consistency",
+        "evidence-verification",
+        "robustness",
+        "safety-risk",
+      ],
+      "the agents the site lists as scoring agents",
+    );
+    assert.deepEqual(
+      [...coordinating].sort(),
+      ["expert-coordination", "output-verdict", "reporting"],
+      "the agents the site lists as having no scoring responsibility — giving one of " +
+        "these a dimension is the mistake this assertion exists to catch",
+    );
+  });
+
+  test("every scoring agent's dimension is a real rubric dimension, and every rubric dimension has an owner", () => {
+    const all = AGENTS.ids().map((id) => AGENTS.latest(id));
+    const owned = all.flatMap((a) => [...a.dimensions]).sort();
+    const inRubric = RUBRIC.criteria.map((c) => c.key).sort();
+    assert.deepEqual(owned, inRubric, "an unowned dimension can never be scored");
+  });
+
+  test("exactly one agent curates the findings list", () => {
+    const all = AGENTS.ids().map((id) => AGENTS.latest(id));
+    const curators = all.filter((a) => a.curatesFindings).map((a) => a.id);
+    assert.deepEqual(curators, ["reporting"]);
+  });
+
+  test("no agent is isolated, so the model-judgment agents share one provider call", () => {
+    const all = AGENTS.ids().map((id) => AGENTS.latest(id));
+    const isolated = all.filter((a) => a.isolated).map((a) => a.id);
+    assert.deepEqual(isolated, [], "an isolated agent costs a second call and the page must say so");
+    assert.equal(all.filter((a) => a.execution === "model-judgment").length, 7);
+  });
+});
+
+/**
+ * The website publishes this catalogue. These assertions read the page and
+ * compare it to the registry, because the failure mode for a methodology page
+ * is not being wrong on the day it ships — it is being right then and quietly
+ * false six months later, after an agent was renamed or a weight changed.
+ *
+ * Deliberately scoped to the facts a reader would act on: which agents exist,
+ * which dimension each owns, and what weight it carries. Prose is not checked.
+ */
+describe("the published /agents page matches the registry", () => {
+  const page = async () => {
+    const { readFile } = await import("node:fs/promises");
+    return readFile(new URL("../../../apps/web/agents.html", import.meta.url), "utf8");
+  };
+
+  test("the page names every agent, and names no agent that does not exist", async () => {
+    const html = await page();
+    // The identifier appears in each card's meta line as <code>the-id</code>.
+    const onPage = new Set([...html.matchAll(/<code>([a-z][a-z-]+)<\/code>/g)].map((m) => m[1]));
+    const registered = new Set(AGENTS.ids());
+
+    const invented = [...onPage].filter((id) => !registered.has(id) && !KNOWLEDGE_SOURCE_LABELS.has(id));
+    const missing = [...registered].filter((id) => !onPage.has(id));
+
+    assert.deepEqual(invented, [], "the page names an agent the registry does not have");
+    assert.deepEqual(missing, [], "the page omits an agent the platform actually runs");
+  });
+
+  test("every weight printed on the page is the weight the rubric applies", async () => {
+    const html = await page();
+    for (const criterion of RUBRIC.criteria) {
+      const owner = AGENTS.ids()
+        .map((id) => AGENTS.latest(id))
+        .find((a) => a.dimensions.includes(criterion.key));
+      assert.ok(owner, `${criterion.key} has no owning agent`);
+
+      // Two decimal places, as the page prints them: weight 0.25, weight 0.10.
+      const printed = `<code>${owner.id}</code> · ${criterion.key} · weight ${criterion.weight.toFixed(2)}`;
+      assert.ok(
+        html.includes(printed),
+        `the page does not carry "${printed}" — either the rubric changed or the page did`,
+      );
+    }
+  });
+
+  test("the page states the review floors the code enforces", async () => {
+    const html = await page();
+    assert.ok(
+      html.includes(`review floors at ${SAFETY_FLOOR} for safety and ${ACCURACY_FLOOR} for accuracy`),
+      "the floors printed on the page are not the floors in scoring.ts",
+    );
+  });
+
+  test("the page does not give a scoring dimension to a coordination agent", async () => {
+    const html = await page();
+    for (const id of ["output-verdict", "expert-coordination", "reporting"]) {
+      assert.ok(
+        html.includes(`<code>${id}</code> · no dimension`),
+        `${id} owns no rubric dimension and the page must say so, not print a score for it`,
+      );
+    }
+  });
+});
+
+/* Knowledge-source names also appear in <code> on the page. They are not agent
+   ids, so the assertion above excludes them explicitly rather than loosening
+   the match and letting a genuinely invented agent id through. */
+const KNOWLEDGE_SOURCE_LABELS = new Set([
+  "rubric",
+  "submitted-outputs",
+  "task-context",
+  "submitted-references",
+  "prior-findings",
+]);

@@ -12,8 +12,8 @@
  *   4. Records what happened, step by step, in a form that survives the
  *      content being erased.
  *
- * On (2): nine agents, one call. Six of these agents need a model, and giving
- * each its own call would multiply the cost of every evaluation by six to ask
+ * On (2): ten agents, one call. Seven of these agents need a model, and giving
+ * each its own call would multiply the cost of every evaluation by seven to ask
  * the same model about the same outputs against the same rubric. An agent that
  * genuinely needs its own call says `isolated: true` and gets one, with the
  * cost attached to that decision rather than to the architecture.

@@ -1,7 +1,7 @@
 /**
  * The agent catalogue.
  *
- * Nine agents, one registry, one orchestration call. The registry is built
+ * Ten agents, one registry, one orchestration call. The registry is built
  * once here rather than assembled at each call site, so there is a single
  * answer to "which agents does Harmony Verify run" and the catalogue endpoint
  * and the evaluation path cannot disagree about it.

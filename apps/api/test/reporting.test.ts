@@ -744,6 +744,39 @@ describe("the report is assembled, not generated", () => {
     );
   });
 
+  /**
+   * The same constraint, one layer up: the three deterministic agents.
+   *
+   * `calibration` computes a Brier score, `expert-coordination` decides
+   * escalation from findings, and `reporting` assembles the findings list. None
+   * of them is a judgement call, and a provider import in this module would
+   * make one of them silently become one. The public /agents page states that
+   * the reporting agent reaches no model, so this is what makes that true.
+   */
+  test("the deterministic agents reach no model provider", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const text = await readFile(new URL("../src/agents/catalog/deterministic.ts", import.meta.url), "utf8");
+
+    assert.ok(
+      /id: "reporting"/.test(text) && /id: "expert-coordination"/.test(text) && /id: "calibration"/.test(text),
+      "expected all three deterministic agents in this module — the assertion below is scoped to it",
+    );
+
+    const routes = [
+      [/from\s+"[^"]*providers\//, "imports a provider adapter"],
+      [/from\s+"[^"]*agents\/orchestrator/, "imports the orchestrator"],
+      [/\.complete\s*\(/, "calls .complete()"],
+    ] as const;
+
+    const offences = routes.filter(([re]) => re.test(text)).map(([, why]) => why);
+    assert.deepEqual(
+      offences,
+      [],
+      `the deterministic agents must not reach a model: ${offences.join(", ")}. Their results are ` +
+        `computed from the rubric and from findings the panel already produced.`,
+    );
+  });
+
   test("the PDF engine has no third-party dependency", async () => {
     const { readFile } = await import("node:fs/promises");
     const text = await readFile(
