@@ -66,7 +66,14 @@
   color: var(--foreground);
   overflow: hidden;
 }
-.hv-stage--tall { padding: clamp(2rem, 5vw, 4.5rem) 0 clamp(2.5rem, 6vw, 5rem); }
+/* The site header is position:fixed at --nav-h, so a stage that is the first
+   thing on a page has to clear it or its eyebrow sits under the logo. Measured:
+   the eyebrow was landing at 64px with a 68px nav. */
+.hv-stage--tall { padding: clamp(1.5rem, 4vw, 3rem) 0 clamp(2.5rem, 6vw, 5rem); }
+
+/* Only the marketing pages carry the fixed header; the workspace is body.app
+   and has its own slim bar, so it must not pay for clearance it does not need. */
+body:not(.app) .hv-stage--tall { padding-top: calc(var(--nav-h, 68px) + clamp(1.5rem, 4vw, 3rem)); }
 
 .hv-wrap {
   width: min(1240px, calc(100% - 2rem));
@@ -561,3 +568,18 @@
   font: 500 0.875rem/1 var(--font-sans, system-ui, sans-serif);
 }
 .hv-topnav a:hover { background: rgba(255, 255, 255, 0.06); color: var(--foreground); }
+
+/* ========================================================= Adam's head == */
+
+/* The Adam hero was built when the page was an explanation of a product that
+   did not exist yet, so the lockup and the headline filled the first screen.
+   There is a working verifier directly below it now, and a visitor should
+   reach it without scrolling past a poster.
+   
+   A two-column grid was the first attempt and it was worse: the left column
+   ran out of content and left a tall void beside the body text. One column,
+   smaller, is the right answer. The artwork itself is untouched. */
+.adam-head .adam-lockup img { height: clamp(96px, 10vw, 124px); }
+.adam-head .adam-lockup { margin-bottom: clamp(14px, 1.6vw, 18px); }
+.adam-head h1 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); line-height: 1.1; margin-bottom: 0.6rem; }
+.adam-head .lede { max-width: 46rem; font-size: clamp(0.95rem, 1.35vw, 1.0625rem); }

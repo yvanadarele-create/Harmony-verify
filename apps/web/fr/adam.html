@@ -99,40 +99,6 @@
 
 <main id="main">
 
-  <section class="page-head adam-head field">
-    <div class="wrap">
-      <!-- The supplied Adam artwork, unmodified. adam-mark.webp is the same
-           file cropped square for small contexts; neither was redrawn. -->
-      <figure class="adam-lockup">
-        <img src="../assets/img/adam-lockup.webp" width="1312" height="1199"
-             alt="Adam — a chrome robot head with rabbit ears and an antenna, above the word ADAM">
-      </figure>
-
-      <p class="adam-status" role="status">
-        <span class="adam-status-dot" aria-hidden="true"></span>
-        Images: working now · Video, audio and claims: not built
-      </p>
-
-      <h1>Des preuves sur les contenus numériques, rapportées honnêtement.</h1>
-      <p class="lede">
-        Adam examines a file or a claim and tells you what the evidence actually supports —
-        that something shows signs of manipulation, that it shows signs of being generated,
-        or that there is not enough evidence to say either. That third answer is the one most
-        tools will not give you, and it is the one that makes the other two worth reading.
-      </p>
-
-      <div class="callout callout--adam">
-        <p>
-          <strong>Adam does not tell you whether something is real.</strong> No available
-          technology can do that reliably across the kinds of content people actually send each
-          other, and a product that claims otherwise is selling a confidence it does not have.
-          Adam reports indicators, says how strong they are, and says plainly where it cannot
-          help.
-        </p>
-      </div>
-    </div>
-  </section>
-
   <!-- Adam, the product. Everything below this point is driven by the live
        /v1/adam API: the categories come from its capabilities endpoint, the
        verdict and every signal come from a real verification, and nothing is
@@ -140,8 +106,14 @@
   <section class="hv-stage hv-stage--tall" id="app">
     <div class="hv-wrap">
       <div class="hv-panel">
-        <p class="hv-eyebrow" id="adam-conn" aria-live="polite">Checking Adam…</p>
-        <h2 style="margin:0 0 1rem;font-size:1.5rem;text-align:center">What would you like to verify?</h2>
+        <div style="display:flex;align-items:center;gap:.9rem;margin-bottom:1rem">
+          <img src="../assets/img/adam-mark.webp" width="52" height="52" alt=""
+               style="border-radius:14px;flex:0 0 auto">
+          <div>
+            <p class="hv-eyebrow" id="adam-conn" aria-live="polite" style="margin:0">Checking Adam…</p>
+            <h2 style="margin:.1rem 0 0;font-size:1.4rem">What would you like to verify?</h2>
+          </div>
+        </div>
 
         <div class="hv-cats" id="adam-cats" role="group" aria-label="What kind of content"></div>
 
@@ -175,6 +147,41 @@
       <div class="hv-panel" style="margin-top:1rem">
         <p class="hv-eyebrow">Your verification history</p>
         <div id="adam-history">Sign in to keep a history.</div>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="page-head adam-head field">
+    <div class="wrap">
+      <!-- The supplied Adam artwork, unmodified. adam-mark.webp is the same
+           file cropped square for small contexts; neither was redrawn. -->
+      <figure class="adam-lockup">
+        <img src="../assets/img/adam-lockup.webp" width="1312" height="1199"
+             alt="Adam — a chrome robot head with rabbit ears and an antenna, above the word ADAM">
+      </figure>
+
+      <p class="adam-status" role="status">
+        <span class="adam-status-dot" aria-hidden="true"></span>
+        Images: working now · Video, audio and claims: not built
+      </p>
+
+      <h1>Des preuves sur les contenus numériques, rapportées honnêtement.</h1>
+      <p class="lede">
+        Adam examines a file or a claim and tells you what the evidence actually supports —
+        that something shows signs of manipulation, that it shows signs of being generated,
+        or that there is not enough evidence to say either. That third answer is the one most
+        tools will not give you, and it is the one that makes the other two worth reading.
+      </p>
+
+      <div class="callout callout--adam">
+        <p>
+          <strong>Adam does not tell you whether something is real.</strong> No available
+          technology can do that reliably across the kinds of content people actually send each
+          other, and a product that claims otherwise is selling a confidence it does not have.
+          Adam reports indicators, says how strong they are, and says plainly where it cannot
+          help.
+        </p>
       </div>
     </div>
   </section>

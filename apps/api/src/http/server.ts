@@ -30,7 +30,16 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
 }
 
 /** Paths that never attempt authentication, so a health probe costs no query. */
-const UNAUTHENTICATED = new Set(["/health", "/health/ready", "/v1/auth/register", "/v1/auth/session"]);
+const UNAUTHENTICATED = new Set([
+  "/health",
+  "/health/ready",
+  "/v1/auth/register",
+  "/v1/auth/session",
+  // What Adam can do and what it costs. Public product facts, already on the
+  // website; the Adam page renders its categories from this, and a visitor
+  // who is not signed in should see them rather than a 401.
+  "/v1/adam/capabilities",
+]);
 
 export function createRequestHandler(deps: Deps, router = buildRouter(deps)) {
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

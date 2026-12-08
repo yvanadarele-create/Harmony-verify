@@ -500,5 +500,37 @@ describeDb("Adam API against PostgreSQL", () => {
       const res = await fetch(`${base}/v1/adam/usage`);
       assert.equal(res.status, 401);
     });
+
+    /**
+     * Capabilities is the one open route, and it is open on purpose: the
+     * website's Adam page renders its categories from it, and a visitor who
+     * has not signed in should see what Adam can do rather than an
+     * authentication error. It carries no tenant data.
+     */
+    test("capabilities is readable without a credential", async () => {
+      const res = await fetch(`${base}/v1/adam/capabilities`);
+      assert.equal(res.status, 200);
+      const body = (await res.json()) as { data: { modalities: unknown[]; pricing: { collection: string } } };
+      assert.ok(Array.isArray(body.data.modalities));
+      assert.equal(body.data.pricing.collection, "not-active");
+    });
+
+    /**
+     * A guard on the exemption above. Opening one route must not open the
+     * others, and the ones that would expose a customer's own verifications
+     * are the ones that matter.
+     */
+    test("GUARD: opening capabilities did not open anything else", async () => {
+      for (const path of ["/v1/adam/verifications", "/v1/adam/usage"]) {
+        const res = await fetch(`${base}${path}`);
+        assert.equal(res.status, 401, `${path} must still require a credential`);
+      }
+      const post = await fetch(`${base}/v1/adam/verifications`, {
+        method: "POST",
+        headers: { "content-type": "image/png" },
+        body: GENERATED,
+      });
+      assert.equal(post.status, 401, "submitting must still require a credential");
+    });
   });
 });

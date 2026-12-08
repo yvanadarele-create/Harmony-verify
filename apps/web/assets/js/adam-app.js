@@ -90,6 +90,15 @@
         }).join("<br>") + "</div>");
     }
   }, function (err) {
+    // "Unreachable" was wrong for a 401 and alarming on a public page. The
+    // two cases are different and now say so.
+    if (err && err.status === 401) {
+      conn.textContent = "Sign in to verify content";
+      cats.innerHTML = '<div class="hv-note" style="grid-column:1/-1">' +
+        "Adam needs an account before it will read a file. " +
+        '<a href="workspace.html">Sign in or create one</a>.</div>';
+      return;
+    }
     conn.textContent = "Adam is unreachable — " + (err && err.message ? err.message : "no response");
     cats.innerHTML = '<div class="hv-note hv-note--fail" style="grid-column:1/-1">' +
       "Adam's backend did not answer, so this panel has nothing real to show. It will not " +
@@ -120,7 +129,11 @@
       loadHistory();
     }, function (err) {
       go.disabled = false;
-      out.innerHTML = failure(err, "Adam could not verify this.");
+      out.innerHTML = err && err.status === 401
+        ? '<div class="hv-note" style="margin-top:.9rem"><strong>Sign in first.</strong> ' +
+          "Verifications belong to an organization, so Adam needs an account before it reads a " +
+          'file. <a href="workspace.html">Sign in or create one</a>, then try again.</div>'
+        : failure(err, "Adam could not verify this.");
     });
   });
 

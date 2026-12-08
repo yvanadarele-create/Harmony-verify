@@ -71,8 +71,19 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
    * Served from the same MODALITY_STATUS the verification path reads, so this
    * cannot drift into advertising a capability the detector does not have.
    */
+  /*
+   * Deliberately open, unlike every other route here.
+   *
+   * This answers "what can Adam do, and what does it cost" — the detector
+   * version, which modalities are built, the upload limit, what the four
+   * outcomes mean and what the product does not establish. All of it is
+   * published on the website already. Requiring a credential meant a visitor
+   * on the Adam page was shown an authentication error where the list of
+   * capabilities should be, which is both unhelpful and the kind of thing
+   * that makes a product look broken. It carries no tenant data, so there is
+   * nothing here for a credential to protect.
+   */
   router.get("/v1/adam/capabilities", (ctx) => {
-    requirePrincipal(ctx.principal as never);
     sendData(ctx.res, 200, {
       detectorVersion: DETECTOR_VERSION,
       modalities: Object.entries(MODALITY_STATUS).map(([kind, status]) => ({

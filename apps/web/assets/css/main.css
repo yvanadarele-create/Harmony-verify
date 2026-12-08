@@ -575,7 +575,7 @@ p {
 /* :not(.btn) because these rules are more specific than the button ones and
    would otherwise repaint a nav CTA in link colour and draw the hover
    underline through it. */
-.nav-links a:not(.btn) {
+.nav-links a:not(.btn):not(.hv-btn) {
   position: relative;
   text-decoration: none;
   font-size: 0.844rem;
@@ -589,7 +589,7 @@ p {
   text-decoration: none;
 }
 
-.nav-links a:not(.btn)::after {
+.nav-links a:not(.btn):not(.hv-btn)::after {
   content: "";
   position: absolute;
   left: 0;
@@ -602,13 +602,13 @@ p {
   transition: transform 0.28s var(--ease);
 }
 
-.nav-links a:not(.btn):hover,
-.nav-links a:not(.btn)[aria-current="page"] {
+.nav-links a:not(.btn):not(.hv-btn):hover,
+.nav-links a:not(.btn):not(.hv-btn)[aria-current="page"] {
   color: var(--text);
 }
 
-.nav-links a:not(.btn):hover::after,
-.nav-links a:not(.btn)[aria-current="page"]::after {
+.nav-links a:not(.btn):not(.hv-btn):hover::after,
+.nav-links a:not(.btn):not(.hv-btn)[aria-current="page"]::after {
   transform: scaleX(1);
 }
 
@@ -2383,7 +2383,7 @@ td:first-child {
     padding-top: 10px;
   }
 
-  .nav-links a:not(.btn) {
+  .nav-links a:not(.btn):not(.hv-btn) {
     display: block;
     padding: 15px 0;
     font-size: 0.938rem;
@@ -2414,7 +2414,7 @@ td:first-child {
       padding-bottom: 4px;
     }
 
-    .nav-links a:not(.btn) {
+    .nav-links a:not(.btn):not(.hv-btn) {
       padding: 10px 0;
     }
 
@@ -3741,7 +3741,7 @@ body[data-consent-open="true"] {
 
 /* Driven by the contract rather than by surface name, so each of these also
    comes out right inside an island that re-declares it. */
-.surface a:not(.btn) {
+.surface a:not(.btn):not(.hv-btn) {
   color: var(--sf-accent);
 }
 
@@ -5834,7 +5834,7 @@ body[data-cal-open="true"] {
     transition-delay: 0s;
   }
 
-  .nav-links .nav-sub a:not(.btn) {
+  .nav-links .nav-sub a:not(.btn):not(.hv-btn) {
     display: block;
     padding: 9px 18px;
     white-space: nowrap;
@@ -5842,12 +5842,12 @@ body[data-cal-open="true"] {
 
   /* The underline sweep belongs to the top-level row; inside the panel it
      reads as an underlined paragraph rather than a hover state. */
-  .nav-links .nav-sub a:not(.btn)::after {
+  .nav-links .nav-sub a:not(.btn):not(.hv-btn)::after {
     display: none;
   }
 
-  .nav-links .nav-sub a:not(.btn):hover,
-  .nav-links .nav-sub a:not(.btn):focus-visible {
+  .nav-links .nav-sub a:not(.btn):not(.hv-btn):hover,
+  .nav-links .nav-sub a:not(.btn):not(.hv-btn):focus-visible {
     background: rgba(212, 175, 55, 0.09);
     color: var(--gold-light);
   }
@@ -5905,7 +5905,7 @@ body[data-cal-open="true"] {
 }
 
 @media (min-width: 1401px) {
-  .nav-links .nav-sub a:not(.btn) {
+  .nav-links .nav-sub a:not(.btn):not(.hv-btn) {
     display: flex;
     align-items: center;
     gap: 11px;
