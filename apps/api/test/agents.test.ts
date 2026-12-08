@@ -1187,3 +1187,45 @@ const KNOWLEDGE_SOURCE_LABELS = new Set([
   "submitted-references",
   "prior-findings",
 ]);
+
+/**
+ * Internal business-intelligence agents are specified in
+ * INTERNAL-INTELLIGENCE.md and are not customer-facing. The registry below is
+ * what the catalogue endpoint serves and what the evaluation path runs, so an
+ * internal agent appearing in it would be exposed to customers by the act of
+ * registering it.
+ *
+ * Written before any internal agent exists, deliberately. A boundary added
+ * after the first thing crosses it is a cleanup; added before, it is a
+ * constraint on how the first one gets built.
+ */
+describe("internal agents stay out of the customer-facing registry", () => {
+  test("no registered agent carries the internal- prefix", () => {
+    const internal = AGENTS.ids().filter((id) => id.startsWith("internal-"));
+    assert.deepEqual(
+      internal,
+      [],
+      `${internal.join(", ")} is registered in the public catalogue. Internal intelligence ` +
+        `agents belong in their own registry under src/internal/, not this one — this registry ` +
+        `is what /v1 serves and what evaluations run.`,
+    );
+  });
+
+  test("every registered agent is one the public page documents", () => {
+    // The catalogue is small and public. Anything added to it is published, so
+    // adding an agent means updating apps/web/agents.html in the same change.
+    const expected = [
+      "calibration",
+      "clinical-accuracy",
+      "clinical-relevance",
+      "consistency",
+      "evidence-verification",
+      "expert-coordination",
+      "output-verdict",
+      "reporting",
+      "robustness",
+      "safety-risk",
+    ];
+    assert.deepEqual([...AGENTS.ids()].sort(), expected);
+  });
+});
