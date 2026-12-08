@@ -31,7 +31,8 @@ import { printPreflight, runPreflight } from "./preflight.ts";
 import { createProvider } from "../providers/index.ts";
 import { findModelProfile } from "./repositories.ts";
 import { runDetection, measureAgainstReviews } from "../validation/run.ts";
-import { renderDetectionReport, renderReviewReport } from "../validation/report.ts";
+import { runReliability } from "../validation/reliability.ts";
+import { renderDetectionReport, renderReviewReport, renderReliabilityReport } from "../validation/report.ts";
 import { onboardPilot, pilotStatus } from "./pilot.ts";
 import {
   seedValidationDataset,
@@ -313,6 +314,51 @@ async function main(): Promise<void> {
         // A missed planted defect is information, not a command failure: the
         // point of the run is to find out. Only an unmeasurable dataset is.
         if (!run.result.measured) exitCode = 1;
+        break;
+      }
+
+      case "validation:reliability": {
+        /* Does the panel behave the same way twice, and does it call a human
+           when one is needed?
+
+           `validation:detect` answers whether a planted defect is found.
+           This answers the questions that one cannot: run-to-run stability,
+           escalation recall, whether the panel contradicted itself, and
+           whether every version needed to reconstruct a run was recorded.
+
+           It runs each case several times, so against a real provider it
+           costs several times what a detection run costs. --repeats and
+           --limit are there to keep a first run cheap. With AI_PROVIDER=mock
+           it spends nothing and measures nothing about a model, and the
+           report says so in its first paragraph. */
+        const provider = createProvider(config);
+        const rates = await db.withSystem(async (tx) => {
+          const profile = await findModelProfile(tx, provider.name, provider.model);
+          return {
+            inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
+            outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
+          };
+        });
+        const limitArg = process.argv.find((a) => a.startsWith("--limit="));
+        const repeatsArg = process.argv.find((a) => a.startsWith("--repeats="));
+        const setArg = process.argv.find((a) => a.startsWith("--set="))?.slice("--set=".length);
+        if (setArg && !["discharge", "mixed", "both"].includes(setArg)) {
+          throw new Error(`--set must be discharge, mixed or both; got "${setArg}".`);
+        }
+        const run = await runReliability({
+          provider,
+          rates,
+          log,
+          limit: limitArg ? Number.parseInt(limitArg.slice("--limit=".length), 10) : undefined,
+          repeats: repeatsArg ? Number.parseInt(repeatsArg.slice("--repeats=".length), 10) : undefined,
+          dataset: (setArg as "discharge" | "mixed" | "both" | undefined) ?? "both",
+        });
+        renderReliabilityReport(run, (text) => void process.stdout.write(text));
+        /* An unstable case is a finding, not a command failure — reporting it
+           is the job. A run that could not record the versions needed to
+           reconstruct it is a failure, because then nothing it says can be
+           checked later. */
+        if (!run.reproducibility.complete) exitCode = 1;
         break;
       }
 
