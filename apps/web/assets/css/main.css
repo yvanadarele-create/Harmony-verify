@@ -5856,3 +5856,13 @@ body[data-cal-open="true"] {
     display: none;
   }
 }
+
+/* Two .link-arrow items side by side in a card read as one run of uppercase
+   mono text: same colour, same weight, and 14px of gap is not enough
+   separation once the words are letter-spaced. Inside a card they stack. */
+.card .btn-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 26px;
+}
