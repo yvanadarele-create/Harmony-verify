@@ -5,61 +5,15 @@ import { createHash } from "node:crypto";
 import { parseImage, detectFormat } from "../src/adam/parse/containers.ts";
 import { verifyImage, notYetSupported, MODALITY_STATUS } from "../src/adam/verify.ts";
 
-/* Fixtures are built byte by byte rather than checked in as files, so what
-   each test asserts about a container is visible in the test itself. Nothing
-   below is a real photograph or a real generated image. */
-
-const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
-  // The CRC is not checked by the parser, but a fixture with a wrong one
-  // would be a fixture that no real tool would produce.
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([len, body, crc]);
-}
-
-function crc32(buf: Buffer): number {
-  let c = ~0;
-  for (const byte of buf) {
-    c ^= byte;
-    for (let k = 0; k < 8; k += 1) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return (~c) >>> 0;
-}
-
-const IHDR = pngChunk(
-  "IHDR",
-  Buffer.concat([
-    (() => { const b = Buffer.alloc(4); b.writeUInt32BE(1); return b; })(),
-    (() => { const b = Buffer.alloc(4); b.writeUInt32BE(1); return b; })(),
-    Buffer.from([8, 0, 0, 0, 0]),
-  ]),
-);
-const IEND = pngChunk("IEND", Buffer.alloc(0));
-
-/** A PNG carrying a tEXt record, which is where generators write their traces. */
-function pngWithText(keyword: string, value: string): Buffer {
-  return Buffer.concat([
-    PNG_SIG,
-    IHDR,
-    pngChunk("tEXt", Buffer.concat([Buffer.from(keyword, "latin1"), Buffer.from([0]), Buffer.from(value, "latin1")])),
-    IEND,
-  ]);
-}
-
-function jpegSegment(marker: number, payload: Buffer): Buffer {
-  const len = Buffer.alloc(2);
-  len.writeUInt16BE(payload.length + 2);
-  return Buffer.concat([Buffer.from([0xff, marker]), len, payload]);
-}
-
-function jpegWith(...segments: Buffer[]): Buffer {
-  return Buffer.concat([Buffer.from([0xff, 0xd8]), ...segments, Buffer.from([0xff, 0xda])]);
-}
+import {
+  IEND,
+  IHDR,
+  PNG_SIG,
+  jpegSegment,
+  jpegWith,
+  pngChunk,
+  pngWithText,
+} from "./adam-fixtures.ts";
 
 describe("Adam reads image containers without a dependency", () => {
   test("it identifies the three formats it supports, and refuses everything else", () => {

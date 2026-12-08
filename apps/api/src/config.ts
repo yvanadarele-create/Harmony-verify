@@ -113,6 +113,22 @@ export interface Config {
      *  worker on its first tick after a long outage. */
     purgeBatch: number;
   };
+  adam: {
+    /**
+     * What a verification costs, in cents. Recorded on every verification so
+     * the price is measurable before anything is charged; no customer payment
+     * collection exists in this service, and the database refuses to record a
+     * payment (see migration 020).
+     */
+    basicPriceCents: number;
+    multimediaPriceCents: number;
+    /**
+     * The largest file Adam will read. Deliberately modest: the detector only
+     * reads a file's metadata segments, so a larger upload buys nothing and
+     * costs memory. A refusal names this number.
+     */
+    maxUploadBytes: number;
+  };
 }
 
 export function loadConfig(): Config {
@@ -156,6 +172,11 @@ export function loadConfig(): Config {
       defaultDays: int("RETENTION_DEFAULT_DAYS", 730),
       purgeEnabled: bool("RETENTION_PURGE_ENABLED", true),
       purgeBatch: int("RETENTION_PURGE_BATCH", 100),
+    },
+    adam: {
+      basicPriceCents: int("ADAM_BASIC_PRICE_CENTS", 1000),
+      multimediaPriceCents: int("ADAM_MULTIMEDIA_PRICE_CENTS", 2000),
+      maxUploadBytes: int("ADAM_MAX_UPLOAD_BYTES", 25 * 1024 * 1024),
     },
   };
 }

@@ -56,6 +56,33 @@ export class Conflict extends ApiError {
     super(409, "conflict", message, details);
   }
 }
+
+/**
+ * The upload is larger than the service will read.
+ *
+ * 413 rather than 400, because the request is well formed and the caller's
+ * only useful response is to send something smaller — which a 400 does not
+ * tell them.
+ */
+export class PayloadTooLarge extends ApiError {
+  constructor(message: string) {
+    super(413, "payload_too_large", message);
+  }
+}
+
+/**
+ * The endpoint exists, the request is valid, and the capability is not built.
+ *
+ * Deliberately a distinct code. Adam can read images and cannot yet read
+ * video, audio or a claim, and a customer asking for one of those deserves to
+ * know that the answer is "not built yet" rather than "you did it wrong" —
+ * and must never be handed an invented verdict instead.
+ */
+export class NotImplemented extends ApiError {
+  constructor(message: string, details?: unknown) {
+    super(501, "not_implemented", message, details);
+  }
+}
 export class TooManyRequests extends ApiError {
   readonly retryAfterSeconds: number;
   constructor(retryAfterSeconds: number) {

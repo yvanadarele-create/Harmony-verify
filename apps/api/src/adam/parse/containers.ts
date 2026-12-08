@@ -155,3 +155,109 @@ export function readableText(body: Buffer, limit = 4096): string {
   }
   return out;
 }
+
+/* ========================================================== dimensions == */
+
+export interface Dimensions {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * How large the image claims to be.
+ *
+ * Read from the header rather than by decoding, so a 40-megapixel file costs
+ * the same as a thumbnail and no pixel buffer is ever allocated. Every offset
+ * below is bounds-checked against a possibly-hostile file.
+ *
+ * This is not a detection signal and is deliberately not treated as one. It
+ * is a fact about the submission, kept so a customer recognises their own
+ * verification in a list. It would be easy and wrong to read something into a
+ * square 1024x1024 — that is a common generator default and also what every
+ * social platform crops to.
+ */
+export function readDimensions(buf: Buffer): Dimensions | null {
+  const format = detectFormat(buf);
+  if (format === "png") return pngDimensions(buf);
+  if (format === "jpeg") return jpegDimensions(buf);
+  if (format === "webp") return webpDimensions(buf);
+  return null;
+}
+
+/** IHDR is mandatory and must be the first chunk: width and height at 16, 20. */
+function pngDimensions(buf: Buffer): Dimensions | null {
+  if (buf.length < 24) return null;
+  if (buf.subarray(12, 16).toString("latin1") !== "IHDR") return null;
+  return sane(buf.readUInt32BE(16), buf.readUInt32BE(20));
+}
+
+/**
+ * A JPEG's size lives in its start-of-frame marker, which can appear after any
+ * number of metadata segments. SOF0 through SOF15, skipping the four markers
+ * in that range that mean something else (DHT, JPG, DAC, and the restart
+ * interval markers are outside it).
+ */
+function jpegDimensions(buf: Buffer): Dimensions | null {
+  let i = 2;
+  while (i + 4 <= buf.length) {
+    if (buf[i] !== 0xff) {
+      i += 1;
+      continue;
+    }
+    const marker = buf[i + 1] as number;
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      i += 2;
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) return null; // end, or pixel data: no SOF found
+    const length = buf.readUInt16BE(i + 2);
+    if (length < 2 || i + 2 + length > buf.length) return null; // truncated
+    const isSof = marker >= 0xc0 && marker <= 0xcf
+      && marker !== 0xc4 /* DHT */ && marker !== 0xc8 /* JPG */ && marker !== 0xcc /* DAC */;
+    if (isSof) {
+      // precision(1), height(2), width(2) follow the length.
+      if (i + 9 > buf.length) return null;
+      return sane(buf.readUInt16BE(i + 7), buf.readUInt16BE(i + 5));
+    }
+    i += 2 + length;
+  }
+  return null;
+}
+
+/**
+ * WebP has three shapes. Lossy (VP8) carries a 14-bit width and height in its
+ * frame header; lossless (VP8L) packs 14-bit values minus one into a bit
+ * stream; extended (VP8X) states the canvas size as 24-bit values minus one.
+ */
+function webpDimensions(buf: Buffer): Dimensions | null {
+  let i = 12; // past "RIFF" + size + "WEBP"
+  while (i + 8 <= buf.length) {
+    const tag = buf.subarray(i, i + 4).toString("latin1");
+    const size = buf.readUInt32LE(i + 4);
+    const body = i + 8;
+    if (size > buf.length - body) return null; // truncated
+
+    if (tag === "VP8X" && size >= 10) {
+      const w = buf.readUIntLE(body + 4, 3) + 1;
+      const h = buf.readUIntLE(body + 7, 3) + 1;
+      return sane(w, h);
+    }
+    if (tag === "VP8 " && size >= 10) {
+      // 3-byte frame tag, then the 3-byte start code 0x9d012a.
+      if (buf[body + 3] !== 0x9d || buf[body + 4] !== 0x01 || buf[body + 5] !== 0x2a) return null;
+      return sane(buf.readUInt16LE(body + 6) & 0x3fff, buf.readUInt16LE(body + 8) & 0x3fff);
+    }
+    if (tag === "VP8L" && size >= 5) {
+      if (buf[body] !== 0x2f) return null; // signature byte
+      const bits = buf.readUInt32LE(body + 1);
+      return sane((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1);
+    }
+    // Chunks are padded to an even length.
+    i = body + size + (size % 2);
+  }
+  return null;
+}
+
+/** A zero or absurd dimension is a malformed header, not a fact to record. */
+const sane = (width: number, height: number): Dimensions | null =>
+  width > 0 && height > 0 && width <= 1_000_000 && height <= 1_000_000 ? { width, height } : null;

@@ -47,6 +47,12 @@ const TENANT_TABLES = [
   "api_keys", "sessions", "organization_memberships", "audit_events",
   "expert_assignments", "expert_reviews", "expert_review_findings",
   "agent_runs", "agent_steps",
+  // Migration 020. Adam's two tables. Added here on the day they were created:
+  // migration 018 forced row-level security on the tables that existed then,
+  // so a table added later and left unforced has no isolation from the owner
+  // role at all, silently. This list is what makes that a blocked deployment
+  // rather than a discovery.
+  "adam_verifications", "adam_signals",
 ];
 
 /** Tables the application must not be able to write. */
@@ -70,6 +76,12 @@ const EXPECTED_DEFINERS = [
   // Migration 019.
   "organization_members",
   "add_organization_member",
+  // Migration 020. Adam's erasure is privileged because the retention sweep
+  // calls it with no tenant set; expired_adam_content is the sweep's
+  // cross-tenant read, and like its evaluation counterpart it only reports
+  // what is due and erases nothing.
+  "erase_adam_verification_content",
+  "expired_adam_content",
 ];
 
 export async function runPreflight(deps: { db: Db; config: Config }): Promise<PreflightReport> {

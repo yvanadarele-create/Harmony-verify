@@ -132,9 +132,11 @@ the payload is not.
 | 404 | `not_found` | No such resource **for you**. | A resource in another organization is a 404, not a 403: we do not confirm what exists elsewhere. |
 | 409 | `conflict` | The request contradicts the current state — a duplicate slug, cancelling a running evaluation, reusing an Idempotency-Key for a different body. | Read the message; most are not retryable as-is. |
 | 422 | `validation_failed` | The body failed validation. `details` lists each problem by field. | Fix and resubmit. |
+| 413 | `payload_too_large` | The upload is larger than the service will read. `GET /v1/adam/capabilities` gives the limit. | Send a smaller file. |
 | 429 | `rate_limited` | Too many requests. | Wait for `Retry-After` seconds. |
 | 429 | `spend_limit_reached` | The organization's daily evaluation spend is used up. | Wait for `Retry-After` (the window resets at 00:00 UTC), or ask for the ceiling to be raised. `GET /v1/usage` shows it. |
 | 500 | `internal_error` | Our fault. | Retry once; if it persists, quote the `requestId`. |
+| 501 | `not_implemented` | The endpoint exists and the capability is not built — Adam cannot verify video, audio or a written claim yet. | Do not retry. `details.supported` lists what it can do. |
 | 503 | `service_unavailable` | A dependency is down, or the rubric is not seeded. | Retry with backoff. |
 
 **Two 429s with different meanings.** `rate_limited` is request frequency;
@@ -548,6 +550,153 @@ GET /v1/rubrics
 
 The criteria, weights and score anchors currently in force. Every report also
 carries the rubric it was scored against, pinned by content hash.
+
+---
+
+## Adam — verifying content
+
+Adam is a separate product from the evaluation platform, on the same API and
+the same credentials. It answers one question about a file: **is there
+evidence that a machine produced it?**
+
+**Read this before you use it.** Adam does not tell you whether content is
+real. No honest service can, and the asymmetry is the whole design:
+
+* Finding a marker is strong. The major generators write a standard IPTC field
+  saying their output is machine-made, and finding it is the producer saying
+  so, not an inference.
+* Finding nothing is nearly worthless. A screenshot, a re-encode, or saving a
+  picture out of a messaging app removes every marker there was. **There is no
+  outcome that means "authentic."**
+
+Adam reads what a file declares about itself. No pixel-level model runs, and
+every result says so in `notChecked`.
+
+### What Adam can check
+
+```http
+GET /v1/adam/capabilities
+```
+
+The supported modalities, the accepted media types, the upload limit, what the
+four outcomes mean, and the published limits. Read it rather than hard-coding
+any of them: it is served from the same table the verification path uses, so it
+cannot advertise a capability the detector does not have.
+
+Today: **images only** (JPEG, PNG, WebP). Video, audio and claim-checking each
+return `501 not_implemented` with the reason, because no detector for them is
+integrated. They are refused from the `Content-Type` header, before the upload
+is read — you will not spend bandwidth to be told afterwards.
+
+### Submit something
+
+```http
+POST /v1/adam/verifications
+```
+
+The body is the file itself, with its own `Content-Type`. Not JSON, not
+multipart.
+
+| Header | Meaning |
+| ------ | ------- |
+| `Content-Type` | `image/jpeg`, `image/png` or `image/webp`. Required. |
+| `X-Adam-Filename` | Optional. Shown back to you in your history. Sanitised. |
+| `Idempotency-Key` | Optional, 8–200 characters. A repeat returns the original verification with `200` instead of verifying again. |
+
+```bash
+curl -X POST https://api.harmonyverify.com/v1/adam/verifications \
+  -H "Authorization: Bearer $HARMONY_API_KEY" \
+  -H "Content-Type: image/png" \
+  -H "X-Adam-Filename: poster.png" \
+  --data-binary @poster.png
+```
+
+Returns `201` with the finished verification. Images complete inside the
+request; there is nothing to poll.
+
+**Your file is not stored.** It is read, hashed, measured and dropped when the
+request ends. What is kept is a description — a SHA-256 digest so you can prove
+which file this was, its size, its media type and its dimensions — and the
+signals Adam found. `submission.stored` is `false` and there is nowhere in the
+schema to put a file.
+
+The consequence, stated plainly: a verification cannot be re-run against a
+better detector later without you uploading the file again.
+
+### What comes back
+
+`outcome` is one of exactly four values:
+
+| `outcome` | What it means |
+| --------- | ------------- |
+| `evidence-of-generation` | Something in the file states or strongly indicates that a machine produced it. |
+| `possible-indicators` | Something consistent with generation, not conclusive. A reason to look further, not an answer. |
+| `no-indicators-found` | The checks performed found nothing. **Not a finding of authenticity.** |
+| `insufficient-evidence` | Nothing readable to work with, so no conclusion is offered. |
+
+`signals` is the evidence, strongest first. Each carries `code`, `strength`
+(`conclusive`, `strong`, `weak`, `informational`), `direction` (`toward`,
+`away`, `neutral`), a one-sentence `summary`, and a `locator` saying where in
+the file it was read — so you can go and check it yourself.
+
+`notChecked` lists what Adam could not do and why. It always includes the
+pixel-level analysis that no model performed. `limits` says what the result does
+not establish. Neither is a footnote; they are part of the answer.
+
+A C2PA manifest is reported as present, with what it claims, and explicitly
+**not** as verified: checking the signature chain needs the C2PA trust list,
+which is not built.
+
+### Your history
+
+```http
+GET /v1/adam/verifications
+```
+
+Paginated with `limit` and `offset`, filterable by `kind` and `outcome`.
+Signals are not loaded in a list: `signals` is `null`, which means "not
+loaded", not "none found".
+
+```http
+GET /v1/adam/verifications/:id
+```
+
+One verification with its full signal list.
+
+```http
+GET /v1/adam/usage
+```
+
+Counts by outcome and by kind over the last `days` (default 30). The money
+field is called `wouldHaveCostCents` because that is what it is: the sum of the
+prices recorded on those verifications. **Nothing has been charged.** There is
+no customer payment collection in this service, and the database refuses to
+mark a verification paid.
+
+### Erase a verification
+
+```http
+DELETE /v1/adam/verifications/:id
+```
+
+Needs `adam:delete` — owners and admins only. Irreversible.
+
+Gone: the filename, the file digest, the summary, and every signal. Kept: the
+outcome, the kind, the dimensions, the price and the dates, none of which came
+from your file and all of which your usage history is calculated from. The
+summary is replaced with a sentence saying the evidence was erased, so a reader
+who finds the row later is not left with a verdict and no explanation.
+
+Verifications are also erased automatically when your organization's retention
+window passes, by the same path.
+
+### Adam permissions
+
+| Permission | Owner | Admin | Member | Viewer |
+| ---------- | :---: | :---: | :----: | :----: |
+| `adam:verify` | ✓ | ✓ | ✓ | |
+| `adam:read` | ✓ | ✓ | ✓ | ✓ |
+| `adam:delete` | ✓ | ✓ | | |
 
 ---
 
