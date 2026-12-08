@@ -5158,6 +5158,41 @@ body[data-cal-open="true"] {
   color: var(--on-slate-2);
 }
 
+/* The one line that says what an agent is for, in words a reader does not
+   have to look up. It sits above the identifiers deliberately: the id and the
+   weight matter to someone integrating, the sentence matters to everyone. */
+.agent-purpose {
+  grid-column: 1;
+  color: var(--sf-fg, var(--foreground));
+  font-size: 0.95rem;
+  line-height: 1.5;
+  max-width: 56ch;
+}
+
+/* Implementation status, which a methodology page has to carry per agent or
+   the reader has to infer it from prose somewhere else on the page. */
+.agent-state {
+  grid-column: 1;
+  justify-self: start;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 4px 9px;
+  border: 1px solid rgba(52, 210, 122, 0.45);
+  color: var(--success);
+  white-space: nowrap;
+}
+
+/* Built, but it cannot say anything until the submission carries what it
+   needs. Different from "not built", and shown differently. */
+.agent-state--cond {
+  border-color: var(--border-gold-strong);
+  color: var(--gold-light);
+  white-space: normal;
+}
+
 .agent-body {
   padding: 0 clamp(16px, 2vw, 28px) clamp(22px, 2.6vw, 30px);
 }
@@ -5203,14 +5238,18 @@ body[data-cal-open="true"] {
 
 @media (min-width: 860px) {
   .agent > summary {
-    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) auto auto;
-    align-items: center;
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr) 15.5rem 7rem auto;
+    column-gap: 20px;
+    row-gap: 5px;
   }
-  .agent-name { grid-column: 1; }
-  .agent-meta { grid-column: 2; }
-  .agent-flag { grid-column: 3; margin-top: 0; }
-  .agent > summary::after { grid-column: 4; }
+  .agent-name { grid-column: 1; grid-row: 1; }
+  .agent-purpose { grid-column: 1; grid-row: 2; }
+  .agent-meta { grid-column: 1; grid-row: 3; }
+  /* A fixed column so ten chips of different lengths line up instead of
+     giving the list a ragged right edge. */
+  .agent-state { grid-column: 2; grid-row: 1 / span 3; align-self: center; justify-self: start; }
+  .agent-flag { grid-column: 3; grid-row: 1 / span 3; align-self: center; margin-top: 0; }
+  .agent > summary::after { grid-column: 4; grid-row: 1 / span 3; }
   .agent-body dl {
     grid-template-columns: 12rem minmax(0, 1fr);
   }
@@ -5552,49 +5591,40 @@ body[data-cal-open="true"] {
   --adam-wash: rgba(155, 123, 212, 0.07);
 }
 
-/* --- The lockup ---------------------------------------------------------- */
+/* --- The lockup -----------------------------------------------------------
+   The supplied artwork is drawn to glow on near-black (#010010) and carries
+   that ground in the file. Cutting it out would eat the glow it was drawn
+   with, so it sits on a rounded panel in its own tone instead — which also
+   gives the page the soft, elongated shape the rest of the section follows. */
 .adam-lockup {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0 0 18px;
+  display: block;
+  margin: 0 0 clamp(22px, 2.8vw, 32px);
+  width: fit-content;
+  /* Tight to the artwork: it already carries its own margin and glow, so a
+     wide panel reads as a box around a logo rather than as the logo. */
+  padding: clamp(10px, 1.4vw, 16px) clamp(16px, 2vw, 26px);
+  background: #010010;
+  border: 1px solid var(--adam-rule);
+  /* A soft rectangle, not a pill. The artwork is close to square, and a
+     999px radius turns its panel into an oval with dead space at the sides. */
+  border-radius: 26px;
+  box-shadow: 0 0 70px -20px rgba(155, 123, 212, 0.6);
 }
 
-/* Stands in for the mark until the real file is dropped in, and is sized and
-   positioned exactly where an <img> would go, so swapping it is one line. */
-.adam-lockup-mark {
-  width: 34px;
-  height: 34px;
+.adam-lockup img {
+  display: block;
+  width: auto;
+  /* Sized by height so the lockup keeps its proportions at every width. */
+  height: clamp(132px, 17vw, 196px);
+}
+
+/* The square crop of the same file, for places too small for the full
+   lockup: the Products menu, the home page card, a future app icon. */
+.adam-icon {
+  display: block;
   flex: none;
-  border: 1.5px solid var(--adam);
-  border-radius: 50%;
-  position: relative;
-}
-
-.adam-lockup-mark::after {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  border-radius: 50%;
-  background: var(--adam);
-  opacity: 0.55;
-}
-
-.adam-lockup-type {
-  font-family: var(--font-wordmark);
-  font-size: clamp(1.5rem, 3vw, 2rem);
-  letter-spacing: 0.1em;
-  color: var(--adam-light);
-}
-
-.adam-lockup-by {
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-  padding-left: 14px;
-  border-left: 1px solid var(--border);
+  border-radius: 22%;
+  background: #010010;
 }
 
 /* --- Development status, stated once and unmissably --------------------- */
@@ -5865,4 +5895,83 @@ body[data-cal-open="true"] {
   align-items: flex-start;
   gap: 10px;
   margin-top: 26px;
+}
+
+/* The Adam mark beside its own name, in the places too small for the lockup. */
+.nav-sub-mark {
+  flex: none;
+  border-radius: 5px;
+  background: #010010;
+}
+
+@media (min-width: 1401px) {
+  .nav-links .nav-sub a:not(.btn) {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+}
+
+.card-title-mark {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+/* The endpoint under a step. Monospace so it reads as something to copy, and
+   quiet so it does not compete with the sentence that explains it. */
+.api-line {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--sf-rule, var(--border));
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+}
+
+.api-line code {
+  color: var(--gold-light);
+  background: none;
+  padding: 0;
+}
+
+/* `.steps` carries two unrelated meanings in this stylesheet. The older one is
+   the compact mono checklist inside the record widget, whose `.steps li` sets
+   a mono face at 0.719rem. The newer one wraps a `.step-card`, and it was
+   inheriting that mono face — so every step card's prose on /adam, /agents and
+   /platform was rendering in IBM Plex Mono at the wrong size, which is not
+   something the tests can see and not something a glance at a thumbnail
+   shows. The card resets what the compact row set. */
+.steps li:has(.step-card) {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  letter-spacing: normal;
+  color: inherit;
+}
+
+/* With the mono inheritance removed the cards became full-width prose with no
+   visible edge: a 1200px line is unreadable, and a card the same tone as its
+   section is not a card. A hairline, soft corners and a measure. */
+.steps li:has(.step-card) + li:has(.step-card) {
+  margin-top: 2px;
+}
+
+.step-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.step-card > p,
+.step-card > ul,
+.step-card > ol {
+  max-width: var(--measure);
+}
+
+.step-card > h3 {
+  max-width: 34ch;
 }

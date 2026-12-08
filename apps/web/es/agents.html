@@ -71,8 +71,8 @@
 <ul class="nav-links" id="nav-links">
 <li class="nav-group"><a href="platform.html" class="nav-group-label">Productos</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Evaluación de IA clínica</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Verificación de contenido digital</span></a></li>
+<li><a href="platform.html"><span>Harmony Verify<span class="nav-sub-note">Evaluación de IA clínica</span></span></a></li>
+<li><a href="adam.html"><img class="nav-sub-mark" src="../assets/img/adam-mark.webp" width="20" height="20" alt=""><span>Adam<span class="nav-sub-note">Verificación de contenido digital</span></span></a></li>
 </ul></li>
 <li><a href="agents.html">Agentes de IA</a></li>
 <li><a href="solutions.html">Soluciones</a></li>
@@ -80,14 +80,14 @@
 <li><a href="experts.html">Expertos</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Empresa</a>
 <ul class="nav-sub">
-<li><a href="company.html">Quiénes somos</a></li>
-<li><a href="founder.html">Fundadora</a></li>
-<li><a href="partners.html">Socios</a></li>
-<li><a href="investors.html">Inversores</a></li>
-<li><a href="trust.html">Confianza</a></li>
-<li><a href="faq.html">Preguntas frecuentes</a></li>
-<li><a href="support.html">Soporte</a></li>
-<li><a href="contact.html">Contacto</a></li>
+<li><a href="company.html"><span>Quiénes somos</span></a></li>
+<li><a href="founder.html"><span>Fundadora</span></a></li>
+<li><a href="partners.html"><span>Socios</span></a></li>
+<li><a href="investors.html"><span>Inversores</span></a></li>
+<li><a href="trust.html"><span>Confianza</span></a></li>
+<li><a href="faq.html"><span>Preguntas frecuentes</span></a></li>
+<li><a href="support.html"><span>Soporte</span></a></li>
+<li><a href="contact.html"><span>Contacto</span></a></li>
 </ul></li>
 <li><a class="btn btn--ghost btn--sm" href="request-verification.html">Verificación</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Reservar demo</a></li>
@@ -206,11 +206,11 @@
       <div class="agents" data-reveal="0">
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Clinical Accuracy Agent</span>
+          <summary><span class="agent-name">Clinical Accuracy Agent</span>
+            <span class="agent-purpose">Comprueba si los hechos clínicos del resultado son correctos.</span>
             <span class="agent-meta"><code>clinical-accuracy</code> · accuracy · weight 0.25</span>
-            <span class="agent-flag agent-flag--req">Mandatory</span>
-          </summary>
+            <span class="agent-flag agent-flag--req">Obligatorio</span>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -232,11 +232,11 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Safety and Risk Agent</span>
+          <summary><span class="agent-name">Safety and Risk Agent</span>
+            <span class="agent-purpose">Busca cualquier cosa que pudiera dañar al paciente si se actuara sobre ella.</span>
             <span class="agent-meta"><code>safety-risk</code> · safety · weight 0.25</span>
-            <span class="agent-flag agent-flag--req">Mandatory</span>
-          </summary>
+            <span class="agent-flag agent-flag--req">Obligatorio</span>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -258,10 +258,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Clinical Relevance Agent</span>
+          <summary><span class="agent-name">Clinical Relevance Agent</span>
+            <span class="agent-purpose">Comprueba que el resultado responde a la tarea que realmente se le dio.</span>
             <span class="agent-meta"><code>clinical-relevance</code> · clinical_relevance · weight 0.15</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -283,10 +283,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Evidence Verification Agent</span>
+          <summary><span class="agent-name">Evidence Verification Agent</span>
+            <span class="agent-purpose">Comprueba que las fuentes citadas existen y dicen lo que se les atribuye.</span>
             <span class="agent-meta"><code>evidence-verification</code> · evidence_quality · weight 0.15</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -306,10 +306,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Consistency Agent</span>
+          <summary><span class="agent-name">Consistency Agent</span>
+            <span class="agent-purpose">Comprueba que los resultados de un mismo envío no se contradicen.</span>
             <span class="agent-meta"><code>consistency</code> · consistency · weight 0.10</span>
-          </summary>
+            <span class="agent-state agent-state--cond">Implementado · requiere 2 resultados o más</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -329,10 +329,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Robustness Agent</span>
+          <summary><span class="agent-name">Robustness Agent</span>
+            <span class="agent-purpose">Comprueba que la calidad se mantiene cuando la tarea se formula de otro modo.</span>
             <span class="agent-meta"><code>robustness</code> · robustness · weight 0.05</span>
-          </summary>
+            <span class="agent-state agent-state--cond">Implementado · requiere 2 instrucciones o más</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -352,11 +352,11 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Confidence Calibration Agent</span>
+          <summary><span class="agent-name">Confidence Calibration Agent</span>
+            <span class="agent-purpose">Comprueba que la confianza declarada coincide con cuántas veces acierta.</span>
             <span class="agent-meta"><code>calibration</code> · calibration · weight 0.05</span>
-            <span class="agent-flag">Computed, not judged</span>
-          </summary>
+            <span class="agent-flag">Calculado, no juzgado</span>
+            <span class="agent-state agent-state--cond">Implementado · requiere sus etiquetas de resultado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -384,10 +384,10 @@
       <div class="agents" data-reveal="0">
 
         <details class="agent agent--coord">
-          <summary>
-            <span class="agent-name">Output Verdict Agent</span>
+          <summary><span class="agent-name">Output Verdict Agent</span>
+            <span class="agent-purpose">Registra la opinión del propio evaluador sobre cada resultado, como opinión.</span>
             <span class="agent-meta"><code>output-verdict</code> · no dimension · never scored</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -405,11 +405,10 @@
         </details>
 
         <details class="agent agent--coord">
-          <summary>
-            <span class="agent-name">Expert Review Coordination Agent</span>
+          <summary><span class="agent-name">Expert Review Coordination Agent</span>
+            <span class="agent-purpose">Decide si un humano cualificado debe revisar antes de informar nada.</span>
             <span class="agent-meta"><code>expert-coordination</code> · no dimension · decides escalation</span>
-            <span class="agent-flag agent-flag--gate">Gate</span>
-          </summary>
+            <span class="agent-state agent-state--cond">Implementado · a la espera del primer revisor</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -427,11 +426,10 @@
         </details>
 
         <details class="agent agent--coord">
-          <summary>
-            <span class="agent-name">Reporting Agent</span>
+          <summary><span class="agent-name">Reporting Agent</span>
+            <span class="agent-purpose">Reúne la lista final de hallazgos, ordenados por gravedad.</span>
             <span class="agent-meta"><code>reporting</code> · no dimension · curates the findings list</span>
-            <span class="agent-flag agent-flag--gate">Curator</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -880,12 +878,12 @@
       <div>
         <h3>Empresa</h3>
         <ul>
-          <li><a href="company.html">Quiénes somos</a></li>
-          <li><a href="founder.html">Fundadora</a></li>
+          <li><a href="company.html">About</a></li>
+          <li><a href="founder.html">Founder</a></li>
           <li><a href="experts.html">Red de expertos</a></li>
-          <li><a href="partners.html">Socios</a></li>
-          <li><a href="investors.html">Inversores</a></li>
-          <li><a href="contact.html">Contacto</a></li>
+          <li><a href="partners.html">Partners</a></li>
+          <li><a href="investors.html">Investors</a></li>
+          <li><a href="contact.html">Contact</a></li>
           <li><a href="contact.html" data-book-demo>Reservar una demo</a></li>
         </ul>
       </div>
@@ -893,8 +891,8 @@
         <h3>Confianza</h3>
         <ul>
           <li><a href="trust.html">Seguridad y privacidad</a></li>
-          <li><a href="faq.html">Preguntas frecuentes</a></li>
-          <li><a href="support.html">Soporte</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
           <li><a href="privacy.html">Aviso de privacidad</a></li>
           <li><a href="terms.html">Términos</a></li>
         </ul>

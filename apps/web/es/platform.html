@@ -71,8 +71,8 @@
 <ul class="nav-links" id="nav-links">
 <li class="nav-group"><a href="platform.html" class="nav-group-label">Productos</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Evaluación de IA clínica</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Verificación de contenido digital</span></a></li>
+<li><a href="platform.html"><span>Harmony Verify<span class="nav-sub-note">Evaluación de IA clínica</span></span></a></li>
+<li><a href="adam.html"><img class="nav-sub-mark" src="../assets/img/adam-mark.webp" width="20" height="20" alt=""><span>Adam<span class="nav-sub-note">Verificación de contenido digital</span></span></a></li>
 </ul></li>
 <li><a href="agents.html">Agentes de IA</a></li>
 <li><a href="solutions.html">Soluciones</a></li>
@@ -80,14 +80,14 @@
 <li><a href="experts.html">Expertos</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Empresa</a>
 <ul class="nav-sub">
-<li><a href="company.html">Quiénes somos</a></li>
-<li><a href="founder.html">Fundadora</a></li>
-<li><a href="partners.html">Socios</a></li>
-<li><a href="investors.html">Inversores</a></li>
-<li><a href="trust.html">Confianza</a></li>
-<li><a href="faq.html">Preguntas frecuentes</a></li>
-<li><a href="support.html">Soporte</a></li>
-<li><a href="contact.html">Contacto</a></li>
+<li><a href="company.html"><span>Quiénes somos</span></a></li>
+<li><a href="founder.html"><span>Fundadora</span></a></li>
+<li><a href="partners.html"><span>Socios</span></a></li>
+<li><a href="investors.html"><span>Inversores</span></a></li>
+<li><a href="trust.html"><span>Confianza</span></a></li>
+<li><a href="faq.html"><span>Preguntas frecuentes</span></a></li>
+<li><a href="support.html"><span>Soporte</span></a></li>
+<li><a href="contact.html"><span>Contacto</span></a></li>
 </ul></li>
 <li><a class="btn btn--ghost btn--sm" href="request-verification.html">Verificación</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Reservar demo</a></li>
@@ -278,13 +278,15 @@
                 <table>
                   <caption class="visually-hidden">Fields returned on a completed verification</caption>
                   <tbody>
-                    <tr><td>verification_id</td><td>Stable identifier for the record</td></tr>
-                    <tr><td>verdict</td><td>verified · verified_with_amendment · corrected · rejected</td></tr>
-                    <tr><td>rubric_scores</td><td>Score per review dimension</td></tr>
-                    <tr><td>corrections[]</td><td>Span, category, severity, replacement text</td></tr>
-                    <tr><td>evidence[]</td><td>Source cited for each clinical judgement</td></tr>
-                    <tr><td>reviewer</td><td>Credential, specialty, licence state, signature</td></tr>
-                    <tr><td>timestamps</td><td>Received, assigned, completed</td></tr>
+                    <tr><td>overallScore</td><td>0&#8211;100, or null when it cannot honestly be calculated</td></tr>
+                    <tr><td>overallCalculable</td><td>false when a mandatory dimension could not be measured</td></tr>
+                    <tr><td>overallWithheldReason</td><td>Why no score was produced, in plain words</td></tr>
+                    <tr><td>requiresHumanReview</td><td>Whether a qualified human must see this</td></tr>
+                    <tr><td>humanReviewReasons[]</td><td>Each reason the review was triggered</td></tr>
+                    <tr><td>dimensions[]</td><td>Per dimension: score, weight, confidence, rationale</td></tr>
+                    <tr><td>findings[]</td><td>Severity, summary, the quoted span and its evidence</td></tr>
+                    <tr><td>evaluatorModel</td><td>Which model produced the judgement, and its version</td></tr>
+                    <tr><td>costMillicents</td><td>What this evaluation cost to run</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -339,6 +341,81 @@
   </section>
 
   <!-- Reviewer network -->
+  <section class="section section--mid section--line" id="access">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Obtener acceso</p>
+        <h2>Cuatro pasos y queda integrado.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        One API, one key. You do not integrate with the agents individually &mdash; they are
+        components of the evaluation engine, and a single call runs all of them.
+      </p>
+
+      <ol class="steps" data-reveal="0">
+        <li>
+          <div class="step-card">
+            <p class="step-num">01</p>
+            <h3>Cree una clave</h3>
+            <p>
+              Sign in, then ask the API for a key. It is returned <strong>once</strong>, at
+              creation, and never again &mdash; we store only a hash, so we cannot recover it
+              for you.
+            </p>
+            <p class="api-line"><code>POST /v1/api-keys</code></p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">02</p>
+            <h3>Guárdela en un lugar seguro</h3>
+            <p>
+              Your secret manager or your deployment environment &mdash; not your source code,
+              and not a browser. Rotate by creating a new key and revoking the old one; both
+              work during the overlap, so nothing goes down.
+            </p>
+            <p class="api-line"><code>DELETE /v1/api-keys/:id</code> revokes one immediately</p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">03</p>
+            <h3>Envíe una evaluación</h3>
+            <p>
+              Your outputs, the task context they were produced for, and any reference material
+              you want them judged against. Accepted immediately; the panel runs asynchronously,
+              so nothing in your product waits.
+            </p>
+            <p class="api-line"><code>POST /v1/evaluations</code> &middot; <code>Authorization: Bearer &lt;key&gt;</code></p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">04</p>
+            <h3>Lea el resultado</h3>
+            <p>
+              Scores per dimension, findings with the evidence behind each one, and whether a
+              human needs to see it. A signed PDF is available for the same evaluation when you
+              need something to hand to a committee.
+            </p>
+            <p class="api-line"><code>GET /v1/evaluations/:id/result</code> &middot; <code>/report.pdf</code></p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="callout" data-reveal="0">
+        <p class="callout-head">Lo que todavía no existe</p>
+        <p>
+          <strong>There is no web dashboard for managing keys.</strong> Creating, listing and
+          revoking keys all work and are covered by tests, but today you do them through the API
+          rather than through a page on this site. If you would rather click than curl, say so
+          &mdash; it is a question of priority, not of difficulty, and we would rather tell you
+          it is missing than show you a screenshot of something unbuilt.
+        </p>
+      </div>
+    </div>
+  </section>
+
   <section class="section section--mid section--line" id="network">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
@@ -517,12 +594,12 @@
       <div>
         <h3>Empresa</h3>
         <ul>
-          <li><a href="company.html">Quiénes somos</a></li>
-          <li><a href="founder.html">Fundadora</a></li>
+          <li><a href="company.html">About</a></li>
+          <li><a href="founder.html">Founder</a></li>
           <li><a href="experts.html">Red de expertos</a></li>
-          <li><a href="partners.html">Socios</a></li>
-          <li><a href="investors.html">Inversores</a></li>
-          <li><a href="contact.html">Contacto</a></li>
+          <li><a href="partners.html">Partners</a></li>
+          <li><a href="investors.html">Investors</a></li>
+          <li><a href="contact.html">Contact</a></li>
           <li><a href="contact.html" data-book-demo>Reservar una demo</a></li>
         </ul>
       </div>
@@ -530,8 +607,8 @@
         <h3>Confianza</h3>
         <ul>
           <li><a href="trust.html">Seguridad y privacidad</a></li>
-          <li><a href="faq.html">Preguntas frecuentes</a></li>
-          <li><a href="support.html">Soporte</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
           <li><a href="privacy.html">Aviso de privacidad</a></li>
           <li><a href="terms.html">Términos</a></li>
         </ul>

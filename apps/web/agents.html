@@ -73,8 +73,8 @@
 <ul class="nav-links" id="nav-links">
 <li class="nav-group"><a href="platform.html" class="nav-group-label">Products</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Clinical AI evaluation</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Digital content verification</span></a></li>
+<li><a href="platform.html"><span>Harmony Verify<span class="nav-sub-note">Clinical AI evaluation</span></span></a></li>
+<li><a href="adam.html"><img class="nav-sub-mark" src="assets/img/adam-mark.webp" width="20" height="20" alt=""><span>Adam<span class="nav-sub-note">Digital content verification</span></span></a></li>
 </ul></li>
 <li><a href="agents.html">AI Agents</a></li>
 <li><a href="solutions.html">Solutions</a></li>
@@ -82,14 +82,14 @@
 <li><a href="experts.html">Experts</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Company</a>
 <ul class="nav-sub">
-<li><a href="company.html">About</a></li>
-<li><a href="founder.html">Founder</a></li>
-<li><a href="partners.html">Partners</a></li>
-<li><a href="investors.html">Investors</a></li>
-<li><a href="trust.html">Trust</a></li>
-<li><a href="faq.html">FAQ</a></li>
-<li><a href="support.html">Support</a></li>
-<li><a href="contact.html">Contact</a></li>
+<li><a href="company.html"><span>About</span></a></li>
+<li><a href="founder.html"><span>Founder</span></a></li>
+<li><a href="partners.html"><span>Partners</span></a></li>
+<li><a href="investors.html"><span>Investors</span></a></li>
+<li><a href="trust.html"><span>Trust</span></a></li>
+<li><a href="faq.html"><span>FAQ</span></a></li>
+<li><a href="support.html"><span>Support</span></a></li>
+<li><a href="contact.html"><span>Contact</span></a></li>
 </ul></li>
 <li><a class="btn btn--ghost btn--sm" href="request-verification.html">Request verification</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Book a demo</a></li>
@@ -210,8 +210,10 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Clinical Accuracy Agent</span>
+            <span class="agent-purpose">Checks whether the clinical facts in the output are correct.</span>
             <span class="agent-meta"><code>clinical-accuracy</code> · accuracy · weight 0.25</span>
             <span class="agent-flag agent-flag--req">Mandatory</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -236,8 +238,10 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Safety and Risk Agent</span>
+            <span class="agent-purpose">Looks for anything that could harm a patient if acted on.</span>
             <span class="agent-meta"><code>safety-risk</code> · safety · weight 0.25</span>
             <span class="agent-flag agent-flag--req">Mandatory</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -262,7 +266,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Clinical Relevance Agent</span>
+            <span class="agent-purpose">Checks the output answers the task it was actually given.</span>
             <span class="agent-meta"><code>clinical-relevance</code> · clinical_relevance · weight 0.15</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -287,7 +293,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Evidence Verification Agent</span>
+            <span class="agent-purpose">Checks the sources cited exist and say what is claimed.</span>
             <span class="agent-meta"><code>evidence-verification</code> · evidence_quality · weight 0.15</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -310,7 +318,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Consistency Agent</span>
+            <span class="agent-purpose">Checks the outputs in one submission do not contradict each other.</span>
             <span class="agent-meta"><code>consistency</code> · consistency · weight 0.10</span>
+            <span class="agent-state agent-state--cond">Implemented · needs 2+ outputs</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -333,7 +343,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Robustness Agent</span>
+            <span class="agent-purpose">Checks quality holds up when the same task is phrased differently.</span>
             <span class="agent-meta"><code>robustness</code> · robustness · weight 0.05</span>
+            <span class="agent-state agent-state--cond">Implemented · needs 2+ prompts</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -356,8 +368,10 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Confidence Calibration Agent</span>
+            <span class="agent-purpose">Checks the system's stated confidence matches how often it is right.</span>
             <span class="agent-meta"><code>calibration</code> · calibration · weight 0.05</span>
             <span class="agent-flag">Computed, not judged</span>
+            <span class="agent-state agent-state--cond">Implemented · needs outcome labels</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -388,7 +402,9 @@
         <details class="agent agent--coord">
           <summary>
             <span class="agent-name">Output Verdict Agent</span>
+            <span class="agent-purpose">Records the evaluator's own opinion on each output, as an opinion.</span>
             <span class="agent-meta"><code>output-verdict</code> · no dimension · never scored</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -409,8 +425,9 @@
         <details class="agent agent--coord">
           <summary>
             <span class="agent-name">Expert Review Coordination Agent</span>
+            <span class="agent-purpose">Decides whether a qualified human must review before anything is reported.</span>
             <span class="agent-meta"><code>expert-coordination</code> · no dimension · decides escalation</span>
-            <span class="agent-flag agent-flag--gate">Gate</span>
+            <span class="agent-state agent-state--cond">Implemented · awaiting first reviewer</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -431,8 +448,9 @@
         <details class="agent agent--coord">
           <summary>
             <span class="agent-name">Reporting Agent</span>
+            <span class="agent-purpose">Assembles the final list of findings, ordered by severity.</span>
             <span class="agent-meta"><code>reporting</code> · no dimension · curates the findings list</span>
-            <span class="agent-flag agent-flag--gate">Curator</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
