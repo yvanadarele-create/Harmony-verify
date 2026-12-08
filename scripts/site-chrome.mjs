@@ -81,6 +81,7 @@ const HEADER = `<header class="nav">
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
+<li><a href="workspace.html">Workspace</a></li>
 <li class="nav-group"><a href="platform.html" class="nav-group-label">Products</a>${sub(NAV_GROUPS.products)}</li>
 <li><a href="agents.html">AI Agents</a></li>
 <li><a href="solutions.html">Solutions</a></li>
@@ -107,6 +108,7 @@ const FOOTER = `<footer class="footer">
       <div>
         <h3>Harmony Verify</h3>
         <ul>
+          <li><a href="workspace.html">Workspace</a></li>
           <li><a href="platform.html">Platform</a></li>
           <li><a href="agents.html">AI agents</a></li>
           <li><a href="agents.html#orchestration">How orchestration works</a></li>

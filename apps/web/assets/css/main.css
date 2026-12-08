@@ -5975,3 +5975,614 @@ body[data-cal-open="true"] {
 .step-card > h3 {
   max-width: 34ch;
 }
+
+/* ===================================================================
+   The workspace — the product surface
+   ===================================================================
+   A rail, a question, an answer. Everything that is not the next action
+   is either small or somewhere else. Same navy, same gold, same wordmark:
+   this is the existing identity applied to a product rather than a page. */
+
+body.app {
+  background: var(--navy-deep);
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 100dvh;
+}
+
+@media (min-width: 900px) {
+  .shell { grid-template-columns: 252px minmax(0, 1fr); }
+}
+
+/* --- Rail ---------------------------------------------------------------- */
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 22px 18px;
+  background: #080F1E;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (min-width: 900px) {
+  .rail {
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+}
+
+.rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-family: var(--font-wordmark);
+  font-size: 0.92rem;
+  letter-spacing: 0.08em;
+  color: var(--foreground);
+}
+
+.rail-brand b { color: var(--gold); font-weight: inherit; }
+
+.rail-nav { display: grid; gap: 3px; }
+
+.rail-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 14px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 0.92rem;
+  color: var(--muted-foreground);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.rail-link:hover,
+.rail-link:focus-visible { background: rgba(233, 237, 245, 0.05); color: var(--foreground); }
+
+.rail-link.is-on {
+  background: rgba(212, 175, 55, 0.11);
+  color: var(--gold-light);
+}
+
+.rail-ico { width: 18px; text-align: center; opacity: 0.8; }
+
+.rail-foot { margin-top: auto; display: grid; gap: 10px; }
+
+.rail-note {
+  display: flex;
+  gap: 9px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+
+.rail-dot {
+  flex: none;
+  width: 7px; height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.rail-link--quiet { font-size: 0.82rem; padding: 8px 14px; }
+
+/* --- Stage --------------------------------------------------------------- */
+.stage {
+  padding: 22px clamp(18px, 4vw, 54px) 54px;
+  max-width: 1100px;
+  width: 100%;
+}
+
+.stage-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: clamp(30px, 6vw, 70px);
+}
+
+.stage-kicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* --- The question -------------------------------------------------------- */
+.ask { text-align: center; }
+
+.eve {
+  width: 72px; height: 72px;
+  margin: 0 auto 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, rgba(212, 175, 55, 0.28), transparent 62%), #0D1830;
+  border: 1px solid var(--border-gold);
+}
+
+.eve-core {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: var(--gold-grad);
+  box-shadow: 0 0 22px -2px rgba(212, 175, 55, 0.7);
+  animation: eve-breathe 4s var(--ease) infinite;
+}
+
+@keyframes eve-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eve-core { animation: none; }
+}
+
+.ask h1 {
+  margin: 0 0 12px;
+  font-size: clamp(1.8rem, 4.4vw, 2.9rem);
+}
+
+.ask-sub {
+  max-width: 54ch;
+  margin: 0 auto clamp(24px, 3vw, 34px);
+  color: var(--muted-foreground);
+  font-size: 0.98rem;
+  line-height: 1.6;
+}
+
+.prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 7px 7px 7px 22px;
+  background: #0D1830;
+  border: 1px solid var(--border-gold);
+  border-radius: 999px;
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.prompt:focus-within {
+  border-color: var(--border-gold-strong);
+  box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.09);
+}
+
+.prompt-input {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+}
+
+.prompt-input::placeholder { color: var(--muted-foreground); }
+.prompt-input:focus { outline: none; }
+
+.prompt-go {
+  flex: none;
+  width: 44px; height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--gold-grad);
+  color: #1B1405;
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: transform var(--dur) var(--ease);
+}
+
+.prompt-go:hover { transform: translateX(2px); }
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.chip-btn {
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.chip-btn:hover { border-color: var(--border-gold-strong); color: var(--foreground); }
+
+/* --- Eve's conversation -------------------------------------------------- */
+.flow-panel {
+  max-width: 760px;
+  margin: clamp(28px, 4vw, 44px) auto 0;
+  display: grid;
+  gap: 12px;
+}
+
+.turn p {
+  margin: 0;
+  padding: 13px 18px;
+  border-radius: 18px;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.turn--eve p {
+  background: #0D1830;
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 5px;
+  color: var(--foreground);
+}
+
+.turn--you {
+  justify-self: end;
+  max-width: 80%;
+}
+
+.turn--you p {
+  background: rgba(212, 175, 55, 0.13);
+  border: 1px solid var(--border-gold);
+  border-bottom-right-radius: 5px;
+  color: var(--gold-light);
+}
+
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+
+.opt {
+  padding: 11px 18px;
+  border: 1px solid var(--border-gold);
+  border-radius: 999px;
+  background: none;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.opt:hover { background: rgba(212, 175, 55, 0.12); border-color: var(--border-gold-strong); }
+
+/* --- The quote ----------------------------------------------------------- */
+.quote {
+  margin-top: 4px;
+  padding: clamp(20px, 3vw, 28px);
+  background: #0D1830;
+  border: 1px solid var(--border-gold);
+  border-radius: 22px;
+}
+
+.quote-grid {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (min-width: 620px) {
+  .quote-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.quote-grid span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  margin-bottom: 5px;
+}
+
+.quote-grid b { font-weight: 500; color: var(--foreground); font-size: 0.95rem; }
+
+.quote-total {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 18px 0 0;
+}
+
+.quote-total span {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.quote-total b {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 4vw, 2.5rem);
+  font-weight: 400;
+  color: var(--gold-light);
+}
+
+.quote-total em { font-style: normal; font-size: 0.8rem; color: var(--muted-foreground); }
+
+.quote-notes {
+  margin: 14px 0 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+/* Payment is not built. This says so where the money is, not in a footnote. */
+.quote-warn {
+  margin: 18px 0 0;
+  padding-top: 15px;
+  border-top: 1px dashed var(--border-gold-strong);
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.quote-warn b { color: var(--gold-light); }
+
+/* --- Agent grid ---------------------------------------------------------- */
+.agents-strip { margin-top: clamp(50px, 8vw, 96px); }
+
+.strip-head { margin-bottom: 20px; }
+.strip-head h2 { margin: 0 0 6px; font-size: clamp(1.25rem, 2.4vw, 1.6rem); }
+.strip-head p { margin: 0; color: var(--muted-foreground); font-size: 0.92rem; }
+
+.agent-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+}
+
+.agent-card {
+  display: grid;
+  gap: 9px;
+  padding: 18px 20px;
+  text-align: left;
+  background: #0D1830;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.agent-card:hover,
+.agent-card:focus-visible {
+  border-color: var(--border-gold-strong);
+  transform: translateY(-2px);
+}
+
+.agent-card--coord { background: #0A1428; }
+
+.agent-card-top { display: flex; align-items: center; gap: 9px; }
+
+.agent-card-name {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--foreground);
+}
+
+.agent-card-req {
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border: 1px solid var(--border-gold-strong);
+  border-radius: 999px;
+  color: var(--gold-light);
+}
+
+.agent-card-why {
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.agent-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.agent-card-state {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--success);
+}
+
+.agent-card--coord .agent-card-state { color: var(--on-slate-2); }
+.agent-card-go { color: var(--gold); opacity: 0.7; }
+
+/* --- Agent detail sheet -------------------------------------------------- */
+.sheet {
+  width: min(680px, calc(100vw - 32px));
+  max-height: 86dvh;
+  padding: 0;
+  background: #0D1830;
+  color: var(--foreground);
+  border: 1px solid var(--border-gold);
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.sheet::backdrop { background: rgba(4, 8, 18, 0.78); }
+
+.sheet-body {
+  padding: clamp(24px, 4vw, 38px);
+  overflow-y: auto;
+  max-height: 86dvh;
+}
+
+.sheet-x {
+  position: absolute;
+  top: 14px; right: 16px;
+  width: 36px; height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: #0A1428;
+  color: var(--muted-foreground);
+  font-size: 1.1rem;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.sheet-x:hover { color: var(--foreground); border-color: var(--border-gold-strong); }
+
+.sheet-kicker {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.sheet-kicker--mid { margin-top: 26px; }
+.sheet h2 { margin: 0 0 10px; font-size: clamp(1.3rem, 3vw, 1.7rem); }
+.sheet-lede { margin: 0 0 24px; color: var(--foreground); font-size: 1rem; line-height: 1.55; }
+
+.sheet-rows { margin: 0; display: grid; gap: 0; }
+
+.sheet-row {
+  display: grid;
+  gap: 3px;
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+}
+
+@media (min-width: 560px) {
+  .sheet-row { grid-template-columns: 13rem minmax(0, 1fr); gap: 20px; }
+}
+
+.sheet-row dt {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--gold);
+  padding-top: 2px;
+}
+
+.sheet-row dd {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.sheet-row dd code { color: var(--on-slate-2); font-size: 0.84em; }
+
+.anchors { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+
+.anchors li {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px 14px;
+  background: #0A1428;
+  border-radius: 12px;
+  font-size: 0.89rem;
+  line-height: 1.5;
+}
+
+.anchors b {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  color: var(--gold-light);
+  font-weight: 400;
+}
+
+.anchors span { color: var(--muted-foreground); }
+
+/* --- Legal strip --------------------------------------------------------- */
+.legal-strip {
+  margin: 0;
+  padding: 18px clamp(18px, 4vw, 54px) 26px;
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.legal-strip a, .legal-strip .footer-link { color: var(--muted-foreground); }
+
+/* Below the split, the rail was a full-height column of links and the
+   question — the only thing anyone came for — started below the fold. The
+   rail becomes a single scrollable strip and the stage starts immediately. */
+@media (max-width: 899px) {
+  .rail {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .rail::-webkit-scrollbar { display: none; }
+
+  .rail-brand { flex: none; }
+  .rail-brand span { display: none; }
+
+  .rail-nav {
+    display: flex;
+    gap: 6px;
+  }
+
+  .rail-link {
+    flex: none;
+    padding: 8px 14px;
+    font-size: 0.84rem;
+    border: 1px solid var(--border);
+  }
+
+  .rail-ico { display: none; }
+
+  /* The build-status note and the quiet link belong in the page on a phone,
+     not in a strip the thumb has to scroll past. */
+  .rail-foot { display: none; }
+
+  .stage { padding-top: 16px; }
+
+  .stage-top { margin-bottom: 26px; }
+}

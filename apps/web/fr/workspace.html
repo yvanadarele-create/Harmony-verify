@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
+<title>Workspace — Harmony Verify</title>
+<meta name="description" content="Tell Eve what you need evaluated. She scopes the work, prices it from the real pricing engine, and shows which of the ten agents will run.">
+<link rel="canonical" href="https://harmonyverify.org/fr/workspace">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/fr/workspace">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/fr/workspace">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/fr/es/workspace">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/fr/workspace">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Harmony Verify">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Workspace — Harmony Verify">
+<meta property="og:description" content="Describe what you need evaluated. Get a scoped, priced evaluation without reading a manual first.">
+<meta property="og:url" content="https://harmonyverify.org/fr/workspace">
+<meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="../assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="../assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="../assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+<link rel="manifest" href="../site.webmanifest">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="../assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/css/main.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://harmonyverify.org/fr/" },
+    { "@type": "ListItem", "position": 2, "name": "Espace de travail", "item": "https://harmonyverify.org/fr/workspace" }
+  ]
+}
+</script>
+<script src="../assets/js/strings.js"></script>
+<script src="../assets/js/lang.js"></script>
+</head>
+<body class="app">
+<a class="skip-link" href="#main">Aller au contenu</a>
+
+<div class="shell">
+
+  <aside class="rail" aria-label="Espace de travail">
+    <a class="rail-brand" href="index.html">
+      <img src="../assets/img/mark.svg" alt="" width="28" height="28">
+      <span>Harmony <b>Verify</b></span>
+    </a>
+
+    <nav class="rail-nav" aria-label="Sections">
+      <a class="rail-link is-on" href="workspace.html" aria-current="page"><span class="rail-ico" aria-hidden="true">◈</span> Espace de travail</a>
+      <a class="rail-link" href="#agents"><span class="rail-ico" aria-hidden="true">◇</span> Agents IA</a>
+      <a class="rail-link" href="platform.html#access"><span class="rail-ico" aria-hidden="true">⟨⟩</span> API</a>
+      <a class="rail-link" href="pricing.html"><span class="rail-ico" aria-hidden="true">◎</span> Tarifs</a>
+      <a class="rail-link" href="adam.html"><img src="../assets/img/adam-mark.webp" width="18" height="18" alt=""> Adam</a>
+    </nav>
+
+    <div class="rail-foot">
+      <p class="rail-note">
+        <span class="rail-dot" aria-hidden="true"></span>
+        Evaluation engine built · not yet connected to a live model
+      </p>
+      <a class="rail-link rail-link--quiet" href="faq.html">Questions</a>
+    </div>
+  </aside>
+
+  <main id="main" class="stage">
+
+    <header class="stage-top">
+      <p class="stage-kicker">Évaluation agentique de l'IA en santé</p>
+      <a class="btn btn--ghost btn--sm" href="contact.html" data-book-demo>Parler à un humain</a>
+    </header>
+
+    <section class="ask">
+      <div class="eve" aria-hidden="true"><span class="eve-core"></span></div>
+      <h1>Que souhaitez-vous faire évaluer ?</h1>
+      <p class="ask-sub">
+        I'm Eve. Harmony Verify evaluates healthcare AI systems using specialised AI agents,
+        structured rubrics and expert-informed criteria.
+      </p>
+
+      <form class="prompt" id="ask-form" autocomplete="off">
+        <label class="sr-only" for="ask-input">Describe what you need evaluated</label>
+        <input id="ask-input" class="prompt-input" type="text"
+               placeholder="e.g. Evaluate this oncology AI output" />
+        <button class="prompt-go" type="submit" aria-label="Start">→</button>
+      </form>
+
+      <div class="chips" id="ask-chips">
+        <button class="chip-btn" type="button" data-seed="Evaluate an oncology AI output">Oncology output</button>
+        <button class="chip-btn" type="button" data-seed="Evaluate a discharge summary generator">Discharge summaries</button>
+        <button class="chip-btn" type="button" data-seed="Evaluate a triage assistant">Triage assistant</button>
+        <a class="chip-btn" href="#agents">Voir les dix agents</a>
+        <a class="chip-btn" href="platform.html#access">Doc API</a>
+      </div>
+    </section>
+
+    <section class="flow-panel" id="flow" hidden aria-live="polite"></section>
+
+    <section class="agents-strip" id="agents">
+      <div class="strip-head">
+        <h2>Les dix agents</h2>
+        <p>Une seule intégration. Le moteur décide lesquels s'exécutent sur votre envoi.</p>
+      </div>
+      <div class="agent-grid" id="agent-grid"></div>
+    </section>
+
+  </main>
+</div>
+
+<dialog class="sheet" id="agent-sheet" aria-labelledby="sheet-title">
+  <button class="sheet-x" type="button" aria-label="Close">×</button>
+  <div class="sheet-body" id="sheet-body"></div>
+</dialog>
+
+<div data-assistant hidden></div>
+<script src="../assets/js/consent.js"></script>
+<script src="../assets/js/agents-data.js"></script>
+<script src="../assets/js/price-table.js"></script>
+<script src="../assets/js/workspace.js" defer></script>
+<script src="../assets/js/main.js" defer></script>
+<script src="../assets/js/calendly.js" defer></script>
+<p class="legal-strip">
+  Harmony Verify n'exerce pas la médecine et ne fournit aucun avis médical.
+  <a href="trust.html">Confiance</a> · <a href="privacy.html">Confidentialité</a> · <a href="terms.html">Terms</a>
+  · <button class="footer-link" type="button" data-consent-open>Préférences de cookies</button>
+</p>
+</body>
+</html>
