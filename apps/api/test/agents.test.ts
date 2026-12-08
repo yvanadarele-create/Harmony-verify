@@ -1131,8 +1131,10 @@ describe("the published /agents page matches the registry", () => {
   test("the page names every agent, and names no agent that does not exist", async () => {
     const html = await page();
     // The identifier appears in each card's meta line as <code>the-id</code>.
-    const onPage = new Set([...html.matchAll(/<code>([a-z][a-z-]+)<\/code>/g)].map((m) => m[1]));
-    const registered = new Set(AGENTS.ids());
+    const onPage = new Set(
+      [...html.matchAll(/<code>([a-z][a-z-]+)<\/code>/g)].flatMap((m) => (m[1] ? [m[1]] : [])),
+    );
+    const registered = new Set<string>(AGENTS.ids());
 
     const invented = [...onPage].filter((id) => !registered.has(id) && !KNOWLEDGE_SOURCE_LABELS.has(id));
     const missing = [...registered].filter((id) => !onPage.has(id));
