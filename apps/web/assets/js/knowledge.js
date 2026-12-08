@@ -81,7 +81,7 @@ window.HarmonyKnowledge = {
     {
       id: "monitoring-price",
       terms: ["monitoring", "continuous", "monthly", "subscription", "ongoing", "per month", "always on"],
-      a: "Continuous monitoring starts at $500/month plus a volume component. We sample your live output, score it, and escalate to a clinician when the risk model flags something. The multipliers are your risk profile, whether you need audit-grade evidence, system type, and batch versus real time. <a href=\"pricing.html#simulator\">Model it here</a>."
+      a: "Continuous monitoring is in development and is not available to buy yet. The idea is scheduled re-evaluation of a deployed system, so a change in its behaviour shows up without someone remembering to look. It is not priced, because we have not yet measured what an evaluation costs against a real model. <a href=\"contact.html\">Tell us if you need it</a> and we will come back to you when it is ready."
     },
     {
       id: "minimum",

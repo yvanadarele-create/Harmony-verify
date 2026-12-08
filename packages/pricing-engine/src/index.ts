@@ -181,55 +181,23 @@ export function customerPrice(input: PriceInput): PriceResult {
 
 /* --- 6.3 Continuous monitoring ------------------------------------------ */
 
-export const MONITORING_BASE_CENTS = 50_000; // $500/month
-export const PER_REQUEST_CENTS = 1; // $0.01
-
-export const MONITORING_RISK_MULT: Record<RiskLevel, number> = { low: 1, medium: 2, high: 5 };
-export const COMPLIANCE_MULT = { detection: 1, audit: 3 } as const;
-export const MODEL_MULT = { chatbot: 1, agent: 1.5 } as const;
-export const LATENCY_MULT = { batch: 1, realtime: 2 } as const;
-
-export interface MonitoringInput {
-  requestsPerDay: number;
-  risk: RiskLevel;
-  compliance: keyof typeof COMPLIANCE_MULT;
-  model: keyof typeof MODEL_MULT;
-  latency: keyof typeof LATENCY_MULT;
-}
-
-export interface MonitoringResult {
-  monthlyCents: number;
-  baseCents: number;
-  volumeCents: number;
-  currency: "USD";
-  breakdown: string[];
-}
-
-export function monitoringPrice(input: MonitoringInput): MonitoringResult {
-  const requests = Math.max(0, Math.trunc(input.requestsPerDay)) * 30;
-  const multiplier =
-    MONITORING_RISK_MULT[input.risk] *
-    COMPLIANCE_MULT[input.compliance] *
-    MODEL_MULT[input.model] *
-    LATENCY_MULT[input.latency];
-
-  const volumeCents = Math.round(requests * PER_REQUEST_CENTS * multiplier);
-  const monthlyCents = MONITORING_BASE_CENTS + volumeCents;
-
-  return {
-    monthlyCents,
-    baseCents: MONITORING_BASE_CENTS,
-    volumeCents,
-    currency: "USD",
-    breakdown: [
-      `Base platform fee: ${money(MONITORING_BASE_CENTS)}/month`,
-      `${input.requestsPerDay.toLocaleString("en-US")} requests/day × 30 = ${requests.toLocaleString("en-US")} monitored outputs`,
-      `Risk ${input.risk} ×${MONITORING_RISK_MULT[input.risk]} · ${input.compliance} ×${COMPLIANCE_MULT[input.compliance]} · ${input.model} ×${MODEL_MULT[input.model]} · ${input.latency} ×${LATENCY_MULT[input.latency]}`,
-      `Volume component: ${money(volumeCents)}`,
-      `Total: ${money(monthlyCents)}/month`,
-    ],
-  };
-}
+/* Removed deliberately, not lost.
+ *
+ * This section priced continuous monitoring at a $500/month base plus a volume
+ * component, with multipliers for risk, audit-grade evidence, system type and
+ * latency. The website sold it from that function.
+ *
+ * The feature does not exist. There is no scheduler, no recurring evaluation
+ * and no alerting anywhere in apps/api, so the price was for something nobody
+ * could deliver. It is removed rather than left behind a flag, because a
+ * pricing function that still computes a number is a pricing function that
+ * finds its way back onto a page.
+ *
+ * Monitoring remains on the roadmap. When it is built it should be priced as a
+ * plan feature — a scheduled re-run of an evaluation the customer has already
+ * paid for — rather than as a separate product with its own base fee. The job
+ * queue it needs already exists in apps/api/src/jobs.
+ */
 
 /* --- 6.4 Dataset licensing ---------------------------------------------- */
 

@@ -18,8 +18,8 @@
   /* --- Plan cards -------------------------------------------------------- */
 
   /**
-   * The "From $10" and "From $500" headline figures are read out of the same
-   * generated table the simulator uses, rather than typed into the HTML.
+   * The "From $10" headline figure is read out of the same generated table the
+   * simulator uses, rather than typed into the HTML.
    *
    * A tier card claiming a floor the engine does not actually charge is the most
    * embarrassing kind of pricing bug — it is the first number a customer reads
@@ -37,13 +37,8 @@
       return "$" + Math.round(cents / 100).toLocaleString("en-US");
     };
 
-    // Named for the element, not the plan: `monitoring` is a function further
-    // down this same scope, and a `var` of that name silently replaces it.
     var reviewEl = tiers.querySelector('[data-tier-price="review"]');
     if (reviewEl && Number.isFinite(cheapest)) reviewEl.textContent = "From " + whole(cheapest);
-
-    var monitoringEl = tiers.querySelector('[data-tier-price="monitoring"]');
-    if (monitoringEl) monitoringEl.textContent = "From " + whole(PRICES.monitoring.baseCents);
   }
 
   /* --- Simulator --------------------------------------------------------- */
@@ -157,79 +152,19 @@
     lines(rows);
   }
 
-  /* --- Continuous monitoring -------------------------------------------- */
-
-  var MON_LABELS = {
-    detection: "Detection only",
-    audit: "Audit-grade evidence",
-    chatbot: "Assistant / chatbot",
-    agent: "Autonomous agent",
-    batch: "Batch",
-    realtime: "Real time"
-  };
-
-  function monitoring() {
-    var m = PRICES.monitoring;
-    var perDay = Math.min(5000000, number("requests", 1000));
-    var risk = value("mrisk");
-    var compliance = value("compliance");
-    var model = value("model");
-    var latency = value("latency");
-
-    var monthlyRequests = perDay * 30;
-    var multiplier = m.risk[risk] * m.compliance[compliance] * m.model[model] * m.latency[latency];
-    var volume = Math.round(monthlyRequests * m.perRequestCents * multiplier);
-    var total = m.baseCents + volume;
-
-    text("[data-sim-price]", moneyRound(total));
-    text("[data-sim-price-label]", "Estimated monthly");
-    text(
-      "[data-sim-sub]",
-      monthlyRequests.toLocaleString("en-US") +
-        " monitored outputs a month, sampled continuously and escalated to a clinician when the risk model flags them."
-    );
-
-    lines([
-      ["Platform fee", moneyRound(m.baseCents) + " / month"],
-      ["Monitored outputs", monthlyRequests.toLocaleString("en-US")],
-      ["Risk profile", LABELS[risk] + " (×" + m.risk[risk] + ")"],
-      ["Evidence level", MON_LABELS[compliance] + " (×" + m.compliance[compliance] + ")"],
-      ["System type", MON_LABELS[model] + " (×" + m.model[model] + ")"],
-      ["Latency", MON_LABELS[latency] + " (×" + m.latency[latency] + ")"],
-      ["Volume component", moneyRound(volume)],
-      ["Estimated monthly", moneyRound(total)]
-    ]);
-  }
-
   /* --- Tabs -------------------------------------------------------------- */
 
-  var mode = "review";
-
+  /* One mode now. The continuous-monitoring tab priced a feature that does
+     not exist, so the tab, its pane and its arithmetic were all removed
+     together — leaving the function behind would have thrown on the first
+     click, because the generated price table no longer carries monitoring
+     rates. */
   function render() {
-    if (mode === "review") perReview();
-    else monitoring();
+    perReview();
   }
-
-  function setMode(next) {
-    mode = next;
-    root.querySelectorAll("[data-sim-tab]").forEach(function (tab) {
-      var selected = tab.dataset.simTab === next;
-      tab.setAttribute("aria-selected", String(selected));
-    });
-    root.querySelectorAll("[data-sim-pane]").forEach(function (pane) {
-      pane.hidden = pane.dataset.simPane !== next;
-    });
-    render();
-  }
-
-  root.querySelectorAll("[data-sim-tab]").forEach(function (tab) {
-    tab.addEventListener("click", function () {
-      setMode(tab.dataset.simTab);
-    });
-  });
 
   root.addEventListener("input", render);
   root.addEventListener("change", render);
 
-  setMode("review");
+  render();
 })();

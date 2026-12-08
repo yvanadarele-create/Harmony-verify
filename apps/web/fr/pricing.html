@@ -93,14 +93,6 @@
     },
     {
       "@type": "Question",
-      "name": "How much does continuous monitoring cost?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Continuous monitoring starts at $500 per month plus a volume component based on how many AI outputs are generated, the risk profile of the product, whether you need audit-grade evidence, the system type, and whether review is batch or real time."
-      }
-    },
-    {
-      "@type": "Question",
       "name": "Do you license verified review data?",
       "acceptedAnswer": {
         "@type": "Answer",
@@ -188,26 +180,24 @@
           <a class="btn btn--ghost" href="request-verification.html">Start now</a>
         </article>
 
-        <article class="tier tier--featured">
-          <span class="tier-badge">Recommended</span>
+        <article class="tier">
+          <span class="tier-badge">In development</span>
           <h3>Continuous monitoring</h3>
           <p>
-            For deployed AI systems that need ongoing safety cover. Price scales with your volume
-            and risk profile.
+            Scheduled re-evaluation of a deployed system, so a change in its behaviour shows up
+            without someone remembering to look. We are building this on top of the evaluation
+            engine rather than as a separate service.
           </p>
           <p class="tier-price">
-            <b data-tier-price="monitoring">From $500</b>
-            <span>per month</span>
+            <b>Not yet available</b>
+            <span>no price set</span>
           </p>
           <ul class="tier-list">
-            <li>Continuous sampling of live output</li>
-            <li>Hallucination and drift detection</li>
-            <li>Escalation to a clinician when the risk model flags a case</li>
-            <li>Audit-grade evidence for governance committees</li>
-            <li>Trend reporting by specialty</li>
-            <li>Priority reviewer assignment</li>
+            <li>It is not running today and cannot be bought today</li>
+            <li>Pricing will be set once we have measured what an evaluation actually costs</li>
+            <li>It will re-use evaluations from your plan rather than carry a separate fee</li>
           </ul>
-          <a class="btn btn--gold" href="#simulator">Estimate my cost</a>
+          <a class="btn btn--ghost" href="contact.html">Tell us if you need it</a>
         </article>
 
         <article class="tier">
@@ -253,11 +243,6 @@
 
       <div class="sim" data-sim data-reveal="1">
         <div class="sim-controls">
-          <div class="sim-tabs" role="tablist" aria-label="Pricing model">
-            <button type="button" role="tab" data-sim-tab="review" aria-selected="true">Per review</button>
-            <button type="button" role="tab" data-sim-tab="monitor" aria-selected="false">Continuous monitoring</button>
-          </div>
-
           <div data-sim-pane="review">
             <div class="sim-field">
               <label for="sim-specialty">Specialty</label>
@@ -297,37 +282,6 @@
             </div>
           </div>
 
-          <div data-sim-pane="monitor" hidden>
-            <div class="sim-field">
-              <label for="sim-requests">AI outputs generated per day</label>
-              <input id="sim-requests" name="requests" type="number" min="1" max="5000000" step="100" value="1000" inputmode="numeric">
-            </div>
-
-            <fieldset class="sim-choices">
-              <legend class="sim-legend">Risk profile of the product</legend>
-              <label class="sim-choice"><input type="radio" name="mrisk" value="low"><span>Low</span></label>
-              <label class="sim-choice"><input type="radio" name="mrisk" value="medium" checked><span>Medium</span></label>
-              <label class="sim-choice"><input type="radio" name="mrisk" value="high"><span>High</span></label>
-            </fieldset>
-
-            <fieldset class="sim-choices">
-              <legend class="sim-legend">What you need from it</legend>
-              <label class="sim-choice"><input type="radio" name="compliance" value="detection" checked><span>Detection only</span></label>
-              <label class="sim-choice"><input type="radio" name="compliance" value="audit"><span>Audit-grade evidence</span></label>
-            </fieldset>
-
-            <fieldset class="sim-choices">
-              <legend class="sim-legend">System type</legend>
-              <label class="sim-choice"><input type="radio" name="model" value="chatbot" checked><span>Assistant</span></label>
-              <label class="sim-choice"><input type="radio" name="model" value="agent"><span>Autonomous agent</span></label>
-            </fieldset>
-
-            <fieldset class="sim-choices">
-              <legend class="sim-legend">Latency</legend>
-              <label class="sim-choice"><input type="radio" name="latency" value="batch" checked><span>Batch</span></label>
-              <label class="sim-choice"><input type="radio" name="latency" value="realtime"><span>Real time</span></label>
-            </fieldset>
-          </div>
         </div>
 
         <div class="sim-output">

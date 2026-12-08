@@ -24,12 +24,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BATCH_DISCOUNT,
-  COMPLIANCE_MULT,
-  LATENCY_MULT,
-  MODEL_MULT,
-  MONITORING_BASE_CENTS,
-  MONITORING_RISK_MULT,
-  PER_REQUEST_CENTS,
   customerPrice,
   slaHours,
 } from "../src/index.ts";
@@ -75,14 +69,8 @@ const payload = {
   currency: "USD",
   batchDiscount: BATCH_DISCOUNT,
   perReview: table,
-  monitoring: {
-    baseCents: MONITORING_BASE_CENTS,
-    perRequestCents: PER_REQUEST_CENTS,
-    risk: MONITORING_RISK_MULT,
-    compliance: COMPLIANCE_MULT,
-    model: MODEL_MULT,
-    latency: LATENCY_MULT,
-  },
+  // No monitoring rates: the feature is not built, so there is no price to
+  // publish. See the note in src/index.ts section 6.3.
 };
 
 const serialised = JSON.stringify(payload, null, 2);
@@ -113,5 +101,5 @@ mkdirSync(dirname(target), { recursive: true });
 writeFileSync(target, out, "utf8");
 
 console.log(
-  `price-table.js: ${Object.keys(table).length} per-review prices + monitoring rates → apps/web/assets/js/price-table.js`,
+  `price-table.js: ${Object.keys(table).length} per-review prices → apps/web/assets/js/price-table.js`,
 );

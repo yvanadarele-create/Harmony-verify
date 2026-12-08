@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import {
   expertPayout,
   customerPrice,
-  monitoringPrice,
   datasetPrice,
   blendedPayoutCents,
   inferSeniority,
@@ -150,34 +149,18 @@ describe("pricing 6.2 — customer price", () => {
 
 /* --- 6.3 Continuous monitoring ------------------------------------------ */
 
-describe("pricing 6.3 — continuous monitoring", () => {
-  test("base fee applies with zero volume", () => {
-    const r = monitoringPrice({ requestsPerDay: 0, risk: "low", compliance: "detection", model: "chatbot", latency: "batch" });
-    assert.equal(r.monthlyCents, 50_000);
-    assert.equal(r.volumeCents, 0);
-  });
-
-  test("formula matches the spec", () => {
-    // 1000/day × 30 × $0.01 = $300 base volume; ×5 risk ×3 audit ×1.5 agent ×2 realtime = 45
-    const r = monitoringPrice({ requestsPerDay: 1000, risk: "high", compliance: "audit", model: "agent", latency: "realtime" });
-    assert.equal(r.volumeCents, Math.round(1000 * 30 * 1 * 5 * 3 * 1.5 * 2));
-    assert.equal(r.monthlyCents, 50_000 + r.volumeCents);
-  });
-
-  test("every multiplier increases the price monotonically", () => {
-    const base = { requestsPerDay: 500, risk: "low", compliance: "detection", model: "chatbot", latency: "batch" } as const;
-    const b = monitoringPrice(base).monthlyCents;
-    assert.ok(monitoringPrice({ ...base, risk: "high" }).monthlyCents > b);
-    assert.ok(monitoringPrice({ ...base, compliance: "audit" }).monthlyCents > b);
-    assert.ok(monitoringPrice({ ...base, model: "agent" }).monthlyCents > b);
-    assert.ok(monitoringPrice({ ...base, latency: "realtime" }).monthlyCents > b);
-  });
-
-  test("negative request counts cannot produce a discount", () => {
-    const r = monitoringPrice({ requestsPerDay: -5000, risk: "high", compliance: "audit", model: "agent", latency: "realtime" });
-    assert.equal(r.monthlyCents, 50_000, "floors at the base fee");
-  });
-});
+/* These tests covered monitoringPrice(), which priced a $500/month base plus a
+ * volume component with four multipliers. The function is gone: the feature it
+ * priced does not exist — no scheduler, no recurring evaluation, no alerting
+ * anywhere in apps/api — so the website was selling something nobody could
+ * deliver.
+ *
+ * The tests are removed with it rather than skipped. A skipped test for a
+ * deleted function is a reminder to restore behaviour that should not come
+ * back in this shape: when monitoring is built it should be a plan feature
+ * re-using evaluations the customer already pays for, not a separate product
+ * with its own base fee, so it will need its own tests rather than these.
+ */
 
 /* --- 6.4 Dataset licensing ---------------------------------------------- */
 

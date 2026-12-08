@@ -440,26 +440,5 @@ window.HarmonyPrices = {
       "price": 73636,
       "sla": 32
     }
-  },
-  "monitoring": {
-    "baseCents": 50000,
-    "perRequestCents": 1,
-    "risk": {
-      "low": 1,
-      "medium": 2,
-      "high": 5
-    },
-    "compliance": {
-      "detection": 1,
-      "audit": 3
-    },
-    "model": {
-      "chatbot": 1,
-      "agent": 1.5
-    },
-    "latency": {
-      "batch": 1,
-      "realtime": 2
-    }
   }
 };
