@@ -34,6 +34,7 @@
 <link rel="preload" href="assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -111,7 +112,7 @@
 
       <p class="adam-status" role="status">
         <span class="adam-status-dot" aria-hidden="true"></span>
-        In development · not yet available · audio first
+        Images: working now · Video, audio and claims: not built
       </p>
 
       <h1>Evidence about digital content, reported honestly.</h1>
@@ -130,6 +131,52 @@
           Adam reports indicators, says how strong they are, and says plainly where it cannot
           help.
         </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Adam, the product. Everything below this point is driven by the live
+       /v1/adam API: the categories come from its capabilities endpoint, the
+       verdict and every signal come from a real verification, and nothing is
+       simulated. If the backend is unreachable the panel says so. -->
+  <section class="hv-stage hv-stage--tall" id="app">
+    <div class="hv-wrap">
+      <div class="hv-panel">
+        <p class="hv-eyebrow" id="adam-conn" aria-live="polite">Checking Adam…</p>
+        <h2 style="margin:0 0 1rem;font-size:1.5rem;text-align:center">What would you like to verify?</h2>
+
+        <div class="hv-cats" id="adam-cats" role="group" aria-label="What kind of content"></div>
+
+        <div style="margin-top:1rem" id="adam-drop">
+          <label class="hv-field" for="adam-file" style="cursor:pointer">
+            <span aria-hidden="true" style="flex:0 0 auto;display:grid;place-items:center">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.4 11.1 12.3 20a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.4"/></svg>
+            </span>
+            <input type="file" id="adam-file" accept="image/png,image/jpeg,image/webp" class="hv-sr">
+            <span id="adam-filename" style="flex:1 1 auto;color:var(--hv-ink-3);font-size:.9375rem">
+              Choose an image to verify — JPEG, PNG or WebP
+            </span>
+          </label>
+          <button class="hv-btn hv-btn--gold" id="adam-go" style="margin-top:.75rem" disabled>Verify</button>
+        </div>
+
+        <div id="adam-out" aria-live="polite"></div>
+
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1.1rem">
+          <span class="hv-status hv-status--fail">Evidence of generation</span>
+          <span class="hv-status hv-status--warn">Possible indicators</span>
+          <span class="hv-status hv-status--pass">No indicators found</span>
+          <span class="hv-status hv-status--none">Insufficient evidence</span>
+        </div>
+        <p style="margin:.6rem 0 0;font-size:.8125rem;color:var(--hv-ink-2)">
+          Four outcomes, and only four. <strong>None of them means &ldquo;authentic&rdquo;</strong> — a screenshot
+          strips every marker there was, so finding nothing proves nothing.
+        </p>
+      </div>
+
+      <div class="hv-panel" style="margin-top:1rem">
+        <p class="hv-eyebrow">Your verification history</p>
+        <div id="adam-history">Sign in to keep a history.</div>
       </div>
     </div>
   </section>
@@ -673,6 +720,8 @@
 <div data-assistant hidden></div>
 
 <script src="assets/js/consent.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/adam-app.js" defer></script>
 <script src="assets/js/main.js" defer></script>
 <script src="assets/js/calendly.js" defer></script>
 <script src="assets/js/knowledge.js" defer></script>

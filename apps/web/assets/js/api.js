@@ -1,0 +1,234 @@
+/**
+ * The one place the website talks to the backend.
+ *
+ * Every request goes to this site's own origin under /api, which Vercel
+ * proxies to the Harmony Verify API (see vercel.json). That matters for more
+ * than tidiness: because the browser never makes a cross-origin request, the
+ * session cookie stays HttpOnly and SameSite=Lax, there is no CORS
+ * negotiation to get wrong, and no credential of any kind is held in
+ * JavaScript where a script injection could read it.
+ *
+ * Set window.HARMONY_API_BASE before this file loads to point at a local
+ * backend instead — that is the only supported override.
+ *
+ * Nothing in this file invents data. Every function returns what the API
+ * returned, and a failure throws an ApiError carrying the real code and
+ * message so the interface can say what actually went wrong.
+ */
+(function (global) {
+  "use strict";
+
+  var BASE = global.HARMONY_API_BASE || "/api";
+
+  function ApiError(status, code, message, details) {
+    var e = new Error(message || "The request failed.");
+    e.name = "ApiError";
+    e.status = status;
+    e.code = code || "unknown";
+    e.details = details || null;
+    return e;
+  }
+
+  /** Every response is {data} or {error}; this is the only place that is unwrapped. */
+  function request(path, opts) {
+    opts = opts || {};
+    var init = {
+      method: opts.method || (opts.body !== undefined ? "POST" : "GET"),
+      headers: Object.assign({}, opts.headers || {}),
+      // Same-origin, so the session cookie rides along without any CORS
+      // credentials dance.
+      credentials: "same-origin",
+    };
+    if (opts.body !== undefined && !(opts.body instanceof Blob) && !(opts.body instanceof ArrayBuffer)) {
+      init.headers["content-type"] = "application/json";
+      init.body = JSON.stringify(opts.body);
+    } else if (opts.body !== undefined) {
+      init.body = opts.body;
+    }
+
+    return fetch(BASE + path, init).then(function (res) {
+      if (res.status === 204) return null;
+      var type = res.headers.get("content-type") || "";
+      if (type.indexOf("application/json") === -1) {
+        if (!res.ok) throw ApiError(res.status, "http_" + res.status, "The server returned " + res.status + ".");
+        return res;
+      }
+      return res.json().then(function (body) {
+        if (!res.ok || (body && body.error)) {
+          var err = (body && body.error) || {};
+          throw ApiError(res.status, err.code, err.message, err.details);
+        }
+        return body ? body.data : null;
+      });
+    });
+  }
+
+  /** Raw bytes in, for Adam. The file is the body; no JSON envelope. */
+  function upload(path, file, headers) {
+    var init = {
+      method: "POST",
+      credentials: "same-origin",
+      headers: Object.assign({ "content-type": file.type || "application/octet-stream" }, headers || {}),
+      body: file,
+    };
+    return fetch(BASE + path, init).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok || (body && body.error)) {
+          var err = (body && body.error) || {};
+          throw ApiError(res.status, err.code, err.message, err.details);
+        }
+        return body.data;
+      }, function () {
+        throw ApiError(res.status, "bad_response", "The server did not return a readable answer.");
+      });
+    });
+  }
+
+  var api = {
+    base: BASE,
+    ApiError: ApiError,
+    request: request,
+
+    /* --- is anything there at all? ------------------------------------ */
+    health: function () {
+      return request("/health");
+    },
+    ready: function () {
+      return request("/health/ready");
+    },
+
+    /* --- who am I ------------------------------------------------------ */
+    me: function () {
+      return request("/v1/auth/me");
+    },
+    register: function (input) {
+      return request("/v1/auth/register", { body: input });
+    },
+    signIn: function (email, password) {
+      return request("/v1/auth/session", { body: { email: email, password: password } });
+    },
+    signOut: function () {
+      return request("/v1/auth/session", { method: "DELETE" });
+    },
+
+    /* --- evaluations ---------------------------------------------------- */
+    rubrics: function () {
+      return request("/v1/rubrics");
+    },
+    agents: function () {
+      return request("/v1/agents");
+    },
+    submitEvaluation: function (body, idempotencyKey) {
+      return request("/v1/evaluations", {
+        body: body,
+        headers: idempotencyKey ? { "idempotency-key": idempotencyKey } : {},
+      });
+    },
+    listEvaluations: function (query) {
+      return request("/v1/evaluations" + qs(query));
+    },
+    evaluation: function (id) {
+      return request("/v1/evaluations/" + encodeURIComponent(id));
+    },
+    result: function (id) {
+      return request("/v1/evaluations/" + encodeURIComponent(id) + "/result");
+    },
+    report: function (id) {
+      return request("/v1/evaluations/" + encodeURIComponent(id) + "/report");
+    },
+    /** A link, not a fetch: the browser downloads it with the session cookie. */
+    reportPdfUrl: function (id) {
+      return BASE + "/v1/evaluations/" + encodeURIComponent(id) + "/report.pdf";
+    },
+    reportVersions: function (id) {
+      return request("/v1/evaluations/" + encodeURIComponent(id) + "/report/versions");
+    },
+    trace: function (id) {
+      return request("/v1/evaluations/" + encodeURIComponent(id) + "/trace");
+    },
+    cancel: function (id) {
+      return request("/v1/evaluations/" + encodeURIComponent(id) + "/cancel", { method: "POST", body: {} });
+    },
+    usage: function () {
+      return request("/v1/usage");
+    },
+
+    /* --- api keys -------------------------------------------------------- */
+    apiKeys: function () {
+      return request("/v1/api-keys");
+    },
+    createApiKey: function (name) {
+      return request("/v1/api-keys", { body: { name: name } });
+    },
+    revokeApiKey: function (id) {
+      return request("/v1/api-keys/" + encodeURIComponent(id), { method: "DELETE" });
+    },
+
+    /* --- adam ------------------------------------------------------------ */
+    adam: {
+      capabilities: function () {
+        return request("/v1/adam/capabilities");
+      },
+      verify: function (file, filename) {
+        return upload("/v1/adam/verifications", file, filename ? { "x-adam-filename": filename } : {});
+      },
+      list: function (query) {
+        return request("/v1/adam/verifications" + qs(query));
+      },
+      get: function (id) {
+        return request("/v1/adam/verifications/" + encodeURIComponent(id));
+      },
+      usage: function (days) {
+        return request("/v1/adam/usage" + (days ? "?days=" + String(days) : ""));
+      },
+      erase: function (id) {
+        return request("/v1/adam/verifications/" + encodeURIComponent(id), { method: "DELETE" });
+      },
+    },
+  };
+
+  function qs(query) {
+    if (!query) return "";
+    var parts = [];
+    Object.keys(query).forEach(function (k) {
+      if (query[k] === null || query[k] === undefined || query[k] === "") return;
+      parts.push(encodeURIComponent(k) + "=" + encodeURIComponent(query[k]));
+    });
+    return parts.length ? "?" + parts.join("&") : "";
+  }
+
+  /**
+   * Polls until an evaluation stops being queued or running.
+   *
+   * Backs off from 1s to 5s rather than hammering a worker that is doing real
+   * work, and gives up after a bounded time so a stuck job shows an honest
+   * "still running" instead of spinning forever.
+   */
+  api.waitForEvaluation = function (id, onTick, maxMs) {
+    var started = Date.now();
+    var delay = 1000;
+    var limit = maxMs || 5 * 60 * 1000;
+
+    return new Promise(function (resolve, reject) {
+      function tick() {
+        api.evaluation(id).then(function (d) {
+          var status = d.evaluation.status;
+          if (onTick) onTick(status, d);
+          if (status !== "queued" && status !== "running") {
+            resolve(d);
+            return;
+          }
+          if (Date.now() - started > limit) {
+            resolve(d); // Not an error: it is genuinely still running.
+            return;
+          }
+          delay = Math.min(delay + 500, 5000);
+          setTimeout(tick, delay);
+        }, reject);
+      }
+      tick();
+    });
+  };
+
+  global.HarmonyAPI = api;
+})(window);

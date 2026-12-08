@@ -34,6 +34,7 @@
 <link rel="preload" href="assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -50,76 +51,62 @@
 <body class="app">
 <a class="skip-link" href="#main">Skip to content</a>
 
-<div class="shell">
+<main id="main" class="hv-stage hv-stage--tall">
 
-  <aside class="rail" aria-label="Workspace">
-    <a class="rail-brand" href="index.html">
-      <img src="assets/img/mark.svg" alt="" width="28" height="28">
-      <span>Harmony <b>Verify</b></span>
-    </a>
-
-    <nav class="rail-nav" aria-label="Sections">
-      <a class="rail-link is-on" href="workspace.html" aria-current="page">
-        <span class="rail-ico" aria-hidden="true">◈</span> Workspace
+  <!-- A slim product bar. The workspace is an application page and carries
+       no marketing header, so this is the only way back to the site. -->
+  <div class="hv-wrap">
+    <div class="hv-topbar">
+      <a class="hv-brand" href="index.html">
+        <img src="assets/img/favicon.svg" width="26" height="26" alt="">
+        <span>Harmony <b>Verify</b></span>
       </a>
-      <a class="rail-link" href="#agents"><span class="rail-ico" aria-hidden="true">◇</span> AI agents</a>
-      <a class="rail-link" href="platform.html#access"><span class="rail-ico" aria-hidden="true">⟨⟩</span> API</a>
-      <a class="rail-link" href="pricing.html"><span class="rail-ico" aria-hidden="true">◎</span> Pricing</a>
-      <a class="rail-link" href="adam.html"><img src="assets/img/adam-mark.webp" width="18" height="18" alt=""> Adam</a>
-    </nav>
-
-    <div class="rail-foot">
-      <p class="rail-note">
-        <span class="rail-dot" aria-hidden="true"></span>
-        Evaluation engine built · not yet connected to a live model
-      </p>
-      <a class="rail-link rail-link--quiet" href="faq.html">Questions</a>
+      <nav class="hv-topnav" aria-label="Products">
+        <a href="agents.html">Agents</a>
+        <a href="adam.html">Adam</a>
+        <a href="pricing.html">Pricing</a>
+        <a href="platform.html#access">API</a>
+      </nav>
     </div>
-  </aside>
+  </div>
 
-  <main id="main" class="stage">
+   <div class="hv-wrap">
+    <div class="hv-shell">
 
-    <header class="stage-top">
-      <p class="stage-kicker">Agentic AI evaluation for healthcare</p>
-      <a class="btn btn--ghost btn--sm" href="contact.html" data-book-demo>Talk to a human</a>
-    </header>
+      <nav class="hv-rail-nav" aria-label="Workspace sections">
+        <button type="button" data-rail="workspace" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+          Workspace</button>
+        <button type="button" data-rail="evaluations">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4"/><path d="M8 13h8M8 17h5"/></svg>
+          Evaluations</button>
+        <button type="button" data-rail="reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2Z"/><path d="M8 8h7M8 12h7"/></svg>
+          Reports</button>
+        <button type="button" data-rail="agents">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
+          AI Agents</button>
+        <button type="button" data-rail="api">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 17-5-5 5-5M15 7l5 5-5 5"/></svg>
+          API &amp; Integration</button>
+        <button type="button" data-rail="usage">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          Usage</button>
+        <button type="button" data-rail="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.1a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4Z"/></svg>
+          Settings</button>
+      </nav>
 
-    <section class="ask">
-      <div class="eve" aria-hidden="true"><span class="eve-core"></span></div>
-      <h1>What would you like to evaluate?</h1>
-      <p class="ask-sub">
-        I'm Eve. Harmony Verify evaluates healthcare AI systems using specialised AI agents,
-        structured rubrics and expert-informed criteria.
-      </p>
-
-      <form class="prompt" id="ask-form" autocomplete="off">
-        <label class="sr-only" for="ask-input">Describe what you need evaluated</label>
-        <input id="ask-input" class="prompt-input" type="text"
-               placeholder="e.g. Evaluate this oncology AI output" />
-        <button class="prompt-go" type="submit" aria-label="Start">→</button>
-      </form>
-
-      <div class="chips" id="ask-chips">
-        <button class="chip-btn" type="button" data-seed="Evaluate an oncology AI output">Oncology output</button>
-        <button class="chip-btn" type="button" data-seed="Evaluate a discharge summary generator">Discharge summaries</button>
-        <button class="chip-btn" type="button" data-seed="Evaluate a triage assistant">Triage assistant</button>
-        <a class="chip-btn" href="#agents">See the ten agents</a>
-        <a class="chip-btn" href="platform.html#access">API docs</a>
+      <div class="hv-main">
+        <!-- Live connection state. Written only from a real /health/ready
+             response, so it never shows "connected" on hope. -->
+        <p class="hv-eyebrow" id="conn" aria-live="polite">Checking the backend…</p>
+        <div id="panels"></div>
       </div>
-    </section>
 
-    <section class="flow-panel" id="flow" hidden aria-live="polite"></section>
-
-    <section class="agents-strip" id="agents">
-      <div class="strip-head">
-        <h2>The ten agents</h2>
-        <p>One integration. The engine decides which of these run on your submission.</p>
-      </div>
-      <div class="agent-grid" id="agent-grid"></div>
-    </section>
-
-  </main>
-</div>
+    </div>
+   </div>
+</main>
 
 <dialog class="sheet" id="agent-sheet" aria-labelledby="sheet-title">
   <button class="sheet-x" type="button" aria-label="Close">×</button>
@@ -128,6 +115,7 @@
 
 <div data-assistant hidden></div>
 <script src="assets/js/consent.js"></script>
+<script src="assets/js/api.js"></script>
 <script src="assets/js/agents-data.js"></script>
 <script src="assets/js/price-table.js"></script>
 <script src="assets/js/workspace.js" defer></script>

@@ -1,0 +1,563 @@
+/*
+ * The product layer.
+ *
+ * main.css dresses the marketing pages — a dark editorial spine with light
+ * evidence sections. This file is the layer on top of it for the parts of the
+ * site that ARE the product: the workspace, Adam, the agent dashboard. It
+ * does not replace main.css; the header and footer that site-chrome stamps
+ * into every page are still styled there, and every token below is one
+ * main.css already defines, so there is one palette and not two.
+ *
+ * Everything here is prefixed `hv-`, which is what makes the two layers able
+ * to sit on one page without fighting.
+ *
+ * THE SHAPE LANGUAGE, since it is the thing a reader will ask about. Controls
+ * are stadiums — fully round ends, because a control is a thing you act on
+ * and the eye should read it as a single object. Surfaces are soft
+ * rectangles at 22px, because content inside a pill is content that has to
+ * be laid out around curves it did not ask for. The one place the two meet
+ * is the rail item and the category tile, which are stadium-ended because
+ * they behave as controls.
+ */
+
+:root {
+  /* Product surfaces, derived from the brand navies rather than new colours. */
+  --hv-void: #070E1C;
+  --hv-deep: var(--navy-deep);
+  --hv-raise: #131F3C;
+  --hv-rail: #0D1731;
+  --hv-line: rgba(140, 170, 220, 0.14);
+
+  --hv-paper: #FFFFFF;
+  --hv-paper-2: #F3F6FB;
+  --hv-paper-3: #E9EEF7;
+  --hv-ink: #101B36;
+  --hv-ink-2: #4A5A6E;
+  --hv-ink-3: #74839A;
+  --hv-line-light: rgba(16, 27, 54, 0.1);
+
+  /* Evaluation states. Each is a fill plus an ink that is readable on it. */
+  --hv-pass: #1C7A4A;
+  --hv-pass-fill: #E3F5EB;
+  --hv-warn: #8A6100;
+  --hv-warn-fill: #FBF0D7;
+  --hv-fail: #A32020;
+  --hv-fail-fill: #FBE6E6;
+  --hv-none: #5A6B82;
+  --hv-none-fill: #EDF1F7;
+
+  --hv-r: 22px;
+  --hv-r-sm: 14px;
+  --hv-shadow: 0 1px 2px rgba(7, 14, 28, 0.06), 0 12px 32px -12px rgba(7, 14, 28, 0.22);
+  --hv-shadow-lift: 0 2px 4px rgba(7, 14, 28, 0.08), 0 22px 48px -16px rgba(7, 14, 28, 0.32);
+}
+
+/* ============================================================ the stage == */
+
+/* A navy ground with two soft lights in it, so the page is not one flat
+   rectangle. Painted with gradients rather than images: no request, no
+   layout shift, and it scales to any viewport. */
+.hv-stage {
+  position: relative;
+  background:
+    radial-gradient(900px 520px at 78% -8%, rgba(96, 112, 255, 0.22), transparent 62%),
+    radial-gradient(760px 480px at 6% 12%, rgba(40, 92, 180, 0.2), transparent 60%),
+    var(--hv-deep);
+  color: var(--foreground);
+  overflow: hidden;
+}
+.hv-stage--tall { padding: clamp(2rem, 5vw, 4.5rem) 0 clamp(2.5rem, 6vw, 5rem); }
+
+.hv-wrap {
+  width: min(1240px, calc(100% - 2rem));
+  margin-inline: auto;
+}
+@media (min-width: 60rem) { .hv-wrap { width: min(1240px, calc(100% - 4rem)); } }
+
+/* ============================================================= controls == */
+
+.hv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.4rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: 600 0.9375rem/1 var(--font-sans, system-ui, sans-serif);
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.hv-btn:active { transform: translateY(1px); }
+.hv-btn:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
+
+.hv-btn--gold { background: var(--gold); color: #1A1406; border-color: var(--gold-dark); }
+.hv-btn--gold:hover { background: var(--gold-light); }
+
+.hv-btn--ink { background: var(--hv-ink); color: #fff; }
+.hv-btn--ink:hover { background: #1B2B50; }
+
+.hv-btn--ghost { background: transparent; color: var(--foreground); border-color: var(--hv-line); }
+.hv-btn--ghost:hover { border-color: rgba(212, 175, 55, 0.5); }
+
+.hv-btn--quiet { background: var(--hv-paper-2); color: var(--hv-ink); border-color: var(--hv-line-light); }
+.hv-btn--quiet:hover { background: var(--hv-paper-3); }
+
+.hv-btn[disabled], .hv-btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
+
+/* ============================================================== surfaces = */
+
+.hv-panel {
+  background: var(--hv-paper);
+  color: var(--hv-ink);
+  border-radius: var(--hv-r);
+  box-shadow: var(--hv-shadow);
+  padding: clamp(1.1rem, 2.4vw, 1.75rem);
+}
+.hv-panel--quiet { background: var(--hv-paper-2); box-shadow: none; border: 1px solid var(--hv-line-light); }
+.hv-panel--dark {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+  color: var(--foreground);
+  border: 1px solid var(--hv-line);
+  box-shadow: none;
+}
+.hv-panel--glass {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--foreground);
+}
+
+.hv-panel > :first-child { margin-top: 0; }
+.hv-panel > :last-child { margin-bottom: 0; }
+
+.hv-eyebrow {
+  margin: 0 0 0.45rem;
+  font: 600 0.6875rem/1.2 var(--font-sans, system-ui, sans-serif);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hv-ink-3);
+}
+.hv-panel--dark .hv-eyebrow, .hv-panel--glass .hv-eyebrow { color: var(--muted-foreground); }
+
+/* ================================================================= hero == */
+
+.hv-hero { display: grid; gap: clamp(1.5rem, 3vw, 2.5rem); align-items: center; }
+@media (min-width: 62rem) { .hv-hero { grid-template-columns: 1.05fr 0.95fr; } }
+
+.hv-hero h1 {
+  margin: 0 0 0.9rem;
+  font: 400 clamp(2.1rem, 5.2vw, 3.6rem)/1.08 var(--font-display, Georgia, serif);
+  letter-spacing: -0.015em;
+}
+.hv-hero h1 em { font-style: normal; color: var(--gold-light); }
+.hv-hero p.hv-lede {
+  margin: 0 0 1.6rem;
+  max-width: 34rem;
+  font-size: clamp(1rem, 1.5vw, 1.0625rem);
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
+/* ================================================================== eve == */
+
+/* The assistant, in two forms: a card on a page, and a dock that follows. */
+.hv-eve { display: grid; gap: 0.9rem; }
+.hv-eve-head { display: flex; align-items: flex-start; gap: 0.8rem; }
+
+.hv-eve-face {
+  flex: 0 0 auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 36% 30%, #4E6BE8, #1D2A62);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 8px 24px -8px rgba(78, 107, 232, 0.8);
+}
+.hv-eve-face svg { width: 1.4rem; height: 1.4rem; }
+.hv-eve-says { margin: 0; font-size: 0.9375rem; line-height: 1.5; }
+
+/* A stadium field with a round send button sitting inside its right end. */
+.hv-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.35rem 0.35rem 1.1rem;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+.hv-field:focus-within { border-color: rgba(212, 175, 55, 0.55); }
+.hv-field input, .hv-field textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: none;
+  border: 0;
+  color: var(--foreground);
+  font: 400 0.9375rem/1.4 var(--font-sans, system-ui, sans-serif);
+  padding: 0.5rem 0;
+  resize: none;
+}
+.hv-field input::placeholder, .hv-field textarea::placeholder { color: var(--muted-foreground); }
+.hv-field input:focus, .hv-field textarea:focus { outline: none; }
+
+.hv-send {
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  border: 0;
+  background: var(--gold);
+  color: #1A1406;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.hv-send:hover { background: var(--gold-light); }
+.hv-send:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
+
+/* On a light panel the field inverts. */
+.hv-panel .hv-field { background: var(--hv-paper-2); border-color: var(--hv-line-light); }
+.hv-panel .hv-field input, .hv-panel .hv-field textarea { color: var(--hv-ink); }
+.hv-panel .hv-field input::placeholder, .hv-panel .hv-field textarea::placeholder { color: var(--hv-ink-3); }
+
+/* The dock: a small round assistant button, bottom left, on every product
+   page. Deliberately small — the brief asked for an assistant that is
+   available, not one that occupies the dashboard. */
+.hv-dock {
+  position: fixed;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: radial-gradient(circle at 36% 30%, #4E6BE8, #16214C);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.6);
+}
+.hv-dock:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 3px; }
+.hv-dock svg { width: 1.5rem; height: 1.5rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hv-dock::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 999px;
+    border: 1px solid rgba(78, 107, 232, 0.5);
+    animation: hv-ping 3.2s ease-out infinite;
+  }
+  @keyframes hv-ping {
+    0% { transform: scale(1); opacity: 0.7; }
+    70%, 100% { transform: scale(1.35); opacity: 0; }
+  }
+}
+
+/* ================================================================ rail === */
+
+.hv-shell { display: grid; gap: 1.25rem; align-items: start; }
+@media (min-width: 64rem) { .hv-shell { grid-template-columns: 216px minmax(0, 1fr); } }
+
+.hv-rail-nav {
+  background: var(--hv-rail);
+  border: 1px solid var(--hv-line);
+  border-radius: var(--hv-r);
+  padding: 0.6rem;
+  display: flex;
+  flex-direction: row;
+  gap: 0.25rem;
+  overflow-x: auto;
+}
+@media (min-width: 64rem) {
+  .hv-rail-nav { flex-direction: column; position: sticky; top: 1rem; overflow: visible; }
+}
+.hv-rail-nav a,
+.hv-rail-nav button {
+  display: flex;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  font: 500 0.875rem/1 var(--font-sans, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.hv-rail-nav a:hover,
+.hv-rail-nav button:hover { background: rgba(255, 255, 255, 0.05); color: var(--foreground); }
+.hv-rail-nav a[aria-current="page"],
+.hv-rail-nav button[aria-current="page"] { background: rgba(212, 175, 55, 0.14); color: var(--gold-light); }
+.hv-rail-nav svg { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; }
+
+/* ============================================================== agents === */
+
+.hv-grid { display: grid; gap: 0.75rem; }
+.hv-grid--2 { grid-template-columns: 1fr; }
+.hv-grid--3 { grid-template-columns: 1fr; }
+@media (min-width: 40rem) { .hv-grid--2, .hv-grid--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 64rem) { .hv-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.hv-card {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.85rem 1rem;
+  background: var(--hv-paper);
+  border: 1px solid var(--hv-line-light);
+  border-radius: var(--hv-r-sm);
+  color: var(--hv-ink);
+  text-decoration: none;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+.hv-card:hover { transform: translateY(-1px); box-shadow: var(--hv-shadow); border-color: rgba(16, 27, 54, 0.18); }
+.hv-card:focus-visible { outline: 2px solid var(--navy-light); outline-offset: 2px; }
+.hv-card[aria-expanded="true"] { border-color: var(--navy-light); box-shadow: var(--hv-shadow); }
+
+.hv-card-ico {
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+}
+.hv-card-ico svg { width: 1.15rem; height: 1.15rem; }
+.hv-card-body { min-width: 0; flex: 1 1 auto; }
+.hv-card-title { display: block; font-weight: 600; font-size: 0.9375rem; line-height: 1.3; }
+.hv-card-sub {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--hv-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hv-card-chev { flex: 0 0 auto; color: var(--hv-ink-3); }
+.hv-card-chev svg { width: 1rem; height: 1rem; }
+
+/* Six icon tints, assigned by position so the grid reads as a set rather
+   than a list. None of them encodes meaning: status has its own colours. */
+.hv-t1 { background: #E6EDFB; color: #2A4D9B; }
+.hv-t2 { background: #FBF0D7; color: #8A6100; }
+.hv-t3 { background: #E3F5EB; color: #1C7A4A; }
+.hv-t4 { background: #EAE7FB; color: #4B3EA8; }
+.hv-t5 { background: #E2F1F6; color: #1A6A82; }
+.hv-t6 { background: #FBE8EC; color: #9B2744; }
+
+/* ============================================================== status === */
+
+.hv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font: 600 0.75rem/1 var(--font-sans, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.hv-status::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: currentColor; }
+.hv-status--pass { background: var(--hv-pass-fill); color: var(--hv-pass); }
+.hv-status--warn { background: var(--hv-warn-fill); color: var(--hv-warn); }
+.hv-status--fail { background: var(--hv-fail-fill); color: var(--hv-fail); }
+.hv-status--none { background: var(--hv-none-fill); color: var(--hv-none); }
+
+/* ============================================================ the steps == */
+
+.hv-steps-rail {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hv-steps-rail li { display: flex; align-items: center; gap: 0.4rem; }
+.hv-steps-rail li::after { content: "→"; color: var(--hv-ink-3); font-size: 0.8rem; }
+.hv-steps-rail li:last-child::after { content: none; }
+.hv-step-dot {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 999px;
+  background: var(--hv-paper-2);
+  border: 1px solid var(--hv-line-light);
+  color: var(--hv-ink-2);
+}
+.hv-step-dot svg { width: 1rem; height: 1rem; }
+.hv-step-dot[data-state="done"] { background: var(--hv-pass-fill); color: var(--hv-pass); border-color: transparent; }
+.hv-step-dot[data-state="now"] { background: var(--gold); color: #1A1406; border-color: transparent; }
+.hv-step-label { font-size: 0.75rem; color: var(--hv-ink-2); }
+
+/* ========================================================== categories == */
+
+/* Adam's four. Stadium-ended because they are controls you pick between. */
+.hv-cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+@media (min-width: 40rem) { .hv-cats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.hv-cat {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  padding: 1rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--hv-line-light);
+  background: var(--hv-paper-2);
+  color: var(--hv-ink);
+  font: 600 0.875rem/1 var(--font-sans, system-ui, sans-serif);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.hv-cat:hover { transform: translateY(-1px); background: var(--hv-paper-3); }
+.hv-cat[aria-pressed="true"] { background: #E6EDFB; border-color: #2A4D9B; color: #1B2B50; }
+.hv-cat svg { width: 1.4rem; height: 1.4rem; }
+.hv-cat small { font-weight: 500; font-size: 0.6875rem; color: var(--hv-ink-3); }
+.hv-cat[disabled] { opacity: 0.55; cursor: not-allowed; }
+.hv-cat[disabled]:hover { transform: none; background: var(--hv-paper-2); }
+
+/* ============================================================== detail === */
+
+.hv-detail {
+  margin-top: 0.5rem;
+  padding: 1rem 1.1rem;
+  border-radius: var(--hv-r-sm);
+  background: var(--hv-paper-2);
+  border: 1px solid var(--hv-line-light);
+}
+.hv-detail[hidden] { display: none; }
+.hv-dl { display: grid; gap: 0.5rem 1rem; margin: 0; }
+@media (min-width: 34rem) { .hv-dl { grid-template-columns: max-content 1fr; } }
+.hv-dl dt { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--hv-ink-3); }
+.hv-dl dd { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--hv-ink); }
+
+.hv-meter { height: 0.4rem; border-radius: 999px; background: var(--hv-paper-3); overflow: hidden; }
+.hv-meter > span { display: block; height: 100%; border-radius: 999px; background: var(--navy-light); }
+
+/* =============================================================== lists === */
+
+.hv-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.hv-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 999px;
+  background: var(--hv-paper-2);
+  border: 1px solid var(--hv-line-light);
+  font-size: 0.875rem;
+  color: var(--hv-ink);
+}
+.hv-row strong { font-weight: 600; }
+.hv-row .hv-row-end { margin-left: auto; color: var(--hv-ink-2); white-space: nowrap; }
+
+/* ============================================================== notices == */
+
+.hv-note {
+  padding: 0.8rem 1rem;
+  border-radius: var(--hv-r-sm);
+  border-left: 3px solid var(--navy-light);
+  background: var(--hv-paper-2);
+  color: var(--hv-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.hv-note--warn { border-left-color: var(--hv-warn); background: var(--hv-warn-fill); color: #5E4300; }
+.hv-note--fail { border-left-color: var(--hv-fail); background: var(--hv-fail-fill); color: #7A1A1A; }
+.hv-note strong { color: inherit; }
+
+.hv-sr {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Small, purposeful: a result appearing should be noticed, not animated at. */
+@media (prefers-reduced-motion: no-preference) {
+  .hv-enter { animation: hv-rise 240ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+  @keyframes hv-rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+/* ============================================================== fields === */
+
+/* A plain text input on a light panel. Not a stadium: these sit in stacks of
+   two and three, and round ends on a column of inputs reads as a pile of
+   pills rather than a form. */
+.hv-in {
+  display: block;
+  width: 100%;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--hv-line-light);
+  background: var(--hv-paper);
+  color: var(--hv-ink);
+  font: 400 0.9375rem/1.4 var(--font-sans, system-ui, sans-serif);
+}
+.hv-in:focus { outline: 2px solid var(--navy-light); outline-offset: 1px; border-color: transparent; }
+.hv-panel--quiet .hv-in { background: var(--hv-paper); }
+
+.hv-main pre {
+  background: var(--hv-ink);
+  color: #DCE6F7;
+  padding: 0.9rem 1rem;
+  border-radius: var(--hv-r-sm);
+}
+.hv-main code { font-family: var(--font-mono, ui-monospace, monospace); }
+.hv-detail code { background: rgba(16, 27, 54, 0.07); padding: 0.1em 0.35em; border-radius: 5px; }
+.hv-detail pre code { background: none; padding: 0; }
+
+/* ============================================================= top bar == */
+
+/* The workspace is an application page with no marketing header, so this is
+   the only route back to the site. Kept slim on purpose: the rail below is
+   the navigation that matters here. */
+.hv-topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0 0 1rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--hv-line);
+}
+.hv-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--foreground);
+  text-decoration: none;
+  font: 500 1rem/1 var(--font-display, Georgia, serif);
+  letter-spacing: 0.02em;
+}
+.hv-brand b { color: var(--gold-light); font-weight: 500; }
+.hv-topnav { display: flex; gap: 0.25rem; margin-left: auto; flex-wrap: wrap; }
+.hv-topnav a {
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  font: 500 0.875rem/1 var(--font-sans, system-ui, sans-serif);
+}
+.hv-topnav a:hover { background: rgba(255, 255, 255, 0.06); color: var(--foreground); }

@@ -34,6 +34,7 @@
 <link rel="preload" href="../assets/fonts/newsreader-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/css/main.css">
+<link rel="stylesheet" href="../assets/css/product.css">
 
 <script type="application/ld+json">
 {
@@ -182,79 +183,73 @@
 <main id="main">
 
   <!-- Hero -->
-  <section class="hero field surface surface--ink">
-    <div class="wrap hero-inner">
-      <div data-reveal="0">
-        <a class="hero-globe" href="experts.html"><span class="hero-globe-stage" data-globe="mini" aria-hidden="true"></span>
-          <span class="hero-globe-text">
-            <b>Des relecteurs sur six continents</b>
-            <span>Relecture clinique en continu</span>
-          </span></a>
-        <p class="eyebrow">Infrastructure de vérification clinique</p>
-        <h1>Déployez une IA clinique que vous pouvez <em>défendre</em>.</h1>
-        <p class="lede">Harmony Verify est la couche de vérification entre votre modèle et le clinicien qui l'utilise.
-          Des relecteurs diplômés contrôlent les productions cliniques de l'IA au regard des sources et
-          renvoient un enregistrement signé — pour que vos clients, vos autorités de tutelle et votre
-          service juridique voient précisément comment une recommandation a été établie.</p>
-        <div class="btn-row">
-          <a class="btn btn--gold" href="workspace.html">Lancer une évaluation</a>
-          <a class="btn btn--plain" href="contact.html" data-book-demo>Réserver une démo</a>
+  <!-- The hero is the product, not a description of it. The assistant card
+       is a real entry point: what is typed here is carried into the
+       workspace and becomes Eve's first answer. -->
+  <section class="hv-stage hv-stage--tall surface surface--ink">
+    <div class="hv-wrap">
+      <div class="hv-hero">
+        <div>
+          <p class="hv-eyebrow">Évaluation agentique de l'IA</p>
+          <h1>L'évaluation de l'IA médicale, <em>enfin simple</em>.</h1>
+          <p class="hv-lede">Soumettez une sortie d'IA. Dix agents spécialisés l'évaluent selon une grille structurée.
+            Vous recevez des constats, des scores et les preuves qui les fondent.</p>
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+            <a class="hv-btn hv-btn--gold" href="workspace.html">Lancer une évaluation →</a>
+            <a class="hv-btn hv-btn--ghost" href="agents.html">Voir les dix agents</a>
+          </div>
         </div>
-        <div class="hero-marks">
-          <span class="tag">Conçu pour les éditeurs d'aide à la décision</span>
-          <span class="tag">Relecteurs appariés à la spécialité</span>
-          <span class="tag tag--ok">Enregistrement d'audit signé</span>
+
+        <div class="hv-panel--glass hv-panel">
+          <div class="hv-eve">
+            <div class="hv-eve-head">
+              <span class="hv-eve-face">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="4" y="7" width="16" height="12" rx="6" fill="rgba(255,255,255,.18)"/>
+                  <circle cx="9.5" cy="13" r="1.9" fill="#BFE0FF"/><circle cx="14.5" cy="13" r="1.9" fill="#BFE0FF"/>
+                  <path d="M12 3v3" stroke="#BFE0FF" stroke-width="1.6" stroke-linecap="round"/>
+                  <circle cx="12" cy="2.5" r="1.3" fill="#BFE0FF"/>
+                </svg>
+              </span>
+              <p class="hv-eve-says">Bonjour, je suis Eve.<br>Que souhaitez-vous évaluer&nbsp;?</p>
+            </div>
+            <form class="hv-field" id="hero-ask" action="workspace.html" method="get">
+              <label class="hv-sr" for="hero-ask-input">Décrivez votre évaluation</label>
+              <input id="hero-ask-input" name="ask" type="text" placeholder="Décrivez votre évaluation…">
+              <button class="hv-send" type="submit" aria-label="Commencer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
 
-      <!-- Signature component: a live verification record -->
-      <div data-reveal="1">
-        <article class="record" aria-label="Exemple d'enregistrement de vérification">
-          <div class="record-bar">
-            <span class="dot dot--pulse" aria-hidden="true"></span>
-            <span class="chip chip--review" data-chip>En attente de relecture</span>
-            <span class="ref">REC-4471-CARD</span>
-          </div>
-          <div class="record-body">
-            <div class="note" data-note data-corrected="false">
-              <div class="note-head">
-                <span>Brouillon IA · Compte rendu de sortie</span>
-                <span>Cardiologie</span>
-              </div>
-              <p>Homme de 72&nbsp;ans, post-infarctus, sortie sous bithérapie antiplaquettaire. Poursuivre
-                <mark>clopidogrel 75&nbsp;mg par jour pendant 3 mois</mark>, puis réévaluer le risque hémorragique.</p>
-              <p>Le patient reçoit par ailleurs de l'oméprazole pour un reflux.
-                <ins>Note du relecteur : l'oméprazole réduit l'activation du clopidogrel via le CYP2C19 —
-                remplacer par le pantoprazole. La bithérapie antiplaquettaire doit durer 12 mois selon les recommandations en vigueur.</ins></p>
-            </div>
-
-            <ol class="steps" data-steps>
-              <li data-state="active"><span class="tick" aria-hidden="true">1</span>
-                Production reçue via l'API
-                <time>00:00</time></li>
-              <li><span class="tick" aria-hidden="true">2</span>
-                Orientée — cardiologie interventionnelle
-                <time>00:04</time></li>
-              <li><span class="tick" aria-hidden="true">3</span>
-                Sources vérifiées, correction émise
-                <time>01:22</time></li>
-              <li><span class="tick" aria-hidden="true">4</span>
-                Enregistrement signé renvoyé
-                <time>01:29</time></li>
-            </ol>
-          </div>
-        </article>
+      <div class="hv-grid hv-grid--3" style="margin-top:clamp(1.5rem,4vw,2.5rem)">
+        <div class="hv-card" style="cursor:default">
+          <span class="hv-card-ico hv-t1">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 6v6c0 4.4 3.4 8.3 8 9 4.6-.7 8-4.6 8-9V6Z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <span class="hv-card-body"><span class="hv-card-title">Évaluer les sorties d'IA</span>
+          <span class="hv-card-sub">Selon une grille publiée, pas une impression.</span></span>
+        </div>
+        <div class="hv-card" style="cursor:default">
+          <span class="hv-card-ico hv-t3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M17 11h4M19 9v4"/></svg>
+          </span>
+          <span class="hv-card-body"><span class="hv-card-title">Relire avec des experts</span>
+          <span class="hv-card-sub">L'avis clinique est consigné à côté du score.</span></span>
+        </div>
+        <div class="hv-card" style="cursor:default">
+          <span class="hv-card-ico hv-t5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 13h8M8 17h5"/></svg>
+          </span>
+          <span class="hv-card-body"><span class="hv-card-title">Obtenir un rapport clair</span>
+          <span class="hv-card-sub">PDF et JSON, preuves jointes.</span></span>
+        </div>
       </div>
     </div>
   </section>
 
-  <!--
-    The mark, assembling. A canvas animation drawn from assets/img/mark.svg
-    itself — the points are sampled off the real logo's alpha, so this follows
-    the brand rather than tracing it. It runs once when it comes into view and
-    then stops: a permanently looping canvas is a real cost for an ornament.
-    Reduced motion gets the settled frame directly. See assets/js/logomark.js.
-  -->
   <section class="film surface surface--ink" id="film">
     <div class="wrap">
       <div class="film-head" data-reveal="0">
@@ -647,12 +642,10 @@
             <img class="adam-icon" src="../assets/img/adam-mark.webp" width="44" height="44" alt="">
             Adam
           </h3>
-          <p>
-            Digital content verification. Adam examines audio, images, video and claims for
-            signs of manipulation or AI generation, and reports what the evidence supports —
-            including when the honest answer is that there is not enough of it. No confidence
-            percentage, no real-or-fake label. Audio first, and not yet available.
-          </p>
+          <p>Vérification de contenu numérique. Adam lit ce qu'un fichier déclare sur sa propre
+            origine et rapporte ce que les preuves établissent — y compris lorsque la réponse honnête
+            est qu'elles sont insuffisantes. Aucun pourcentage de confiance, aucune étiquette vrai ou faux.
+            Les images fonctionnent aujourd'hui&nbsp;; la vidéo, l'audio et les affirmations ne sont pas encore développés.</p>
           <p class="btn-row"><a class="link-arrow" href="adam.html">À propos d'Adam</a>
             <a class="link-arrow" href="adam.html#results">Comment il rend un résultat</a></p>
         </div>
