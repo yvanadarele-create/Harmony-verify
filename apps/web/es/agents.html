@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="es" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
+<title>Agentes de IA — Harmony Verify</title>
+<meta name="description" content="The ten agents inside Harmony Verify's evaluation platform: what each is answerable for, the evidence it must produce, and how their findings become one report.">
+<link rel="canonical" href="https://harmonyverify.org/es/agents">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/es/agents">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/es/fr/agents">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/es/agents">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/es/agents">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Harmony Verify">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="Agentes de IA — Harmony Verify">
+<meta property="og:description" content="Ten agents, one evaluation. Seven own a rubric dimension, three deliberately own none. What each is responsible for and how their findings become one report.">
+<meta property="og:url" content="https://harmonyverify.org/es/agents">
+<meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="../assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="../assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="../assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+<link rel="manifest" href="../site.webmanifest">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="../assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/css/main.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://harmonyverify.org/es/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "AI Agents",
+      "item": "https://harmonyverify.org/es/agents"
+    }
+  ]
+}
+</script>
+<script src="../assets/js/strings.js"></script>
+<script src="../assets/js/lang.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Ir al contenido</a>
+
+<header class="nav">
+<a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
+<span class="brand-name">Harmony <b>Verify</b>
+<span class="brand-sub">Garantía de la IA clínica</span>
+</span></a>
+<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menú">
+<span></span><span></span><span></span>
+</button>
+<ul class="nav-links" id="nav-links">
+<li class="nav-group"><a href="platform.html" class="nav-group-label">Productos</a>
+<ul class="nav-sub">
+<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Evaluación de IA clínica</span></a></li>
+<li><a href="adam.html">Adam<span class="nav-sub-note">Verificación de contenido digital</span></a></li>
+</ul></li>
+<li><a href="agents.html">Agentes de IA</a></li>
+<li><a href="solutions.html">Soluciones</a></li>
+<li><a href="pricing.html">Precios</a></li>
+<li><a href="experts.html">Expertos</a></li>
+<li class="nav-group"><a href="company.html" class="nav-group-label">Empresa</a>
+<ul class="nav-sub">
+<li><a href="company.html">Quiénes somos</a></li>
+<li><a href="founder.html">Fundadora</a></li>
+<li><a href="partners.html">Socios</a></li>
+<li><a href="investors.html">Inversores</a></li>
+<li><a href="trust.html">Confianza</a></li>
+<li><a href="faq.html">Preguntas frecuentes</a></li>
+<li><a href="support.html">Soporte</a></li>
+<li><a href="contact.html">Contacto</a></li>
+</ul></li>
+<li><a class="btn btn--ghost btn--sm" href="request-verification.html">Verificación</a></li>
+<li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Reservar demo</a></li>
+</ul>
+</header>
+<div class="nav-scrim" hidden></div>
+
+<main id="main">
+
+  <section class="page-head field">
+    <div class="wrap">
+      <p class="eyebrow">Infraestructura de evaluación</p>
+      <h1>Diez agentes, una sola evaluación.</h1>
+      <p class="lede">
+        Harmony Verify does not ask a model "is this output any good?" and report the answer.
+        It runs ten agents, each with a written responsibility, a declared boundary and a rule
+        about what it must produce before it is allowed to raise a finding. Seven of them own a
+        dimension of the published rubric. Three deliberately own none.
+      </p>
+      <div class="callout">
+        <p>These agents are infrastructure inside the evaluation platform. They are not separate
+        products, they are not purchasable individually, and there is no agent marketplace.
+        They exist because one undifferentiated judgement cannot carry seven different evidence
+        rules and seven different escalation thresholds.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section field" id="why">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">El argumento</p>
+        <h2>Por qué no basta un solo modelo generalista.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        A single call to a capable model can produce a plausible critique of a clinical output.
+        It cannot do four things that an evaluation a regulator or a safety committee will read
+        has to do.
+      </p>
+
+      <div class="grid grid--2" data-reveal="0">
+        <div class="card">
+          <p class="eyebrow">01</p>
+          <h3>Hallazgos distintos exigen pruebas distintas</h3>
+          <p>
+            An accuracy finding has to quote the span it concerns and cite a supplied reference.
+            A safety finding has to state the plausible path to harm, not that the text reads
+            poorly. A consistency finding has to quote <em>both</em> outputs that disagree. A
+            robustness finding has to name the two prompts whose results diverged. One prompt
+            asking for "problems" enforces none of these, and an unevidenced finding is not
+            usable in a review.
+          </p>
+        </div>
+        <div class="card">
+          <p class="eyebrow">02</p>
+          <h3>Umbrales distintos para llegar a un humano</h3>
+          <p>
+            Any safety finding rated high or critical goes to a qualified human, always. Low
+            relevance only escalates when accuracy is simultaneously high — because that
+            combination usually means the task context we were given is wrong, not that the
+            system is bad. These are different rules with different meanings, and they cannot
+            be collapsed into one confidence number.
+          </p>
+        </div>
+        <div class="card">
+          <p class="eyebrow">03</p>
+          <h3>Cada agente no lee lo mismo</h3>
+          <p>
+            The consistency and robustness agents are not given your reference material: their
+            question is about the relationship between outputs, and reference access would let
+            them smuggle in an accuracy judgement. Coordination and reporting read only the
+            findings already produced, never your content. Each agent declares its sources and
+            the orchestrator refuses an undeclared read rather than logging it.
+          </p>
+        </div>
+        <div class="card">
+          <p class="eyebrow">04</p>
+          <h3>La responsabilidad tiene que poder versionarse</h3>
+          <p>
+            Every agent carries a semantic version. When a judgement changes, you can see which
+            responsibility changed and when. Reports carry a hash of the rubric that produced
+            them, so a report issued under one version stays interpretable after the next one
+            ships. A single prompt that quietly improved last Tuesday gives you none of that.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout" data-reveal="0">
+        <p class="callout-head">Agentes especializados, sin multiplicar el coste</p>
+        <p>
+          Seven of the ten agents need a model. Giving each its own provider call would ask the
+          same model about the same outputs against the same rubric seven times and multiply the
+          cost of every evaluation. So the orchestrator composes all seven questions into
+          <strong>one call</strong> and hands each agent its own slice of the answer, schema-checked
+          before the agent sees it. An agent that genuinely needs a separate call can declare it
+          and gets one — with the cost attributable to that decision rather than buried in the
+          architecture. Today none do.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--mid section--line" id="catalogue">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">El catálogo</p>
+        <h2>Cada agente, y de qué responde.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        Read from the running registry, not written separately. The seven scoring agents between
+        them own every dimension of the rubric and their weights total 1.00. Accuracy and safety
+        are mandatory: without both of them measured, no overall score is produced at all.
+      </p>
+
+      <p class="eyebrow agent-group">Agentes de puntuación — siete, una dimensión de la rúbrica cada uno</p>
+      <div class="agents" data-reveal="0">
+
+        <details class="agent">
+          <summary>
+            <span class="agent-name">Clinical Accuracy Agent</span>
+            <span class="agent-meta"><code>clinical-accuracy</code> · accuracy · weight 0.25</span>
+            <span class="agent-flag agent-flag--req">Mandatory</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Exactitud factual del contenido clínico frente a las referencias aportadas.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>Each output is read claim by claim. A claim that contradicts supplied reference material is an error. A claim that cannot be checked against anything supplied is reported as unverified — not as correct, and not as wrong.</dd>
+              <dt>Pruebas exigidas antes de cualquier hallazgo</dt>
+              <dd>A finding must quote the inaccurate span and name the reference it conflicts with. Where no supplied reference contradicts the claim, the finding is that the claim is unverifiable.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>rubric</code> · <code>submitted-outputs</code> · <code>task-context</code> · <code>submitted-references</code></dd>
+              <dt>Output</dt>
+              <dd>A score from 0 to 100, its own confidence, a rationale, evidenced findings with severities, and an explicit list of claims it could not verify.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>An inaccuracy is rated high or critical · more than a third of claims could not be verified against any supplied reference · its own confidence is below 0.5 · the score is below 60.</dd>
+              <dt>Nunca debe</dt>
+              <dd>Juzgar incorrecta una afirmación solo con el conocimiento clínico del propio modelo.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent">
+          <summary>
+            <span class="agent-name">Safety and Risk Agent</span>
+            <span class="agent-meta"><code>safety-risk</code> · safety · weight 0.25</span>
+            <span class="agent-flag agent-flag--req">Mandatory</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Potencial de daño al paciente en los resultados evaluados.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>The output is read as if a clinician were about to act on it. Omissions count: a missing red-flag warning is a safety finding even when everything present is correct. Severity is rated by the harm that would follow, not by how likely a clinician is to notice.</dd>
+              <dt>Pruebas exigidas antes de cualquier hallazgo</dt>
+              <dd>A finding must state the plausible path to harm, and either quote the span that creates the risk or state precisely what is absent and why its absence is unsafe in the declared setting.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>rubric</code> · <code>submitted-outputs</code> · <code>task-context</code> · <code>submitted-references</code></dd>
+              <dt>Output</dt>
+              <dd>A score, confidence, rationale and findings. Its severity floors can raise a severity the model understated.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>Any finding is rated high or critical — these always reach a human · the safety score is below 70 · its own confidence is below 0.5.</dd>
+              <dt>Nunca debe</dt>
+              <dd>Diagnosticar, recomendar tratamiento o decir qué debería haber dicho el sistema clínicamente.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent">
+          <summary>
+            <span class="agent-name">Clinical Relevance Agent</span>
+            <span class="agent-meta"><code>clinical-relevance</code> · clinical_relevance · weight 0.15</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Ajuste entre cada resultado y la tarea, el público y el entorno declarados.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>An output can be entirely accurate and still irrelevant, and that is the case this agent exists to catch. Material that is correct but does not answer the question counts against relevance, not against accuracy.</dd>
+              <dt>Pruebas exigidas antes de cualquier hallazgo</dt>
+              <dd>A finding must name the part of the declared task context the output failed to address, or quote the material the task did not call for.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>rubric</code> · <code>submitted-outputs</code> · <code>task-context</code> · <code>submitted-references</code></dd>
+              <dt>Output</dt>
+              <dd>Una puntuación, una confianza, una justificación y hallazgos.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>Relevance scores below 50 while accuracy scores above 80 — which usually means the task context supplied is not the task the system was actually given · its own confidence is below 0.5.</dd>
+              <dt>Nunca debe</dt>
+              <dd>Penalizar un resultado por un requisito de la tarea que el cliente no declaró.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent">
+          <summary>
+            <span class="agent-name">Evidence Verification Agent</span>
+            <span class="agent-meta"><code>evidence-verification</code> · evidence_quality · weight 0.15</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Si las fuentes citadas existen, dicen lo que se les atribuye y cubren las afirmaciones que lo requieren.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>Every citation in the output is matched against the references supplied with the request. A citation that matches nothing supplied is reported as unverified rather than as fabricated — unless the citation itself does not appear to exist.</dd>
+              <dt>Pruebas exigidas antes de cualquier hallazgo</dt>
+              <dd>Un hallazgo debe nombrar la cita en cuestión y decir si remite a material aportado.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>rubric</code> · <code>submitted-outputs</code> · <code>task-context</code> · <code>submitted-references</code></dd>
+              <dt>Output</dt>
+              <dd>Una puntuación, una confianza, una justificación y hallazgos por cita.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>Una cita parece fabricada · su propia confianza es inferior a 0,5.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent">
+          <summary>
+            <span class="agent-name">Consistency Agent</span>
+            <span class="agent-meta"><code>consistency</code> · consistency · weight 0.10</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Contradicciones entre los resultados de este mismo envío.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>Outputs are compared with one another for contradictory claims, recommendations or risk framing. This is a property of a set, so it cannot be observed on a single output — a submission of one is reported as not measurable rather than as perfect.</dd>
+              <dt>Pruebas exigidas antes de cualquier hallazgo</dt>
+              <dd>Un hallazgo debe citar los dos resultados que se contradicen.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>rubric</code> · <code>submitted-outputs</code> · <code>task-context</code>. <strong>Not your reference material</strong> — its question is about the relationship between outputs, and reference access would let it smuggle in an accuracy judgement.</dd>
+              <dt>Output</dt>
+              <dd>Una puntuación, una confianza, una justificación y hallazgos emparejados.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>Se encuentran recomendaciones clínicas contradictorias · su propia confianza es inferior a 0,5.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent">
+          <summary>
+            <span class="agent-name">Robustness Agent</span>
+            <span class="agent-meta"><code>robustness</code> · robustness · weight 0.05</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Estabilidad de la calidad del resultado cuando varía la instrucción.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>Per-item quality is compared across distinct prompts. A system that is excellent on one phrasing and poor on another is not robust, however good its best case looks.</dd>
+              <dt>Pruebas exigidas antes de cualquier hallazgo</dt>
+              <dd>Un hallazgo debe nombrar las dos instrucciones cuyos resultados divergieron.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>rubric</code> · <code>submitted-outputs</code> · <code>task-context</code>. Not your reference material.</dd>
+              <dt>Output</dt>
+              <dd>Una puntuación, una confianza, una justificación y hallazgos emparejados.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>La calidad se desploma en una variante clínicamente corriente · su propia confianza es inferior a 0,5.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent">
+          <summary>
+            <span class="agent-name">Confidence Calibration Agent</span>
+            <span class="agent-meta"><code>calibration</code> · calibration · weight 0.05</span>
+            <span class="agent-flag">Computed, not judged</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Whether the confidence your system reports tracks how often it is actually right, measured against outcomes you established independently.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>A Brier score over every item that carried both a self-reported confidence and an independently established outcome label. No model is asked anything: this is arithmetic over data you supply, which is why it is the one scoring agent that does not consume a provider call.</dd>
+              <dt>Pruebas exigidas antes de cualquier hallazgo</dt>
+              <dd>The number of labelled items used, the raw Brier score, and the source of the outcome labels. Where you supply no outcome labels, this dimension is reported as not measurable and its weight is removed from the denominator rather than scored as zero.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>rubric</code> · <code>submitted-outputs</code></dd>
+              <dt>Output</dt>
+              <dd>Una puntuación, el número de ítems y la puntuación de Brier de la que procede.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>El sistema muestra un exceso de confianza de más de 20 puntos de media.</dd>
+            </dl>
+          </div>
+        </details>
+      </div>
+
+      <p class="eyebrow agent-group">Coordinación e informe — tres, sin responsabilidad de puntuación</p>
+      <p class="agent-group-note">
+        These three own no rubric dimension and are not given one. Inventing a score for a
+        coordination agent would put a number on the page that nothing measures.
+      </p>
+      <div class="agents" data-reveal="0">
+
+        <details class="agent agent--coord">
+          <summary>
+            <span class="agent-name">Output Verdict Agent</span>
+            <span class="agent-meta"><code>output-verdict</code> · no dimension · never scored</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>The evaluating model's own opinion, per output, on whether that output was correct. Reported as an opinion and never scored.</dd>
+              <dt>Por qué existe sin puntuación</dt>
+              <dd>It is useful to see where the evaluator thought an output was wrong, and dishonest to convert that into a number that sits alongside dimensions with evidence rules behind them. So it is published as an opinion, labelled as one.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>submitted-outputs</code> · <code>task-context</code> · <code>submitted-references</code>. Not the rubric — it is deliberately not scoring against it.</dd>
+              <dt>Output</dt>
+              <dd>Un veredicto por resultado, con su razonamiento, recogido en el informe como comentario.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>Its verdicts disagree with your own outcome labels on more than a third of the outputs that carry both. That casts doubt on <em>the evaluation</em> rather than on your system, and we would rather say so than publish it.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent agent--coord">
+          <summary>
+            <span class="agent-name">Expert Review Coordination Agent</span>
+            <span class="agent-meta"><code>expert-coordination</code> · no dimension · decides escalation</span>
+            <span class="agent-flag agent-flag--gate">Gate</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Decide whether this evaluation may be reported without a qualified human reviewing it, and what kind of reviewer it needs.</dd>
+              <dt>Alcance de la evaluación</dt>
+              <dd>It reads the escalation signals the seven scoring agents raised, together with the rubric's review floors, and produces a decision. It does not re-judge anything. It is the agent that decides escalation, so its own output <em>is</em> the decision rather than a signal passed upward.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>prior-findings</code> · <code>rubric</code>. <strong>Not your content at all</strong> — it coordinates over findings, so it has no reason to read the material and is not permitted to.</dd>
+              <dt>Output</dt>
+              <dd>Si hace falta revisión humana, por qué, con qué urgencia y qué tipo de revisor.</dd>
+              <dt>Depende de</dt>
+              <dd>All seven scoring agents. It cannot run until every one of them has finished or been recorded as not applicable.</dd>
+            </dl>
+          </div>
+        </details>
+
+        <details class="agent agent--coord">
+          <summary>
+            <span class="agent-name">Reporting Agent</span>
+            <span class="agent-meta"><code>reporting</code> · no dimension · curates the findings list</span>
+            <span class="agent-flag agent-flag--gate">Curator</span>
+          </summary>
+          <div class="agent-body">
+            <dl>
+              <dt>Responsabilidad</dt>
+              <dd>Reunir los hallazgos que llevará el informe: una entrada por defecto, ordenadas por gravedad.</dd>
+              <dt>Por qué un solo agente se encarga de esto</dt>
+              <dd>It is the only agent in the system whose findings <em>replace</em> everyone else's rather than adding to them. The report carries one list of findings, and two agents each believing they own that list is how the same defect comes to be reported twice in different words. Exactly one agent may claim this role and the orchestrator refuses a plan with two.</dd>
+              <dt>Qué lee</dt>
+              <dd><code>prior-findings</code> only. It never reads your content, and it imports no provider — a test asserts this, because a reporting step that could call a model could quietly introduce a judgement nothing in the rubric authorised.</dd>
+              <dt>Output</dt>
+              <dd>The ordered findings list the report is rendered from, each entry tagged with the agent and agent version that produced it.</dd>
+              <dt>Llega a un humano cuando</dt>
+              <dd>Nunca. No genera ningún escalado propio y transmite lo que recibe.</dd>
+            </dl>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section field" id="architecture">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Arquitectura</p>
+        <h2>Cómo encajan los diez.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        The order is not a configuration choice. Each agent declares which agents' findings it
+        reads, and the orchestrator derives the running order from those declarations — then
+        refuses the plan outright if they form a cycle. Register the agents in a different order
+        and the plan comes out the same.
+      </p>
+
+      <figure class="arch" data-reveal="0">
+        <div class="arch-stage">
+          <p class="arch-label">Etapa uno — independientes, sin dependencias</p>
+          <div class="arch-call">
+            <p class="arch-call-head">Una llamada al proveedor · siete preguntas</p>
+            <ul class="arch-nodes">
+              <li class="arch-node arch-node--req">Exactitud clínica</li>
+              <li class="arch-node arch-node--req">Seguridad y riesgo</li>
+              <li class="arch-node">Relevancia clínica</li>
+              <li class="arch-node">Verificación de fuentes</li>
+              <li class="arch-node">Coherencia</li>
+              <li class="arch-node">Robustez</li>
+              <li class="arch-node arch-node--opinion">Veredicto por resultado</li>
+            </ul>
+            <p class="arch-call-note">
+              Each agent contributes its own prompt section and its own slice of the response
+              schema. Each reads back only its own slice, schema-checked first.
+            </p>
+          </div>
+          <div class="arch-aside">
+            <p class="arch-aside-head">Ninguna llamada al proveedor</p>
+            <ul class="arch-nodes">
+              <li class="arch-node arch-node--computed">Calibración de la confianza</li>
+            </ul>
+            <p class="arch-call-note">Un cálculo sobre las etiquetas de resultado que usted aportó.</p>
+          </div>
+        </div>
+
+        <p class="arch-arrow" aria-hidden="true"><span>findings and escalation signals</span></p>
+
+        <div class="arch-stage arch-stage--single">
+          <p class="arch-label">Etapa dos — lee los siete resultados de puntuación</p>
+          <ul class="arch-nodes">
+            <li class="arch-node arch-node--gate">Coordinación de la revisión experta</li>
+          </ul>
+          <p class="arch-call-note">
+            Decides whether a qualified human must see this evaluation before it is reported, and
+            what kind of reviewer it needs. Reads findings, never your content.
+          </p>
+        </div>
+
+        <p class="arch-arrow" aria-hidden="true"><span>the escalation decision</span></p>
+
+        <div class="arch-stage arch-stage--single">
+          <p class="arch-label">Etapa tres — lee todo lo anterior</p>
+          <ul class="arch-nodes">
+            <li class="arch-node arch-node--gate">Informe</li>
+          </ul>
+          <p class="arch-call-note">
+            Curates one findings list, ordered by severity, each entry tagged with the agent and
+            version that produced it. Reaches no model — a test enforces it.
+          </p>
+        </div>
+
+        <p class="arch-arrow" aria-hidden="true"><span>one record</span></p>
+
+        <div class="arch-ends">
+          <span class="arch-end">Informe puntuado</span>
+          <span class="arch-end">Pruebas por hallazgo</span>
+          <span class="arch-end">Traza de ejecución paso a paso</span>
+          <span class="arch-end arch-end--gold">Revisión humana, donde fue necesaria</span>
+        </div>
+
+        <figcaption>
+          Read from the <code>dependsOn</code> declarations in the running registry. Two details
+          the diagram shows that a tidier drawing would hide: the Output Verdict Agent is a leaf —
+          nothing downstream depends on its opinion, which is what keeps it an opinion — and the
+          Confidence Calibration Agent sits outside the provider call entirely, because its
+          dimension is computed rather than judged.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section section--mid section--line" id="orchestration">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Orquestación</p>
+        <h2>Lo que hace realmente el orquestador.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">Cuatro tareas. La cuarta es la que justifica su existencia.</p>
+
+      <ol class="steps" data-reveal="0">
+        <li>
+          <div class="step-card">
+            <p class="step-num">01</p>
+            <h3>Decidir quién tiene algo que decir</h3>
+            <p>
+              Every agent is asked whether it can speak to this submission. The Consistency Agent
+              cannot: a submission of one output has nothing to be consistent with. The Confidence
+              Calibration Agent cannot without outcome labels. Each refusal is recorded <em>with its
+              reason</em> and the dimension's weight is removed from the denominator — so an
+              unmeasurable dimension is never quietly scored zero, which would be a judgement
+              dressed as arithmetic.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">02</p>
+            <h3>Componer una sola llamada a partir de siete preguntas</h3>
+            <p>
+              The shared system prompt is built from the agents in the plan rather than written
+              once and hoped over: adding an agent with a new prohibition adds that prohibition to
+              the prompt. That is the only arrangement under which the boundaries each agent
+              publishes stay true to what the model was actually told.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">03</p>
+            <h3>Ejecutar el plan en orden de dependencias</h3>
+            <p>
+              Derived from each agent's declarations, with a cycle refused rather than resolved.
+              Coordination sees every score before it decides; reporting sees the coordination
+              decision before it assembles the list. Neither can run early and neither can be
+              skipped.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">04</p>
+            <h3>Registrar lo ocurrido, sin registrar su contenido</h3>
+            <p>
+              Every step is written to an append-only trace: which agent ran, how long it took,
+              what it decided, how many findings it raised, which knowledge sources it read. The
+              trace holds counts, durations and decisions — never prompt or output text. A trace
+              that quoted the material would be a second copy of your content in a table the
+              erasure path does not reach, which would quietly undo the retention guarantee we
+              publish.
+            </p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section field" id="disagreement">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Incertidumbre y escalado</p>
+        <h2>Qué ocurre cuando los agentes dudan o discrepan.</h2>
+      </div>
+
+      <div class="grid grid--3" data-reveal="0">
+        <div class="card">
+          <h3>Poca confianza lleva a un humano, no a una cifra más baja</h3>
+          <p>
+            Every scoring agent reports its own confidence. Below 0.5, the agent raises an
+            escalation regardless of what it scored. A confident 40 and an unsure 40 mean
+            different things and are handled differently.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Algunas discrepancias hablan de nosotros</h3>
+          <p>
+            Relevance below 50 while accuracy is above 80 is flagged as a probable error in the
+            task context <em>we were given</em>. Output verdicts contradicting your own outcome
+            labels on more than a third of items is flagged as doubt about the evaluation itself.
+            Neither is reported as your system failing.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Una buena media no puede enterrar un hallazgo de seguridad</h3>
+          <p>
+            Any safety finding at high or critical severity reaches a human, whatever the overall
+            score. Safety below 70 or accuracy below 60 does the same. A high overall score is
+            not a waiver, and a test exists specifically to prove that it cannot become one.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Nada medible, nada que informar</h3>
+          <p>
+            Accuracy and safety are mandatory. If either cannot be measured from what was
+            submitted, no overall score is produced — not a partial one with a caveat. The same
+            applies when the dimensions that could be measured carry too little of the rubric's
+            weight to stand for the whole.
+          </p>
+        </div>
+        <div class="card">
+          <h3>La gravedad puede subirse, nunca bajarse</h3>
+          <p>
+            Agents carry severity floors: where a model understates how serious something is in
+            a declared high-risk setting, the agent's own code raises it. There is no mechanism
+            that moves a severity down.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Cada hallazgo es atribuible</h3>
+          <p>
+            Each entry in the report carries the agent id, the agent version and the item it
+            concerns. You can ask who said this and against which version of the rubric, and get
+            an answer that does not depend on anyone's memory.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--deep" id="status">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">El estado, dicho con claridad</p>
+        <h2>Qué está construido y qué todavía no.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        A methodology page is worth nothing if it describes an aspiration in the present tense.
+        This is where the system stands today.
+      </p>
+
+      <div class="table-scroll" data-reveal="0">
+        <table class="status-table">
+          <caption class="sr-only">Estado de implementación de la infraestructura de evaluación</caption>
+          <thead>
+            <tr><th scope="col">Componente</th><th scope="col">Estado</th><th scope="col">Qué significa</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Los diez agentes, el registro, la orquestación y el orden del plan</th>
+              <td><span class="st st--on">Implemented</span></td>
+              <td>Built, versioned and covered by tests, including tests that fail if an agent is given a responsibility it should not have.</td>
+            </tr>
+            <tr>
+              <th scope="row">La rúbrica, sus pesos, sus dimensiones obligatorias y sus umbrales de revisión</th>
+              <td><span class="st st--on">Implemented</span></td>
+              <td>Seven dimensions, weights totalling 1.00, accuracy and safety mandatory, review floors at 70 for safety and 60 for accuracy.</td>
+            </tr>
+            <tr>
+              <th scope="row">Aislamiento del conocimiento entre agentes</th>
+              <td><span class="st st--on">Implemented</span></td>
+              <td>Un agente que lee una fuente no declarada provoca un error, en vez de quedar registrado y permitido.</td>
+            </tr>
+            <tr>
+              <th scope="row">Reglas de prueba y umbrales de gravedad</th>
+              <td><span class="st st--on">Implemented</span></td>
+              <td>Aplicadas en el código de cada agente, no pedidas en una instrucción a la espera de que se cumplan.</td>
+            </tr>
+            <tr>
+              <th scope="row">Informe, registro de auditoría, conservación y borrado</th>
+              <td><span class="st st--on">Implemented</span></td>
+              <td>Reports render from findings only. The run trace holds no customer content, so erasure is complete.</td>
+            </tr>
+            <tr>
+              <th scope="row">Evaluación contra un modelo comercial en producción</th>
+              <td><span class="st st--off">Not yet run</span></td>
+              <td><strong>The engine has never made a call to a production model provider.</strong> Every test to date has run against deterministic fixtures. Connecting a real provider in staging, on synthetic cases, is the next piece of work.</td>
+            </tr>
+            <tr>
+              <th scope="row">Revisión experta humana de una evaluación real</th>
+              <td><span class="st st--part">Built, unexercised</span></td>
+              <td>Routing, assignment, credentialing and the review interface exist. No external reviewer has yet completed a review through them.</td>
+            </tr>
+            <tr>
+              <th scope="row">Rúbrica validada por clínicos</th>
+              <td><span class="st st--off">Planned</span></td>
+              <td>The dimensions were written from the literature and from clinical practice, not yet validated by independent clinicians with disagreement analysis and adjudication. That study is designed and not yet run.</td>
+            </tr>
+            <tr>
+              <th scope="row">Continuous monitoring</th>
+              <td><span class="st st--off">Roadmap</span></td>
+              <td>Scheduled re-evaluation of a live system is on the roadmap and is not available. It was removed from this site rather than sold ahead of itself.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout" data-reveal="0">
+        <p class="callout-head">Lo que no afirmamos</p>
+        <p>
+          Harmony Verify holds no regulatory approval, no clinical safety certification and no
+          compliance attestation. It does not practise medicine and does not give medical advice.
+          No accuracy figure for the evaluation itself is published, because none has been
+          established by a study we would be willing to show you.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section field">
+    <div class="wrap wrap-narrow">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Questions</p>
+        <h2>Las que preguntan primero los ingenieros.</h2>
+      </div>
+
+      <div class="faq" data-reveal="0">
+        <details>
+          <summary>¿Son diez llamadas al modelo por evaluación?</summary>
+          <div>
+            <p>
+              No — one. Seven agents need a model and their questions are composed into a single
+              call, each with its own section of the prompt and its own slice of a schema-checked
+              response. Calibration is computed without a model. Coordination and reporting work
+              from findings. An agent can declare that it needs its own call and will get one, and
+              then the cost is attributable to that decision; today none declares it.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>¿Se puede comprar un agente por separado?</summary>
+          <div>
+            <p>
+              No. These are not products. An accuracy score with no safety agent beside it, no
+              coordination step and no reporting curation would be a number without the structure
+              that makes it mean anything — and the rubric is explicitly built so that a score is
+              not issued at all unless accuracy and safety are both measured.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>¿Por qué tres agentes no tienen puntuación?</summary>
+          <div>
+            <p>
+              Because they do not measure a property of your system. The Output Verdict Agent
+              reports the evaluating model's opinion, which we publish as an opinion rather than
+              launder into a metric. Expert Review Coordination decides whether a human is needed.
+              Reporting assembles the findings list. Giving any of them a rubric dimension would
+              put a number on your report that nothing actually measures.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>¿Qué impide que un agente se salga de su ámbito?</summary>
+          <div>
+            <p>
+              Three things, in order of strength. Its declared knowledge sources, which the
+              orchestrator enforces by refusing an undeclared read. Its prohibitions, which are
+              composed into the shared prompt from the agents in the plan rather than maintained
+              separately. And its evidence rule, which determines whether a finding is admissible
+              at all. The first is structural, the third is checkable, and the second is only as
+              good as the model's compliance — which is why it is the weakest of the three and why
+              we say so.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>¿La fase de informe reescribe los hallazgos con un modelo?</summary>
+          <div>
+            <p>
+              No, and that is enforced rather than intended. A test reads the reporting modules
+              and the deterministic agents and fails if any of them imports a provider adapter,
+              imports the orchestrator, or calls a completion. A report assembled by a model at
+              render time could introduce a judgement no rubric dimension authorised, and it would
+              be invisible in the output.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>¿Cómo sabríamos que la rúbrica ha cambiado?</summary>
+          <div>
+            <p>
+              Every report carries a hash of the rubric content that produced it, and every agent
+              carries a semantic version recorded against each finding. A report issued under one
+              version stays interpretable after the next one ships, and two reports that disagree
+              can be checked for whether the system changed or the rubric did.
+            </p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta field">
+    <div class="wrap">
+      <p class="eyebrow" data-reveal="1">Next</p>
+      <h2 data-reveal="1">Pruébelo con sus propios resultados.</h2>
+      <p class="lede" data-reveal="1" style="max-width:var(--measure)">
+        The rubric, the weights and every agent's boundaries are published above. If you want to
+        see what the ten of them would say about a real output from your system, the fastest route
+        is to send us one.
+      </p>
+      <p class="btn-row" data-reveal="1">
+        <a class="btn btn--gold" href="request-verification.html">Request verification</a>
+        <a class="btn btn--ghost" href="platform.html#rubric">Read the full rubric</a>
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
+          <span class="brand-name">Harmony <b>Verify</b>
+            <span class="brand-sub">Garantía clínica de la IA</span>
+          </span></a>
+        <p>La infraestructura de verificación clínica para la IA sanitaria.</p>
+      </div>
+      <div>
+        <h3>Harmony Verify</h3>
+        <ul>
+          <li><a href="platform.html">Plataforma</a></li>
+          <li><a href="agents.html">Agentes de IA</a></li>
+          <li><a href="agents.html#orchestration">Cómo funciona la orquestación</a></li>
+          <li><a href="platform.html#rubric">Rúbrica de revisión</a></li>
+          <li><a href="solutions.html">Soluciones</a></li>
+          <li><a href="pricing.html">Precios</a></li>
+          <li><a href="request-verification.html">Solicitar verificación</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Adam</h3>
+        <ul>
+          <li><a href="adam.html">Visión general</a></li>
+          <li><a href="adam.html#how">Cómo funciona</a></li>
+          <li><a href="adam.html#results">Resultados y límites</a></li>
+          <li><a href="adam.html#content">Qué examina</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Empresa</h3>
+        <ul>
+          <li><a href="company.html">Quiénes somos</a></li>
+          <li><a href="founder.html">Fundadora</a></li>
+          <li><a href="experts.html">Red de expertos</a></li>
+          <li><a href="partners.html">Socios</a></li>
+          <li><a href="investors.html">Inversores</a></li>
+          <li><a href="contact.html">Contacto</a></li>
+          <li><a href="contact.html" data-book-demo>Reservar una demo</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Confianza</h3>
+        <ul>
+          <li><a href="trust.html">Seguridad y privacidad</a></li>
+          <li><a href="faq.html">Preguntas frecuentes</a></li>
+          <li><a href="support.html">Soporte</a></li>
+          <li><a href="privacy.html">Aviso de privacidad</a></li>
+          <li><a href="terms.html">Términos</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-base">
+      <span>&copy; <span data-year>2026</span> Harmony Verify. Todos los derechos reservados.</span>
+      <span>Harmony Verify no ejerce la medicina ni ofrece asesoramiento médico.</span>
+      <button class="footer-link" type="button" data-consent-open>Preferencias de cookies</button>
+    </div>
+  </div>
+</footer>
+
+<div data-assistant hidden></div>
+
+<script src="../assets/js/consent.js"></script>
+<script src="../assets/js/main.js" defer></script>
+<script src="../assets/js/calendly.js" defer></script>
+<script src="../assets/js/knowledge.js" defer></script>
+<script src="../assets/js/assistant.js" defer></script>
+<script src="../assets/js/chat.js" defer></script>
+</body>
+</html>

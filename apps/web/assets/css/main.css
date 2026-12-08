@@ -5718,3 +5718,141 @@ body[data-cal-open="true"] {
   color: var(--muted-foreground);
   border-style: dashed;
 }
+
+/* ===================================================================
+   Navigation groups
+   ===================================================================
+   The information architecture has twelve destinations; the bar holds six
+   comfortably. Two of the six are groups.
+
+   The submenu opens on :hover and on :focus-within, so it works before
+   main.js runs and keeps working if it never does. main.js adds click
+   toggling and aria-expanded on top. Below the nav breakpoint the panel is a
+   column with room to spare, so the groups are simply expanded — a disclosure
+   inside a disclosure is a worse experience than a slightly longer list. */
+
+@media (min-width: 1401px) {
+  .nav-group {
+    position: relative;
+  }
+
+  .nav-group > .nav-group-label::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 7px;
+    vertical-align: 2px;
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+    transform: rotate(45deg) translateY(-1px);
+    opacity: 0.55;
+    transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  }
+
+  .nav-group:hover > .nav-group-label::before,
+  .nav-links:not([data-nav-enhanced]) .nav-group:focus-within > .nav-group-label::before,
+  .nav-group[data-open="true"] > .nav-group-label::before {
+    transform: rotate(-135deg) translateY(-2px);
+    opacity: 1;
+  }
+
+  .nav-sub {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: -18px;
+    z-index: 60;
+    min-width: 15rem;
+    margin: 0;
+    padding: 8px 0;
+    list-style: none;
+    background: var(--navy-deep);
+    /* --border-gold at 0.22 alpha disappears against the hero behind it; the
+       panel needs to read as a surface sitting above the page. */
+    border: 1px solid var(--border-gold-strong);
+    box-shadow: 0 24px 48px -16px rgba(0, 0, 0, 0.9);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    transition:
+      opacity var(--dur) var(--ease),
+      transform var(--dur) var(--ease),
+      visibility 0s linear var(--dur);
+  }
+
+  /* The gap between the label and the panel would drop the hover halfway
+     across it, so the group's own hit area is extended to cover it. */
+  .nav-group::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 14px;
+  }
+
+  /* :focus-within is the no-JavaScript path only. Once main.js has upgraded
+     the groups it owns the open state, because the two together deadlock:
+     Escape clears data-open, focus returns to the label as it should, and
+     :focus-within immediately reopens the panel the user just dismissed. */
+  .nav-group:hover > .nav-sub,
+  .nav-links:not([data-nav-enhanced]) .nav-group:focus-within > .nav-sub,
+  .nav-group[data-open="true"] > .nav-sub {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    transition-delay: 0s;
+  }
+
+  .nav-links .nav-sub a:not(.btn) {
+    display: block;
+    padding: 9px 18px;
+    white-space: nowrap;
+  }
+
+  /* The underline sweep belongs to the top-level row; inside the panel it
+     reads as an underlined paragraph rather than a hover state. */
+  .nav-links .nav-sub a:not(.btn)::after {
+    display: none;
+  }
+
+  .nav-links .nav-sub a:not(.btn):hover,
+  .nav-links .nav-sub a:not(.btn):focus-visible {
+    background: rgba(212, 175, 55, 0.09);
+    color: var(--gold-light);
+  }
+
+  .nav-sub-note {
+    display: block;
+    margin-top: 2px;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Inside the mobile panel: a labelled, indented block, no second disclosure. */
+@media (max-width: 1400px) {
+  .nav-sub {
+    list-style: none;
+    margin: 0 0 6px;
+    padding: 0 0 0 16px;
+    border-left: 1px solid var(--border);
+  }
+
+  /* A group heading in the panel. Still a working link — a focusable element
+     that silently does nothing when activated is worse than a redundant one. */
+  .nav-group > .nav-group-label {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .nav-sub-note {
+    display: none;
+  }
+}

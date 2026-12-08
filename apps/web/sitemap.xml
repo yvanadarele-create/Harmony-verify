@@ -512,6 +512,36 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://harmonyverify.org/faq</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/faq"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/faq"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/faq"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/faq"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://harmonyverify.org/fr/faq</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/faq"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/faq"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/faq"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/faq"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://harmonyverify.org/es/faq</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/faq"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/faq"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/faq"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/faq"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://harmonyverify.org/support</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/support"/>
     <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/support"/>

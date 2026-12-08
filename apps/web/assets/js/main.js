@@ -49,6 +49,123 @@
   var toggle = document.querySelector(".nav-toggle");
   var links = document.querySelector(".nav-links");
 
+  /* --- Navigation groups ------------------------------------------------
+     The groups already open on :hover and :focus-within in CSS, so they work
+     with this file absent. What CSS cannot do is close on Escape, stay open
+     after a click, or tell a screen reader that the label controls a submenu.
+     That is what this adds, and only above the breakpoint: inside the mobile
+     panel the groups are expanded lists and a disclosure there would be a
+     second thing to open inside something already open. */
+  (function navGroups() {
+    var groups = document.querySelectorAll(".nav-group");
+    if (groups.length === 0) return;
+    var wide = window.matchMedia("(min-width: 1401px)");
+
+    function closeAll(except) {
+      groups.forEach(function (g) {
+        if (g === except) return;
+        delete g.dataset.open;
+        var l = g.querySelector(".nav-group-label");
+        if (l) l.setAttribute("aria-expanded", "false");
+      });
+    }
+
+    function apply() {
+      groups.forEach(function (group) {
+        var label = group.querySelector(".nav-group-label");
+        var panel = group.querySelector(".nav-sub");
+        if (!label || !panel) return;
+
+        if (!wide.matches) {
+          // Expanded list in the panel: no disclosure semantics to announce.
+          label.removeAttribute("aria-expanded");
+          label.removeAttribute("aria-haspopup");
+          delete group.dataset.open;
+          return;
+        }
+
+        label.setAttribute("aria-haspopup", "true");
+        if (!label.hasAttribute("aria-expanded")) label.setAttribute("aria-expanded", "false");
+
+        if (label.dataset.bound === "true") return;
+        label.dataset.bound = "true";
+
+        /* Opening on focus is now this file's job, since the CSS rule that
+           did it is scoped to the unenhanced nav. Keyboard behaviour is
+           unchanged: tab to the label, the group opens, tab again to enter. */
+        label.addEventListener("focus", function () {
+          if (!wide.matches || label.dataset.suppress === "true") return;
+          closeAll(group);
+          group.dataset.open = "true";
+          label.setAttribute("aria-expanded", "true");
+        });
+
+        /* The label is a link so that a submenu hidden with visibility:hidden
+           can be reached by keyboard at all. Above the breakpoint a click on
+           it should open the group rather than navigate — the destination is
+           the first item in the submenu anyway, so nothing becomes
+           unreachable. Below it, the link behaves as a link. */
+        /* Pointer-down fires before focus, which fires before click. Without
+           this, clicking a closed group opened it on focus and the click then
+           saw it open and closed it again — the group appeared not to respond
+           to clicks at all. The state to toggle against is the one before the
+           pointer went down, not the one focus has already changed. */
+        var openAtPointerDown = false;
+        label.addEventListener("pointerdown", function () {
+          openAtPointerDown = group.dataset.open === "true";
+        });
+
+        label.addEventListener("click", function (e) {
+          if (!wide.matches) return;
+          e.preventDefault();
+          closeAll(group);
+          if (openAtPointerDown) {
+            delete group.dataset.open;
+            label.setAttribute("aria-expanded", "false");
+          } else {
+            group.dataset.open = "true";
+            label.setAttribute("aria-expanded", "true");
+          }
+          openAtPointerDown = false;
+        });
+
+        group.addEventListener("focusout", function (e) {
+          if (!wide.matches) return;
+          if (group.contains(e.relatedTarget)) return;
+          delete group.dataset.open;
+          label.setAttribute("aria-expanded", "false");
+        });
+      });
+    }
+
+    apply();
+    if (links) links.dataset.navEnhanced = "true";
+    if (typeof wide.addEventListener === "function") wide.addEventListener("change", apply);
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || !wide.matches) return;
+      var inside = document.activeElement && document.activeElement.closest(".nav-group");
+      if (!inside) return;
+      var label = inside.querySelector(".nav-group-label");
+      /* Focus goes back to the label, which is where the reader was. The focus
+         handler above would reopen the group, so it is suppressed for this one
+         move — dismissing something and having it reappear is the bug this
+         flag exists to prevent. */
+      if (label) {
+        label.dataset.suppress = "true";
+        label.focus();
+        delete label.dataset.suppress;
+      }
+      closeAll(null);
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!wide.matches) return;
+      if (e.target.closest(".nav-group")) return;
+      closeAll(null);
+    });
+  })();
+
   if (toggle && links) {
     var collapsed = window.matchMedia(NAV_BREAKPOINT);
     var navOpen = false;
