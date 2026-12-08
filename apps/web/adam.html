@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
+<title>Adam — digital content verification</title>
+<meta name="description" content="Adam examines audio, images, video and claims for signs of manipulation or AI generation, and reports what the evidence supports — including when it supports none.">
+<link rel="canonical" href="https://harmonyverify.org/adam">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/adam">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/adam">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/adam">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/adam">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Harmony Verify">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Adam — digital content verification">
+<meta property="og:description" content="Evidence about digital content, reported honestly — including when the honest answer is that there is not enough of it. A product in development from Harmony Verify.">
+<meta property="og:url" content="https://harmonyverify.org/adam">
+<meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/main.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "Home",
+      "item": "https://harmonyverify.org/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Adam",
+      "item": "https://harmonyverify.org/adam"
+    }
+  ]
+}
+</script>
+<script src="assets/js/strings.js"></script>
+<script src="assets/js/lang.js"></script>
+</head>
+<body class="adam">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="nav">
+<a class="brand" href="index.html">
+<img src="assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
+<span class="brand-name">Harmony <b>Verify</b>
+<span class="brand-sub">Clinical AI Assurance</span>
+</span>
+</a>
+<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menu">
+<span></span><span></span><span></span>
+</button>
+<ul class="nav-links" id="nav-links">
+<li><a href="platform.html">Platform</a></li>
+<li><a href="solutions.html">Solutions</a></li>
+<li><a href="pricing.html">Pricing</a></li>
+<li><a href="experts.html">Experts</a></li>
+<li><a href="partners.html">Partners</a></li>
+<li><a href="investors.html">Investors</a></li>
+<li><a href="trust.html">Trust</a></li>
+<li><a href="company.html">Company</a></li>
+<li><a class="btn btn--ghost btn--sm" href="request-verification.html">Request verification</a></li>
+<li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Book a demo</a></li>
+</ul>
+</header>
+<div class="nav-scrim" hidden></div>
+
+<main id="main">
+
+  <section class="page-head adam-head field">
+    <div class="wrap">
+      <!-- Logo slot. The wordmark below is set in type so the page is complete
+           today. To use the existing Adam mark instead, drop the file at
+           assets/img/adam-mark.svg and replace .adam-lockup-mark with an <img>. -->
+      <p class="adam-lockup">
+        <span class="adam-lockup-mark" aria-hidden="true"></span>
+        <span class="adam-lockup-type">Adam</span>
+        <span class="adam-lockup-by">from Harmony Verify</span>
+      </p>
+
+      <p class="adam-status" role="status">
+        <span class="adam-status-dot" aria-hidden="true"></span>
+        In development · not yet available · audio first
+      </p>
+
+      <h1>Evidence about digital content, reported honestly.</h1>
+      <p class="lede">
+        Adam examines a file or a claim and tells you what the evidence actually supports —
+        that something shows signs of manipulation, that it shows signs of being generated,
+        or that there is not enough evidence to say either. That third answer is the one most
+        tools will not give you, and it is the one that makes the other two worth reading.
+      </p>
+
+      <div class="callout callout--adam">
+        <p>
+          <strong>Adam does not tell you whether something is real.</strong> No available
+          technology can do that reliably across the kinds of content people actually send each
+          other, and a product that claims otherwise is selling a confidence it does not have.
+          Adam reports indicators, says how strong they are, and says plainly where it cannot
+          help.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section field" id="problem">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">The problem</p>
+        <h2>The moment you need an answer, there is nowhere to go.</h2>
+      </div>
+
+      <div class="grid grid--3" data-reveal="0">
+        <div class="card">
+          <h3>A voice note that sounds like someone you know</h3>
+          <p>
+            Synthesising a recognisable voice from a few seconds of audio stopped being
+            difficult. The person receiving the call is usually the only line of defence, and
+            they have nothing to check it against except their own ear.
+          </p>
+        </div>
+        <div class="card">
+          <h3>An image that will be published in an hour</h3>
+          <p>
+            A newsroom verifying user-submitted footage has a reverse image search, a colleague's
+            eye and a deadline. For audio and video the available tooling is substantially weaker
+            than it is for stills.
+          </p>
+        </div>
+        <div class="card">
+          <h3>A claim that cites a source nobody checked</h3>
+          <p>
+            A confident statement with a citation attached is more persuasive than one without —
+            whether or not the citation resolves to anything, and whether or not it says what the
+            claim says it says.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout callout--adam" data-reveal="0">
+        <p class="callout-head">Why this sits next to a clinical evaluation company</p>
+        <p>
+          Harmony Verify's whole argument is that a confident output is not the same as a correct
+          one, and that the useful product is evidence rather than a verdict. Adam is that same
+          argument applied to digital content instead of clinical outputs. It is a separate
+          product with its own identity, built on the same refusal to state more than the
+          evidence carries.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--mid section--line" id="how">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">How it works</p>
+        <h2>Five steps, and the fifth is the product.</h2>
+      </div>
+
+      <ol class="steps" data-reveal="0">
+        <li>
+          <div class="step-card">
+            <p class="step-num">01</p>
+            <h3>You submit the content</h3>
+            <p>
+              A file, a link, or a statement with whatever context you have. Context matters:
+              where it came from and what it is claimed to be changes which signals are
+              meaningful.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">02</p>
+            <h3>Adam works out what can be examined</h3>
+            <p>
+              Different material supports different checks. A file with intact metadata and
+              provenance data supports questions a re-encoded screenshot does not. Adam
+              establishes what is answerable before answering, and says what was lost.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">03</p>
+            <h3>The applicable checks run</h3>
+            <p>
+              Provenance and signing data where it survives. Encoding and compression history.
+              Signal-level indicators appropriate to the medium. Where a claim is involved,
+              whether the cited source exists and whether it supports the claim made of it.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card">
+            <p class="step-num">04</p>
+            <h3>Findings are consolidated, including the disagreements</h3>
+            <p>
+              Checks that point in different directions are reported as pointing in different
+              directions. Agreement between independent signals is stronger evidence than one
+              strong signal alone, and the result says which of the two you have.
+            </p>
+          </div>
+        </li>
+        <li>
+          <div class="step-card step-card--adam">
+            <p class="step-num">05</p>
+            <h3>You get a result you can act on, or a clear reason you cannot</h3>
+            <p>
+              One of four outcomes, each with the evidence behind it, what that evidence does not
+              establish, and — where the answer is inconclusive — what would make it conclusive.
+              An honest "we cannot tell you" delivered in thirty seconds is worth more than a
+              number you have no way to interpret.
+            </p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section field" id="results">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Results</p>
+        <h2>Four answers. No percentage, no verdict.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        Adam will never tell you a file is 87% likely to be fake. That number would imply a
+        calibration no detector has established on the messy, re-compressed, screen-recorded
+        material people actually need checked. These four outcomes say what is known, and the
+        fourth is as legitimate a result as the first.
+      </p>
+
+      <div class="outcomes" data-reveal="0">
+        <article class="outcome outcome--manip">
+          <p class="outcome-tag">Outcome one</p>
+          <h3>Evidence suggesting possible manipulation</h3>
+          <p>
+            Signals consistent with the content having been edited after capture — inconsistent
+            compression history, splice boundaries, provenance data that contradicts the
+            claimed origin.
+          </p>
+          <p class="outcome-limit">
+            Does not establish who edited it, when, or whether the edit changes the meaning.
+            Cropping and colour correction are edits too.
+          </p>
+        </article>
+
+        <article class="outcome outcome--gen">
+          <p class="outcome-tag">Outcome two</p>
+          <h3>Evidence suggesting possible AI generation</h3>
+          <p>
+            Signals consistent with the content having been synthesised rather than captured.
+            Reported with the strength of each signal and whether independent checks agree.
+          </p>
+          <p class="outcome-limit">
+            Does not establish which system produced it, and does not become proof by being
+            repeated. Generated content that has been re-encoded often loses the signals
+            entirely — absence here is not evidence of authenticity.
+          </p>
+        </article>
+
+        <article class="outcome outcome--none">
+          <p class="outcome-tag">Outcome three</p>
+          <h3>Insufficient evidence to reach a conclusion</h3>
+          <p>
+            The checks ran and did not find enough to support either answer. This is reported as
+            a result in its own right, with what was examined and what was missing.
+          </p>
+          <p class="outcome-limit">
+            This is <strong>not</strong> a clean bill of health, and the result says so in those
+            words. It means the available evidence does not settle the question.
+          </p>
+        </article>
+
+        <article class="outcome outcome--more">
+          <p class="outcome-tag">Outcome four</p>
+          <h3>Requires additional verification</h3>
+          <p>
+            Something was found that matters but cannot be resolved from the file alone —
+            a provenance chain worth tracing, a source worth contacting, an original worth
+            requesting.
+          </p>
+          <p class="outcome-limit">
+            Comes with the specific next step, not a generic suggestion to be careful.
+          </p>
+        </article>
+      </div>
+
+      <div class="callout callout--adam" data-reveal="0">
+        <p class="callout-head">What Adam will not do, in any outcome</p>
+        <p>
+          <strong>Identify a speaker.</strong> Adam may find that a recording shows indicators of
+          synthetic speech. It cannot tell you whose voice it is or is not, and it will not imply
+          that it can.
+        </p>
+        <p>
+          <strong>Decide whether a statement is true.</strong> It can check whether a cited source
+          exists and whether it supports the claim attached to it. Those are answerable. General
+          truth is not.
+        </p>
+        <p>
+          <strong>Judge whether a human wrote a piece of text.</strong> Text AI-detectors are
+          unreliable on writing outside their training distribution and misfire most often on
+          people writing in a second language. We will not ship that, and we will decline the
+          work when it is asked for.
+        </p>
+        <p>
+          <strong>Produce legal or evidentiary proof.</strong> Adam produces an analysis with its
+          reasoning attached. It is not a forensic certification and does not stand in for one.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--deep" id="content">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Scope</p>
+        <h2>What Adam examines, and when.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        One product, several kinds of content, built in order of what can be done well. Audio is
+        first because the harm is immediate, the files are small, and the gap between what people
+        need and what they can get today is widest there.
+      </p>
+
+      <div class="table-scroll" data-reveal="0">
+        <table class="status-table">
+          <caption class="sr-only">Content categories and their development status</caption>
+          <thead>
+            <tr><th scope="col">Content</th><th scope="col">Stage</th><th scope="col">What Adam looks at</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Audio — possible synthetic speech</th>
+              <td><span class="st st--part">First build</span></td>
+              <td>Signal-level indicators of synthesis, encoding history, and whether the recording is consistent with the capture it claims. The honest output names indicators; it never names a person.</td>
+            </tr>
+            <tr>
+              <th scope="row">Audio — possible manipulation</th>
+              <td><span class="st st--part">First build</span></td>
+              <td>Splice boundaries, inconsistent noise floor, re-encoding that does not match the claimed provenance.</td>
+            </tr>
+            <tr>
+              <th scope="row">Images</th>
+              <td><span class="st st--off">Planned</span></td>
+              <td>Provenance and signing data where present, editing history, and generation indicators. Better-served by existing tooling than audio is, which is why it is not first.</td>
+            </tr>
+            <tr>
+              <th scope="row">Video</th>
+              <td><span class="st st--off">Planned</span></td>
+              <td>The same questions as images and audio, at substantially higher cost per analysis. Sequenced after both, so the cost is understood before it is priced.</td>
+            </tr>
+            <tr>
+              <th scope="row">Claims and cited sources</th>
+              <td><span class="st st--off">Planned</span></td>
+              <td>Whether a cited source exists, resolves, and supports the claim made of it. A retrieval and comparison problem rather than a detection one, which is why it can be done honestly.</td>
+            </tr>
+            <tr>
+              <th scope="row">Whether text was written by AI</th>
+              <td><span class="st st--never">Excluded</span></td>
+              <td>Deliberately out of scope. The detectors are unreliable and the cost of a false positive lands on a named individual. This is a decision, not a roadmap item.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section field" id="audiences">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Who it could serve</p>
+        <h2>Five groups with the same question and different stakes.</h2>
+      </div>
+      <p class="lede" style="max-width:var(--measure)">
+        These are groups we believe have the problem. They are <strong>not</strong> confirmed
+        customers, and we are not going to write a case study before we have one. We are
+        currently interviewing people in each of them, and what we learn will decide which is
+        built for first.
+      </p>
+
+      <div class="grid grid--3" data-reveal="0">
+        <div class="card">
+          <h3>Individuals</h3>
+          <p>
+            The call that sounds like a relative asking for money. Rare for any one person,
+            constant in aggregate, and the moment of need is measured in minutes. No obvious
+            place to turn today.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Businesses and fraud teams</h3>
+          <p>
+            Voice impersonation used in payment fraud and social engineering. Current defences
+            depend on the targeted person noticing something is off, which is a defence that
+            degrades as synthesis improves.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Journalists and newsrooms</h3>
+          <p>
+            Verifying submitted media before publication, against a deadline. Tooling here is
+            image-first; audio and video are the weak spots, and a probabilistic answer has to
+            fit an editorial process that needs to be defensible.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Content creators</h3>
+          <p>
+            People whose likeness or voice is worth cloning, who need to establish that something
+            circulating is not theirs — and, increasingly, that their own work is.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Organisations facing impersonation</h3>
+          <p>
+            Brands, public bodies and institutions dealing with fabricated statements attributed
+            to them. The question is rarely only technical: it is what can be said publicly, and
+            how quickly.
+          </p>
+        </div>
+        <div class="card card--quiet">
+          <h3>Education — in part</h3>
+          <p>
+            Verifying submitted media and checking whether cited sources exist are real problems
+            we would work on. Detecting AI-written student work is not something we will build,
+            for the reason given above. If text authorship is the only need, we are not the right
+            supplier and will say so.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--mid section--line" id="adam-pricing">
+    <div class="wrap wrap-narrow">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Pricing</p>
+        <h2>No prices yet, and a reason.</h2>
+      </div>
+      <p class="lede">
+        We have not published a price for Adam because we do not yet know what an analysis
+        costs us. That depends on which detection vendors we use and how they perform on
+        realistic material, and we are measuring that before we price it rather than after.
+      </p>
+
+      <div class="callout callout--adam" data-reveal="0">
+        <p class="callout-head">The shape we expect</p>
+        <p>
+          <strong>Credits, not a subscription tier.</strong> Demand for this is spiky: a person
+          needs one answer urgently and then nothing for six months, while a fraud team needs a
+          steady flow. A monthly plan serves the second badly and the first not at all.
+        </p>
+        <p>
+          A video analysis costs materially more to run than an audio one, so a single flat
+          price would mean overcharging for audio to subsidise video. Credits priced by what an
+          analysis actually consumes avoids that.
+        </p>
+        <p>
+          <strong>What has to be true before any number is published:</strong> detection vendors
+          chosen and measured on a test set we built ourselves; cost per analysis measured rather
+          than estimated, per medium; and enough conversations with each of the groups above to
+          know what the problem costs them today.
+        </p>
+      </div>
+
+      <p class="btn-row" data-reveal="0">
+        <a class="btn btn--ghost" href="pricing.html">Harmony Verify pricing</a>
+        <a class="btn btn--adam" href="contact.html">Tell us what you would use it for</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="section field">
+    <div class="wrap wrap-narrow">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Questions</p>
+        <h2>Asked and answered plainly.</h2>
+      </div>
+
+      <div class="faq" data-reveal="0">
+        <details>
+          <summary>Can I use Adam today?</summary>
+          <div>
+            <p>
+              No. It is in development and the audio checks are being built first. There is no
+              trial, no waitlist tier and no beta you can buy. If you want to be told when there
+              is something to try, or you have a problem you would want it pointed at, tell us
+              and we will keep you on the list.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Why not just give me a percentage?</summary>
+          <div>
+            <p>
+              Because a percentage implies a calibration that would have to be established on
+              content like yours, and no detector has established that across the re-compressed,
+              re-recorded, screenshotted material people actually need checked. A number you
+              cannot interpret is worse than a sentence you can: it travels further, it gets
+              quoted without its caveats, and it invites decisions it cannot support.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Can Adam prove this is my voice, or is not?</summary>
+          <div>
+            <p>
+              No, and this is the limit we are most careful about. Adam can report indicators
+              consistent with synthetic speech. Attributing a recording to a specific person — or
+              clearing them — is speaker identification, a different and much harder problem with
+              serious consequences when it is wrong. Adam will not imply an answer it does not
+              have.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>What happens to the files I submit?</summary>
+          <div>
+            <p>
+              The retention and deletion commitments that cover Harmony Verify will cover Adam,
+              and they will be stated specifically on this page before anyone can submit
+              anything. Since nothing can be submitted yet, nothing has been collected. We will
+              not describe a data policy in the present tense ahead of the product it applies to.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Is Adam part of the clinical evaluation platform?</summary>
+          <div>
+            <p>
+              No. Separate product, separate purpose, separate page. Harmony Verify evaluates
+              healthcare AI outputs against a clinical rubric. Adam examines digital content for
+              signs of manipulation or generation. They share a company, an engineering standard
+              and a position about not overstating what evidence supports — nothing else.
+            </p>
+          </div>
+        </details>
+        <details>
+          <summary>Will Adam use the same specialised agent architecture?</summary>
+          <div>
+            <p>
+              Where it earns its place, and not before. The reason Harmony Verify runs ten agents
+              is that seven different evidence rules and seven different escalation thresholds
+              would not fit in one undifferentiated judgement. Whether Adam's checks need that
+              separation is a question we will answer by building the audio checks, not by
+              assuming the answer in advance.
+              <a class="link-arrow" href="agents.html">How the evaluation agents work</a>
+            </p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta field">
+    <div class="wrap">
+      <p class="eyebrow" data-reveal="1">Next</p>
+      <h2 data-reveal="1">Tell us what you would check.</h2>
+      <p class="lede" data-reveal="1" style="max-width:var(--measure)">
+        We are interviewing people in every group listed above before deciding which to build
+        for first. If you have had a piece of content you could not verify — a call, a clip, a
+        claim — that conversation is the most useful thing you could give us, and it takes
+        fifteen minutes.
+      </p>
+      <p class="btn-row" data-reveal="1">
+        <a class="btn btn--adam" href="contact.html">Start a conversation</a>
+        <a class="btn btn--ghost" href="agents.html">See how we build evaluation</a>
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="index.html">
+          <img src="assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
+          <span class="brand-name">Harmony <b>Verify</b>
+            <span class="brand-sub">Clinical AI Assurance</span>
+          </span>
+        </a>
+        <p>Clinical verification infrastructure for healthcare AI.</p>
+      </div>
+      <div>
+        <h3>Product</h3>
+        <ul>
+          <li><a href="platform.html">Platform</a></li>
+          <li><a href="pricing.html">Pricing</a></li>
+          <li><a href="request-verification.html">Request verification</a></li>
+          <li><a href="platform.html#rubric">Review rubric</a></li>
+          <li><a href="solutions.html">Solutions</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Company</h3>
+        <ul>
+          <li><a href="company.html">About</a></li>
+          <li><a href="founder.html">Founder</a></li>
+          <li><a href="experts.html">Expert network</a></li>
+          <li><a href="contact.html">Contact</a></li>
+          <li><a href="contact.html" data-book-demo>Book a demo</a></li>
+          <li><a href="support.html">Support</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Trust</h3>
+        <ul>
+          <li><a href="trust.html">Security &amp; privacy</a></li>
+          <li><a href="privacy.html">Privacy notice</a></li>
+          <li><a href="terms.html">Terms</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-base">
+      <span>&copy; <span data-year>2026</span> Harmony Verify. All rights reserved.</span>
+      <span>Harmony Verify does not practise medicine and does not provide medical advice.</span>
+      <button class="footer-link" type="button" data-consent-open>Cookie preferences</button>
+    </div>
+  </div>
+</footer>
+
+<div data-assistant hidden></div>
+
+<script src="assets/js/consent.js"></script>
+<script src="assets/js/main.js" defer></script>
+<script src="assets/js/calendly.js" defer></script>
+<script src="assets/js/knowledge.js" defer></script>
+<script src="assets/js/assistant.js" defer></script>
+<script src="assets/js/chat.js" defer></script>
+</body>
+</html>

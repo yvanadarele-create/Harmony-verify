@@ -422,6 +422,36 @@
     <priority>0.4</priority>
   </url>
   <url>
+    <loc>https://harmonyverify.org/adam</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/adam"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/adam"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/adam"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/adam"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://harmonyverify.org/fr/adam</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/adam"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/adam"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/adam"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/adam"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://harmonyverify.org/es/adam</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/adam"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/adam"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/adam"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/adam"/>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://harmonyverify.org/agents</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://harmonyverify.org/agents"/>
     <xhtml:link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/agents"/>

@@ -5528,3 +5528,193 @@ body[data-cal-open="true"] {
 .agent-body dd code {
   color: var(--on-slate-2);
 }
+
+/* ===================================================================
+   Adam — a product accent inside the Harmony Verify palette
+   ===================================================================
+   Not a second brand. The base violet is --chart-4, which the design system
+   already carries, so Adam reads as a product of this company rather than a
+   different company's page. Measured against the grounds it is used on:
+
+     --adam        #9B7BD4   5.45:1 on navy-deep, 5.01:1 on navy  — AA text
+                             3.11:1 on slate, 3.17:1 on warm      — large/UI only
+     --adam-light  #C3AEE8   9.30:1 on navy-deep, 5.31:1 on slate — AA text
+     --adam-ink    #5B3E96   7.61:1 on warm, 6.93:1 on cool       — AA text on light
+                             2.27:1 on navy-deep                  — never on dark
+
+   Gold stays the company's accent: buttons, section eyebrows and the nav are
+   untouched on the Adam page. Violet marks what belongs to Adam specifically. */
+:root {
+  --adam: var(--chart-4);
+  --adam-light: #C3AEE8;
+  --adam-ink: #5B3E96;
+  --adam-rule: rgba(155, 123, 212, 0.38);
+  --adam-wash: rgba(155, 123, 212, 0.07);
+}
+
+/* --- The lockup ---------------------------------------------------------- */
+.adam-lockup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
+}
+
+/* Stands in for the mark until the real file is dropped in, and is sized and
+   positioned exactly where an <img> would go, so swapping it is one line. */
+.adam-lockup-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1.5px solid var(--adam);
+  border-radius: 50%;
+  position: relative;
+}
+
+.adam-lockup-mark::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: var(--adam);
+  opacity: 0.55;
+}
+
+.adam-lockup-type {
+  font-family: var(--font-wordmark);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  letter-spacing: 0.1em;
+  color: var(--adam-light);
+}
+
+.adam-lockup-by {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+
+/* --- Development status, stated once and unmissably --------------------- */
+.adam-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 clamp(20px, 2.5vw, 30px);
+  padding: 7px 14px;
+  border: 1px solid var(--adam-rule);
+  background: var(--adam-wash);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--adam-light);
+}
+
+.adam-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--adam);
+  flex: none;
+}
+
+.adam-head {
+  border-bottom: 1px solid var(--adam-rule);
+}
+
+.callout--adam {
+  border-left-color: var(--adam);
+  background: linear-gradient(90deg, var(--adam-wash), transparent 62%);
+}
+
+.callout--adam .callout-head {
+  color: var(--adam-light);
+}
+
+.step-card--adam {
+  box-shadow: inset 2px 0 0 var(--adam);
+}
+
+.btn--adam {
+  background: var(--adam);
+  color: #130B23;
+  border: 1px solid var(--adam);
+}
+
+.btn--adam:hover,
+.btn--adam:focus-visible {
+  background: var(--adam-light);
+  border-color: var(--adam-light);
+}
+
+/* --- The four outcomes --------------------------------------------------
+   A grid rather than a list because the point is that they are peers: the
+   inconclusive result is presented at the same size and weight as the two
+   that find something, which is the claim the section is making. */
+.outcomes {
+  display: grid;
+  gap: 2px;
+  margin-top: clamp(26px, 3vw, 38px);
+}
+
+@media (min-width: 760px) {
+  .outcomes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.outcome {
+  padding: clamp(24px, 2.8vw, 34px);
+  background: var(--navy-900);
+  border-top: 2px solid var(--border);
+}
+
+.outcome--manip { border-top-color: var(--gold); }
+.outcome--gen { border-top-color: var(--adam); }
+.outcome--none { border-top-color: var(--steel); }
+.outcome--more { border-top-color: var(--success); }
+
+.outcome-tag {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.outcome h3 {
+  margin: 0 0 12px;
+  font-size: clamp(1.05rem, 1.6vw, 1.22rem);
+}
+
+.outcome p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.94rem;
+  line-height: 1.64;
+}
+
+/* The limitation is part of the result, not a disclaimer appended to it, so it
+   sits inside the card above the fold rather than in small print below. */
+.outcome-limit {
+  margin-top: 14px !important;
+  padding-top: 13px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.88rem !important;
+}
+
+.outcome-limit strong {
+  color: var(--foreground);
+}
+
+.card--quiet {
+  border-left: 2px solid var(--steel);
+}
+
+/* A category we have decided against, distinct from one we have not built. */
+.st--never {
+  color: var(--muted-foreground);
+  border-style: dashed;
+}
