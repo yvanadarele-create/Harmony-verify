@@ -1283,7 +1283,11 @@ describeDb("API and worker against PostgreSQL", () => {
         log: silentLogger,
         provider: {
           name: "mock",
-          model: "flaky",
+          // Must be a model with a rate row in model_profiles. The cost
+          // ceiling now fails closed on an unpriced model, so a made-up name
+          // here would be refused before the provider was ever called — and
+          // this test is about what happens when the provider DOES fail.
+          model: "mock-deterministic-v1",
           async complete() {
             throw new Error("transient upstream failure");
           },

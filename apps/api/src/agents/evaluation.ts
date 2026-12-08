@@ -67,6 +67,28 @@ export interface OrchestratedOptions {
   evaluationId?: string;
 }
 
+/**
+ * Raised when a cost ceiling is configured and cannot be computed.
+ *
+ * Permanent, not retryable: the rate will still be missing on the next
+ * attempt, and retrying an unpriced model is how a small misconfiguration
+ * becomes a large bill.
+ */
+export class ModelRateUnknown extends Error {
+  readonly provider: string;
+  readonly model: string;
+  constructor(provider: string, model: string) {
+    super(
+      `No cost rate is configured for ${provider}/${model}, so the spend ceiling cannot be ` +
+        `enforced and the evaluation was not run. Add a row to model_profiles for this model, ` +
+        `or clear the ceiling deliberately if you mean to run without one.`,
+    );
+    this.name = "ModelRateUnknown";
+    this.provider = provider;
+    this.model = model;
+  }
+}
+
 /** The report's evidence vocabulary is narrower than the agents'. */
 const EVIDENCE_KIND: Record<AgentFinding["evidence"]["kind"], ParsedFinding["evidence"]["kind"]> = {
   "output-quote": "output-span",
@@ -124,8 +146,21 @@ export async function runOrchestratedEvaluation(
       },
       opts.rates,
     );
-    const worstCase = estimate === null ? null : estimate * attempts;
-    if (worstCase !== null && worstCase > opts.maxCostMillicents) {
+    // FAIL CLOSED. `costMillicents` returns null when the model has no rate
+    // row in `model_profiles`, and the old code treated that as "no ceiling to
+    // check" and carried on. So the one case where spend is least predictable
+    // — a model nobody has priced — was also the one case that ran uncapped,
+    // silently, with a ceiling configured and doing nothing.
+    //
+    // A ceiling that disappears when it cannot be computed is not a ceiling.
+    // If a limit was asked for and cannot be enforced, the evaluation does not
+    // run.
+    if (estimate === null) {
+      throw new ModelRateUnknown(opts.provider.name, opts.provider.model);
+    }
+
+    const worstCase = estimate * attempts;
+    if (worstCase > opts.maxCostMillicents) {
       throw new CostCeilingExceeded(worstCase, opts.maxCostMillicents, attempts);
     }
   }

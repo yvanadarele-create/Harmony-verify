@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { AgentInputInvalid, CostCeilingExceeded } from "../agent/clinical-output-agent.ts";
-import { runOrchestratedEvaluation } from "../agents/evaluation.ts";
+import { ModelRateUnknown, runOrchestratedEvaluation } from "../agents/evaluation.ts";
 import { PROMPT_VERSION } from "../agent/prompt.ts";
 import { databaseTraceSink } from "../db/agent-runs.ts";
 import { RUBRIC } from "../agent/rubric.ts";
@@ -396,6 +396,9 @@ async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, lo
   const permanent =
     err instanceof AgentInputInvalid ||
     err instanceof CostCeilingExceeded ||
+    // The rate will still be missing next time; retrying an unpriced model is
+    // how a small misconfiguration becomes a large bill.
+    err instanceof ModelRateUnknown ||
     err instanceof SpendLimitExceeded ||
     err instanceof ModelResponseInvalid ||
     finalKind;

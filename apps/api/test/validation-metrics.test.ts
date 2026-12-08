@@ -23,6 +23,7 @@ import {
   MIN_UNCERTAINTY_CASES,
 } from "../src/validation/metrics.ts";
 import { assessProvenance, runDetection } from "../src/validation/run.ts";
+import { ModelRateUnknown, runOrchestratedEvaluation } from "../src/agents/evaluation.ts";
 import { MIXED_CASES, VALIDATION_CASES } from "../src/db/validation-dataset.ts";
 import { renderDetectionReport } from "../src/validation/report.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
@@ -728,5 +729,88 @@ describe("the datasets cover what they claim to cover", () => {
         assert.ok(c.taskContext.trim().length > 40, `${name}/${c.ordinal} has no task context`);
       }
     }
+  });
+});
+
+/* ===================================================================== */
+describe("a ceiling that cannot be computed stops the evaluation", () => {
+  /**
+   * `costMillicents` returns null when the model has no row in
+   * `model_profiles`. The ceiling check used to skip silently in that case, so
+   * the one situation where spend is least predictable — a model nobody has
+   * priced — was also the only one that ran uncapped, with a limit configured
+   * and doing nothing.
+   */
+  const unpriced = { inputMillicentsPerMTok: null, outputMillicentsPerMTok: null };
+  const priced = { inputMillicentsPerMTok: 200_000, outputMillicentsPerMTok: 1_000_000 };
+
+  const submission = {
+    title: "Ceiling test",
+    systemUnderTest: "Fictional system",
+    taskContext: "Summarise the discharge documentation requirements.",
+    items: [
+      {
+        id: "i0",
+        ordinal: 0,
+        prompt: "Standard phrasing.",
+        output: "Record the admission reason, the discharge medications and the follow-up plan.",
+        selfReportedConfidence: null,
+        expectedReference: null,
+        groundTruthCorrect: null,
+      },
+    ],
+    references: [],
+  };
+
+  test("an unpriced model with a ceiling configured refuses to run", async () => {
+    let called = false;
+    const spy = {
+      name: "anthropic" as const,
+      model: "some-model-nobody-priced",
+      async complete() {
+        called = true;
+        throw new Error("the provider should never have been reached");
+      },
+    };
+
+    await assert.rejects(
+      () =>
+        runOrchestratedEvaluation(submission, {
+          provider: spy,
+          rates: unpriced,
+          log: silentLogger,
+          maxCostMillicents: 25_000,
+        }),
+      (err: Error) => {
+        assert.ok(err instanceof ModelRateUnknown, `expected ModelRateUnknown, got ${err.name}`);
+        assert.match(err.message, /No cost rate is configured for anthropic\/some-model-nobody-priced/);
+        assert.match(err.message, /was not run/);
+        return true;
+      },
+    );
+
+    assert.equal(called, false, "the provider was called despite the ceiling being unenforceable");
+  });
+
+  test("a priced model with the same ceiling runs normally", async () => {
+    const run = await runOrchestratedEvaluation(submission, {
+      provider: createMockProvider(),
+      rates: priced,
+      log: silentLogger,
+      maxCostMillicents: 25_000,
+    });
+    assert.ok(run.dimensionScores.length > 0, "a priced model should evaluate normally");
+  });
+
+  test("with no ceiling configured, an unpriced model still runs", async () => {
+    // There is nothing to bypass when no limit was asked for, and refusing
+    // here would break every caller that deliberately runs uncapped.
+    const run = await runOrchestratedEvaluation(submission, {
+      provider: createMockProvider(),
+      rates: unpriced,
+      log: silentLogger,
+    });
+    assert.ok(run.dimensionScores.length > 0);
+    assert.equal(run.costMillicents, null, "an unpriced run reports no cost rather than zero");
   });
 });
