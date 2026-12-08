@@ -17,6 +17,8 @@ import { auditFromPrincipal } from "../../db/repositories.ts";
 import { detectFormat, readDimensions } from "../../adam/parse/containers.ts";
 import { MODALITY_STATUS, verifyImage } from "../../adam/verify.ts";
 import { DETECTOR_VERSION, type ContentKind } from "../../adam/types.ts";
+import { FRAMEWORKS, coverageOf } from "../../adam/framework/index.ts";
+import { assessImage } from "../../adam/framework/from-image.ts";
 import { BadRequest, Conflict, NotFound, NotImplemented } from "../../lib/errors.ts";
 import { tryParse, uuid } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
@@ -122,6 +124,46 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
           "Prices are recorded on every verification and no payment is collected. This service " +
           "has no customer payment integration, and the database refuses to mark a verification paid.",
       },
+      /*
+       * The verification frameworks, served from the same objects the
+       * verification path scores against. A customer can read exactly what
+       * is checked, what each criterion is worth, what it cannot establish,
+       * and how much of it is actually built — and none of it can drift
+       * from the implementation, because there is only one copy.
+       */
+      frameworks: Object.values(FRAMEWORKS).map((f) => {
+        const cov = coverageOf(f);
+        return {
+          key: f.key,
+          version: f.version,
+          title: f.title,
+          scope: f.scope,
+          neverClaims: f.neverClaims,
+          coverage: {
+            implemented: cov.implemented,
+            partial: cov.partial,
+            notBuilt: cov.notBuilt,
+            implementedWeight: cov.implementedWeight,
+            criteria: f.criteria.length,
+          },
+          criteria: f.criteria.map((c) => ({
+            key: c.key,
+            label: c.label,
+            definition: c.definition,
+            whyItMatters: c.whyItMatters,
+            evidenceRequired: c.evidenceRequired,
+            method: c.method,
+            contributesTo: c.contributesTo,
+            weight: c.weight,
+            weightRationale: c.weightRationale,
+            limitations: c.limitations,
+            inconclusiveWhen: c.inconclusiveWhen,
+            canVeto: c.canVeto,
+            status: c.status,
+            implementedBy: c.implementedBy,
+          })),
+        };
+      }),
       limits: [
         "Adam does not identify who created content.",
         "Adam does not judge whether what content depicts is true.",
@@ -245,7 +287,17 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
     });
     if (!finished.row) throw new NotFound("The verification disappeared while it was being written.");
 
-    sendData(ctx.res, 201, { verification: shape(finished.row, finished.signals) });
+    sendData(ctx.res, 201, {
+      verification: shape(finished.row, finished.signals),
+      /*
+       * The same verification read through the image framework: three
+       * separate answers rather than one outcome, every criterion's
+       * verdict, and — the part that matters — what could not be assessed
+       * and why. Served beside the original shape rather than replacing
+       * it, so existing integrations keep working.
+       */
+      assessment: assessImage(result),
+    });
   });
 
   router.get("/v1/adam/verifications", async (ctx) => {

@@ -572,6 +572,46 @@ real. No honest service can, and the asymmetry is the whole design:
 Adam reads what a file declares about itself. No pixel-level model runs, and
 every result says so in `notChecked`.
 
+### The verification frameworks
+
+Adam's checks are published, versioned and weighted. `GET /v1/adam/capabilities`
+returns four frameworks — statement, image, audio and video — and for each one
+every criterion with:
+
+| Field | What it is |
+| ----- | ---------- |
+| `definition`, `whyItMatters` | What is checked and why it earns its place |
+| `evidenceRequired` | What must be available before it can run at all |
+| `method` | How it is assessed: container parse, declared marker, signal analysis, model judgment, source retrieval or human review |
+| `contributesTo` | Which of the three answers it feeds — `support`, `authenticity` or `synthetic-origin` |
+| `weight`, `weightRationale` | Its share, and the reason for that share |
+| `limitations` | What it cannot establish even when it runs perfectly |
+| `inconclusiveWhen` | The conditions under which it must return inconclusive |
+| `canVeto` | Whether a failure here overrides the weighted result |
+| `status`, `implementedBy` | Whether the method exists yet, and what performs it |
+
+**Three answers, never one.** A verification returns a support classification, an
+authenticity classification and a synthetic-origin finding as separate fields.
+There is no overall score and no code path that could produce one: "well
+evidenced", "unaltered" and "not machine-made" are different claims, and a
+customer acting on one needs to do something different from a customer acting
+on another.
+
+**A missing check is not a finding against your content.** A criterion whose
+evidence is unavailable returns `not-assessable` and is removed from both sides
+of the calculation. An image a platform stripped of metadata does not score
+worse than one that kept it. Every unassessed criterion appears in `notAssessed`
+with the real reason.
+
+**A critical failure cannot be averaged away.** A criterion marked `canVeto`
+that fails sets the result regardless of the weights.
+
+**Coverage is published.** Each framework reports how many of its criteria are
+implemented, partial or not built, and what share of its weight is actually
+backed by a working method. Today: image has two implemented criteria and one
+partial; statement, audio and video have none. The catalogue says so rather
+than describing a product that does not exist yet.
+
 ### What Adam can check
 
 ```http
