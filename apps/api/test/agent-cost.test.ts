@@ -268,3 +268,60 @@ describe("a cost figure can be traced back", () => {
     assert.equal(records[0]?.retries, 2);
   });
 });
+
+/* ============================================= what a skipped agent is = */
+
+describe("a skipped agent reports which agent it was", () => {
+  test("a skipped model-judgment agent is not recorded as deterministic", () => {
+    // evidence-verification is a model-judgment agent, and it is skipped on
+    // every submission that carries no references — the common case. An
+    // earlier version labelled every skipped agent "deterministic" because it
+    // had not run, so the dashboard showed a model agent as though a rule had
+    // declined. Whether it ran is `outcome`; this field says what it is.
+    const records = attributeSharedCall(
+      [
+        agent({
+          agentId: "evidence-verification",
+          kind: "model-judgment",
+          outcome: "skipped",
+          skippedReason: "No reference material was supplied.",
+          promptChars: 0,
+        }),
+      ],
+      MOCK_CALL,
+    );
+    const r = records[0];
+    assert.ok(r);
+    assert.equal(r.outcome, "skipped");
+    assert.equal(r.executionMode, "mock", "a skipped model agent on the mock is mock, not deterministic");
+    // Skipped either way means nothing was spent on it.
+    assert.equal(r.costMillicents, null);
+    assert.equal(r.costBasis, "not-applicable");
+  });
+
+  test("a skipped deterministic agent is still deterministic", () => {
+    const records = attributeSharedCall(
+      [
+        agent({
+          agentId: "calibration",
+          kind: "deterministic",
+          outcome: "skipped",
+          skippedReason: "Fewer than three labelled outputs.",
+          promptChars: 0,
+        }),
+      ],
+      MOCK_CALL,
+    );
+    assert.equal(records[0]?.executionMode, "deterministic");
+  });
+
+  test("a skipped agent always says why", () => {
+    // The database constraint skipped_says_why refuses a row that does not,
+    // so a record built without a reason fails at insert rather than here.
+    const records = attributeSharedCall(
+      [agent({ agentId: "robustness", outcome: "skipped", skippedReason: "Needs two distinct prompts." })],
+      MOCK_CALL,
+    );
+    assert.equal(records[0]?.skippedReason, "Needs two distinct prompts.");
+  });
+});

@@ -153,6 +153,19 @@
       return request("/v1/usage");
     },
 
+    /* --- the operational dashboard --------------------------------------- */
+    /**
+     * Everything the operations view shows, for the signed-in organisation.
+     *
+     * The response carries a `notMeasured` list and a `liveProviderEvaluation`
+     * status. Both are rendered verbatim rather than summarised: they exist
+     * to stop a reader mistaking an absence for a zero, and a renderer that
+     * dropped them would recreate exactly that mistake.
+     */
+    dashboard: function (days) {
+      return request("/v1/dashboard" + qs(days ? { days: days } : null));
+    },
+
     /* --- api keys -------------------------------------------------------- */
     apiKeys: function () {
       return request("/v1/api-keys");

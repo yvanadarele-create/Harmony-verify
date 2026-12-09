@@ -815,3 +815,82 @@ describe("a ceiling that cannot be computed stops the evaluation", () => {
     assert.equal(run.costMillicents, null, "an unpriced run reports no cost rather than zero");
   });
 });
+
+/* ============================ what a skipped agent records about itself = */
+
+describe("agent execution records name the agent that did not run", () => {
+  /**
+   * These drive the real orchestration rather than attributeSharedCall, which
+   * is the point: the kind of a skipped agent is decided inside
+   * buildAgentExecutions, and a test that passes the kind in by hand cannot
+   * fail when that decision is wrong. An earlier version labelled every
+   * skipped agent "deterministic" because it had not run, and the dashboard
+   * showed evidence-verification — a model-judgment agent — as though a rule
+   * had declined.
+   */
+  const submission = {
+    title: "Skipped agents",
+    systemUnderTest: "Fictional system",
+    taskContext: "Summarise the follow-up actions recorded in the material supplied.",
+    items: [
+      {
+        id: "i0",
+        ordinal: 0,
+        prompt: "What follow-up is recorded?",
+        output: "Review with the practice nurse in one week.",
+        selfReportedConfidence: null,
+        expectedReference: null,
+        groundTruthCorrect: null,
+      },
+    ],
+    // No references, so evidence-verification is skipped. One output, so
+    // consistency, robustness and calibration are skipped too.
+    references: [],
+  };
+
+  const free = { inputMillicentsPerMTok: 0, outputMillicentsPerMTok: 0 };
+
+  test("a skipped model-judgment agent is not recorded as deterministic", async () => {
+    const out = await runOrchestratedEvaluation(submission, {
+      provider: createMockProvider(),
+      rates: free,
+      log: silentLogger,
+    });
+
+    const byId = new Map(out.agentExecutions.map((r) => [r.agentId, r]));
+
+    const evidence = byId.get("evidence-verification");
+    assert.ok(evidence, "evidence-verification should appear, skipped or not");
+    assert.equal(evidence.outcome, "skipped", "no references were supplied");
+    assert.equal(
+      evidence.executionMode,
+      "mock",
+      "a model-judgment agent skipped on the mock is mock, not deterministic",
+    );
+
+    const calibration = byId.get("calibration");
+    assert.ok(calibration);
+    assert.equal(calibration.outcome, "skipped", "one output cannot support calibration");
+    assert.equal(
+      calibration.executionMode,
+      "deterministic",
+      "calibration is a deterministic agent whether or not it ran",
+    );
+  });
+
+  test("every skipped agent gives a reason, and none is attributed a cost", async () => {
+    const out = await runOrchestratedEvaluation(submission, {
+      provider: createMockProvider(),
+      rates: free,
+      log: silentLogger,
+    });
+    const skipped = out.agentExecutions.filter((r) => r.outcome === "skipped");
+    assert.ok(skipped.length > 0, "this submission should skip several agents");
+    for (const r of skipped) {
+      assert.ok(r.skippedReason && r.skippedReason.length > 10, `${r.agentId} gives no reason`);
+      // Not zero. Nothing was spent and nothing was measured are different.
+      assert.equal(r.costMillicents, null, `${r.agentId} was attributed a cost`);
+      assert.equal(r.costBasis, "not-applicable");
+    }
+  });
+});

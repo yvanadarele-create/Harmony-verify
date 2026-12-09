@@ -583,3 +583,252 @@ body:not(.app) .hv-stage--tall { padding-top: calc(var(--nav-h, 68px) + clamp(1.
 .adam-head .adam-lockup { margin-bottom: clamp(14px, 1.6vw, 18px); }
 .adam-head h1 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); line-height: 1.1; margin-bottom: 0.6rem; }
 .adam-head .lede { max-width: 46rem; font-size: clamp(0.95rem, 1.35vw, 1.0625rem); }
+
+/* ============================================================ operations ==
+   The operations dashboard. Built from the existing tokens rather than new
+   colours: a figure that was measured and one that was not must be
+   distinguishable at a glance, and the palette already has a vocabulary for
+   that in --hv-pass / --hv-warn / --hv-none.
+
+   The muted treatment is deliberate and load-bearing. A missing figure is
+   rendered in --hv-none with its reason beside it, never as a 0 in the same
+   weight as a real number, because the whole purpose of this page is to stop
+   an absence reading as a measurement. */
+
+.dash-head { padding: clamp(1.5rem, 5vw, 3rem) 0 0; }
+.dash-head .hv-eyebrow { margin-top: 0.9rem; }
+
+.dash { display: grid; gap: 1rem; padding: 1.25rem 0 0; }
+
+.dash-sec {
+  background: var(--hv-paper);
+  color: var(--hv-ink);
+  border-radius: var(--hv-r);
+  box-shadow: var(--hv-shadow);
+  padding: clamp(1.1rem, 2.4vw, 1.75rem);
+}
+.dash-sec__h {
+  margin: 0 0 0.35rem;
+  font: 600 1.0625rem/1.3 var(--font-sans, system-ui, sans-serif);
+  letter-spacing: -0.01em;
+  color: var(--hv-ink);
+}
+.dash-sec__p {
+  margin: 0 0 1rem;
+  max-width: 68ch;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--hv-ink-2);
+}
+
+/* --- the caveat block, first on the page and styled to be read ---------- */
+
+.dash-sec:first-child { border-left: 3px solid var(--hv-warn); }
+.dash-caveats { margin: 0 0 1rem; padding-left: 1.1rem; display: grid; gap: 0.55rem; }
+.dash-caveats li {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--hv-ink-2);
+}
+.dash-caveats__ok { color: var(--hv-pass) !important; font-weight: 600; }
+
+.dash-live {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--hv-r-sm);
+  background: var(--hv-warn-fill);
+}
+.dash-live__k {
+  font: 600 0.6875rem/1.2 var(--font-sans, system-ui, sans-serif);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--hv-warn);
+}
+.dash-live__v { font-size: 0.875rem; font-weight: 600; color: var(--hv-ink); }
+
+/* --- figures ------------------------------------------------------------ */
+
+.dash-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.dash-tile {
+  padding: 0.9rem 1rem;
+  border-radius: var(--hv-r-sm);
+  background: var(--hv-paper-2);
+  border: 1px solid var(--hv-line-light);
+}
+.dash-tile__k {
+  margin: 0 0 0.3rem;
+  font: 600 0.6875rem/1.2 var(--font-sans, system-ui, sans-serif);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--hv-ink-3);
+}
+.dash-tile__note {
+  margin: 0.4rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--hv-ink-3);
+}
+
+.dash-fig { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; }
+.dash-fig__n {
+  font: 600 1.5rem/1.1 var(--font-sans, system-ui, sans-serif);
+  letter-spacing: -0.02em;
+  color: var(--hv-ink);
+  font-variant-numeric: tabular-nums;
+}
+.dash-fig__unit { font-size: 0.8125rem; color: var(--hv-ink-3); }
+/* Not a number, and must not be mistaken for one: lighter, smaller, italic. */
+.dash-fig__none {
+  font: italic 500 0.9375rem/1.3 var(--font-sans, system-ui, sans-serif);
+  color: var(--hv-none);
+}
+.dash-fig__why {
+  flex: 1 1 100%;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--hv-ink-3);
+}
+
+/* --- how a figure was produced ----------------------------------------- */
+
+.dash-mode {
+  display: inline-block;
+  margin: 0 0.3rem 0.3rem 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font: 600 0.6875rem/1.5 var(--font-sans, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: help;
+}
+.dash-mode--real_provider { background: var(--hv-pass-fill); color: var(--hv-pass); }
+.dash-mode--deterministic { background: var(--hv-paper-3); color: var(--hv-ink); }
+.dash-mode--mock { background: var(--hv-warn-fill); color: var(--hv-warn); }
+.dash-mode--none { background: var(--hv-none-fill); color: var(--hv-none); }
+
+.dash-modes { display: grid; gap: 0.4rem; }
+.dash-modes__row { display: flex; align-items: center; gap: 0.6rem; }
+.dash-modes__n {
+  font: 600 0.9375rem/1 var(--font-sans, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--hv-ink);
+}
+
+/* --- tables ------------------------------------------------------------- */
+
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.dash-table th {
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--hv-line-light);
+  font: 600 0.6875rem/1.2 var(--font-sans, system-ui, sans-serif);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hv-ink-3);
+  /* The site-wide `th` rule paints a dark navy for tables on the dark stage.
+     These tables sit on white cards, where that background left the header
+     grey on near-black. Reset it rather than restyle the global rule, which
+     every other page depends on. */
+  background: transparent;
+  white-space: nowrap;
+}
+.dash-table td {
+  padding: 0.55rem 0.6rem;
+  border-bottom: 1px solid var(--hv-line-light);
+  color: var(--hv-ink);
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.dash-table tr:last-child td { border-bottom: 0; }
+.dash-table__d { font-weight: 600; }
+/* Dimension keys are snake_case in the database; shown here with the
+   underscores replaced and capitalised, because nobody greps for them. */
+.dash-table__d--dim { text-transform: capitalize; }
+/* Agent ids are shown exactly as the API returns them: an operator reading
+   this table is about to search a log for that string. */
+.dash-table__d--id { font-family: var(--font-mono); font-size: 0.75rem; }
+.dash-table__m { color: var(--hv-ink-3); font-size: 0.75rem; }
+.dash-table .dash-fig { gap: 0.2rem; }
+.dash-table .dash-fig__n { font-size: 0.8125rem; font-weight: 600; }
+.dash-table .dash-fig__none { font-size: 0.8125rem; }
+
+/* A table is the one place horizontal scroll beats reflow: the columns are a
+   fixed set and a wrapped row stops being a row. The scroller is a wrapper,
+   not the table itself — `display: block` on a table makes it shrink to its
+   content, which left these occupying a third of the card. */
+.dash-scroll { overflow-x: auto; }
+.dash-scroll > .dash-table { min-width: 34rem; }
+
+.dash-note {
+  margin: 0.85rem 0 0;
+  max-width: 72ch;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--hv-ink-3);
+}
+.dash-empty {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-radius: var(--hv-r-sm);
+  background: var(--hv-none-fill);
+  font-size: 0.875rem;
+  color: var(--hv-none);
+}
+
+/* --- states ------------------------------------------------------------- */
+
+.dash-loading, .dash-foot {
+  margin: 0;
+  padding: 1rem 0 2.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  max-width: 76ch;
+}
+.dash-loading { color: var(--muted-foreground); }
+.dash-foot code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.9em;
+}
+.dash-error {
+  background: var(--hv-paper);
+  border-radius: var(--hv-r);
+  border-left: 3px solid var(--hv-fail);
+  box-shadow: var(--hv-shadow);
+  padding: clamp(1.1rem, 2.4vw, 1.75rem);
+}
+.dash-error h2 {
+  margin: 0 0 0.4rem;
+  font: 600 1.0625rem/1.3 var(--font-sans, system-ui, sans-serif);
+  color: var(--hv-ink);
+}
+.dash-error p { margin: 0; font-size: 0.875rem; line-height: 1.55; color: var(--hv-ink-2); }
+
+.dash-seen { display: grid; gap: 0.6rem; margin-top: 0.9rem; }
+.dash-seen__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--hv-line-light);
+}
+.dash-seen__row .dash-tile__k { margin: 0; flex: 0 0 auto; }
+.dash-seen__v {
+  font-size: 0.8125rem;
+  color: var(--hv-ink);
+  font-family: var(--font-mono);
+}

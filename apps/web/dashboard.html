@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
+<title>Operations — Harmony Verify</title>
+<meta name="description" content="What the platform has actually measured: evaluations, rubric coverage, provider cost by agent, and an explicit list of what the figures cannot tell you.">
+<link rel="canonical" href="https://harmonyverify.org/dashboard">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/dashboard">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/dashboard">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/dashboard">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/dashboard">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Harmony Verify">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Operations — Harmony Verify">
+<meta property="og:description" content="What the platform has measured, what it has not, and how each figure was produced.">
+<meta property="og:url" content="https://harmonyverify.org/dashboard">
+<meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://harmonyverify.org/" },
+    { "@type": "ListItem", "position": 2, "name": "Operations", "item": "https://harmonyverify.org/dashboard" }
+  ]
+}
+</script>
+<script src="assets/js/strings.js"></script>
+<script src="assets/js/lang.js"></script>
+</head>
+<body class="app">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<main id="main" class="hv-stage hv-stage--tall">
+
+  <!-- A slim product bar. This is an application page and carries
+       no marketing header, so this is the only way back to the site. -->
+  <div class="hv-wrap">
+    <div class="hv-topbar">
+      <a class="hv-brand" href="index.html">
+        <img src="assets/img/favicon.svg" width="26" height="26" alt="">
+        <span>Harmony <b>Verify</b></span>
+      </a>
+      <nav class="hv-topnav" aria-label="Products">
+        <a href="agents.html">Agents</a>
+        <a href="adam.html">Adam</a>
+        <a href="pricing.html">Pricing</a>
+        <a href="platform.html#access">API</a>
+      </nav>
+    </div>
+  </div>
+
+   <div class="hv-wrap">
+    <div class="dash-head">
+      <h1 class="hv-h1">Operations</h1>
+      <p class="hv-lede">
+        What this platform has actually measured for your organisation, over the last 30 days.
+        Every figure says how it was produced, and what could not be measured is listed before
+        what could.
+      </p>
+      <!-- Live connection state. Written only from a real /health/ready
+           response, so it never shows "connected" on hope. -->
+      <p class="hv-eyebrow" id="conn" aria-live="polite">Checking the backend…</p>
+    </div>
+
+    <div id="dash" class="dash"></div>
+
+    <p class="dash-foot">
+      Figures come from <code>/v1/dashboard</code> and are scoped to your organisation by the
+      database, not by this page. Nothing on this page is illustrative: with an empty account
+      every panel says so.
+    </p>
+   </div>
+</main>
+
+<div data-assistant hidden></div>
+<script src="assets/js/consent.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/dashboard-app.js" defer></script>
+<script src="assets/js/main.js" defer></script>
+<script src="assets/js/calendly.js" defer></script>
+<p class="legal-strip">
+  Harmony Verify does not practise medicine and does not provide medical advice.
+  <a href="trust.html">Trust</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a>
+  · <button class="footer-link" type="button" data-consent-open>Cookie preferences</button>
+</p>
+</body>
+</html>

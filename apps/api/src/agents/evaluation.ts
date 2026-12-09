@@ -397,13 +397,28 @@ export async function runOrchestratedEvaluation(
      * never a measurement — see agents/cost.ts for why that distinction is
      * forced rather than conventional.
      */
-    agentExecutions: buildAgentExecutions(outcome),
+    agentExecutions: buildAgentExecutions(outcome, registry),
     rubricKey: rubric.key,
     rubricVersion: rubric.version,
     evaluatedDimensions: overall.measuredDimensions as DimensionKey[],
   };
 }
 
+
+/**
+ * The execution kind of an agent that did not run.
+ *
+ * Falls back to "model-judgment" when the registry does not know the id,
+ * because that is the answer that claims least: calling an unknown agent
+ * deterministic would assert that a rule produced the absence.
+ */
+function skippedKind(registry: AgentRegistry, agentId: string): "model-judgment" | "deterministic" {
+  try {
+    return registry.latest(agentId).execution === "deterministic" ? "deterministic" : "model-judgment";
+  } catch {
+    return "model-judgment";
+  }
+}
 
 /**
  * Turns one orchestration into one cost record per agent.
@@ -413,7 +428,10 @@ export async function runOrchestratedEvaluation(
  * "executions" mean something different from "times this agent was in the
  * plan".
  */
-function buildAgentExecutions(outcome: OrchestrationOutcome): AgentExecutionRecord[] {
+function buildAgentExecutions(
+  outcome: OrchestrationOutcome,
+  registry: AgentRegistry,
+): AgentExecutionRecord[] {
   const charsByAgent = new Map<string, number>();
   for (const s of outcome.promptSections) {
     charsByAgent.set(s.agentId, (charsByAgent.get(s.agentId) ?? 0) + s.chars);
@@ -437,7 +455,13 @@ function buildAgentExecutions(outcome: OrchestrationOutcome): AgentExecutionReco
     ...outcome.skipped.map((s: OrchestrationOutcome["skipped"][number]) => ({
       agentId: s.agentId,
       agentVersion: "unknown",
-      kind: "deterministic" as const,
+      // What the agent IS, from the registry — not "deterministic" because it
+      // happened not to run. An earlier version labelled every skipped agent
+      // deterministic, so the dashboard showed evidence-verification, a
+      // model-judgment agent, as though a rule had declined. The agent never
+      // ran, which `outcome: "skipped"` records; the kind says which agent it
+      // was that did not.
+      kind: skippedKind(registry, s.agentId),
       promptChars: 0,
       outcome: "skipped" as const,
       skippedReason: s.reason,
