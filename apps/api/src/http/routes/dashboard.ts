@@ -60,6 +60,13 @@ export function registerDashboardRoutes(router: Router, deps: Deps): void {
         `Rubric dimensions never scored in this window: ${data.quality.dimensionsNeverMeasured.join(", ")}.`,
       );
     }
+    if (data.quality.dimensionsOnlySimulated.length > 0) {
+      notMeasured.push(
+        `Scored only by a simulated provider, so these numbers measure nothing about clinical ` +
+          `performance: ${data.quality.dimensionsOnlySimulated.join(", ")}. They show the ` +
+          `pipeline runs end to end and produces a figure of the right shape.`,
+      );
+    }
     if (data.experts.assignments === 0) {
       notMeasured.push(
         "Expert validation: no review has been assigned, so no agreement or reliability statistic exists.",

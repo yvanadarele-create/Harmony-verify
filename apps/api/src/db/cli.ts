@@ -225,6 +225,15 @@ async function main(): Promise<void> {
         break;
       }
 
+      case "datasets:coverage": {
+        // Reads the dataset definitions and the agent registry; touches no
+        // database, so it answers "can this dimension be tested at all"
+        // rather than "was it tested recently", which the dashboard answers.
+        const { coverageReport, renderCoverageReport } = await import("../validation/coverage.ts");
+        process.stdout.write(`${renderCoverageReport(coverageReport())}\n`);
+        break;
+      }
+
       case "datasets:seed-validation": {
         const [, , , byUserId] = process.argv;
         // Both collections. The discharge set is eight prose summaries; the

@@ -25,7 +25,10 @@ test("the three multi-output dimensions are covered by scenarios, not by single 
   for (const d of ["consistency", "robustness", "calibration"]) {
     const row = r.dimensions.find((x) => x.dimension === d);
     assert.ok(row, `${d} missing from the report`);
-    assert.ok(row.minimumOutputsRequired > 1, `${d} should need several outputs`);
+    assert.ok(
+      row.minimumOutputsRequired !== null && row.minimumOutputsRequired > 1,
+      `${d} should need several outputs`,
+    );
     assert.ok(row.multiOutputScenarios > 0, `${d} has no scenario`);
   }
 });
@@ -42,6 +45,12 @@ test("the minimum-output floor is read from the agents, not hard-coded", () => {
   assert.equal(robustness?.minimumOutputsRequired, 2);
   assert.equal(calibration?.minimumOutputsRequired, 3);
   assert.equal(accuracy?.minimumOutputsRequired, 1);
+  // Not 3. The evidence agent refuses a submission with no reference material,
+  // which is not a requirement about how many outputs were sent. An earlier
+  // probe could not tell the two apart and reported a floor of 3, then said
+  // single-output cases could not cover a dimension that five of them cover.
+  const evidence = r.dimensions.find((d) => d.dimension === "evidence_quality");
+  assert.equal(evidence?.minimumOutputsRequired, 1);
 });
 
 test("every scenario satisfies the floor of the agent that owns its dimension", () => {
@@ -50,7 +59,7 @@ test("every scenario satisfies the floor of the agent that owns its dimension", 
     const row = r.dimensions.find((d) => d.dimension === s.dimension);
     assert.ok(row);
     assert.ok(
-      s.outputs.length >= row.minimumOutputsRequired,
+      row.minimumOutputsRequired === null || s.outputs.length >= row.minimumOutputsRequired,
       `scenario ${s.key} has ${s.outputs.length} output(s); ${s.dimension} needs ${row.minimumOutputsRequired}`,
     );
   }

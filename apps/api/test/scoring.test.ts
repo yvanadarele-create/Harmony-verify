@@ -156,6 +156,7 @@ describe("calibration is computed, not judged", () => {
 const score = (over: Partial<DimensionScoreInput> & { dimension: DimensionScoreInput["dimension"] }): DimensionScoreInput => ({
   measurable: true,
   notMeasurableReason: null,
+  executionMode: "mock",
   score: 80,
   confidence: 0.9,
   rationale: "test",
@@ -166,6 +167,8 @@ const unmeasured = (dimension: DimensionScoreInput["dimension"]): DimensionScore
   dimension,
   measurable: false,
   notMeasurableReason: "not enough data",
+  // No score, so nothing for a mode to describe.
+  executionMode: null,
   score: null,
   confidence: null,
   rationale: "not measured",

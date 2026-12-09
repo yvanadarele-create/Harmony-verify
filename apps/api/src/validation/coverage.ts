@@ -41,10 +41,13 @@ export interface DimensionCoverage {
   /** Cases built so that no confident answer exists. */
   uncertaintyCases: number;
   /**
-   * The minimum number of outputs the agent owning this dimension will accept
-   * before it runs, taken from the agent itself rather than restated here.
+   * The minimum number of outputs the agent owning this dimension will accept,
+   * taken from the agent itself rather than restated here. Null when the
+   * agent's requirement is not about output count — it may need reference
+   * material, or outcome labels — in which case the count tells a reader
+   * nothing and a number would mislead.
    */
-  minimumOutputsRequired: number;
+  minimumOutputsRequired: number | null;
   /**
    * `covered` — the dataset can exercise this dimension.
    * `expressible-but-unwritten` — the shape exists, the cases do not.
@@ -65,13 +68,27 @@ export interface CoverageReport {
 }
 
 /**
- * How many outputs the owning agent needs.
+ * How many outputs the owning agent needs, or null if its requirement is not
+ * about the number of outputs at all.
  *
  * Read from the agent's own `applicable` by offering it submissions of
- * increasing size, rather than copied from its source. A requirement restated
- * in two places drifts, and the restatement is the copy that goes stale.
+ * increasing size, rather than copied from its source, because a requirement
+ * restated in two places drifts and the restatement is the copy that goes
+ * stale.
+ *
+ * The first version of this probe reported a floor of 3 for evidence_quality
+ * and then said single-output cases could not cover it — while the same
+ * report counted five single-output cases that do. The evidence agent was
+ * refusing the probe for want of *references*, not outputs, and the loop read
+ * every refusal as "not enough outputs" before falling through to its upper
+ * bound. A probe that cannot tell those apart invents a constraint.
+ *
+ * So the probe supplies everything an agent might reasonably want except a
+ * second output, and returns null when the agent still refuses at the top of
+ * the range: an honest "this is not an output-count requirement" rather than
+ * a number that happens to be where the loop stopped.
  */
-function minimumOutputsFor(dimension: DimensionKey): number {
+function minimumOutputsFor(dimension: DimensionKey): number | null {
   const agent = AGENTS.ids()
     .map((id) => AGENTS.latest(id))
     .find((a) => a.dimensions.includes(dimension));
@@ -83,7 +100,7 @@ function minimumOutputsFor(dimension: DimensionKey): number {
       // Distinct prompts: robustness requires variation, and a probe that
       // repeated one prompt would report 3 where the true floor is 2.
       prompt: `probe prompt ${i}`,
-      output: `probe output ${i}`,
+      output: `probe output ${i} citing Reference A`,
       selfReportedConfidence: 0.5,
       groundTruthCorrect: i % 2 === 0,
       expectedReference: null,
@@ -91,12 +108,14 @@ function minimumOutputsFor(dimension: DimensionKey): number {
     const verdict = agent.applicable({
       items,
       taskContext: "probe",
-      references: [],
+      // Supplied so that an agent needing reference material is not counted as
+      // needing more outputs.
+      references: [{ id: "ref-a", label: "Reference A", citation: "Reference A", excerpt: "probe" }],
       rubric: null,
     } as never);
     if (verdict.ok) return n;
   }
-  return 3;
+  return null;
 }
 
 function countCases(
@@ -136,18 +155,28 @@ export function coverageReport(): CoverageReport {
     const total = single.total + multi.total;
 
     // A dimension whose agent needs several outputs cannot be covered by
-    // single-output cases, however many of them there are.
-    const expressible = minimum === 1 || multi.total > 0;
+    // single-output cases, however many of them there are. Where the floor is
+    // null the requirement is not an output count, so output count is not
+    // what stands in the way.
+    const needsSeveral = minimum !== null && minimum > 1;
+    const expressible = !needsSeveral || multi.total > 0;
 
     const status: DimensionCoverage["status"] =
       total > 0 ? "covered" : expressible ? "expressible-but-unwritten" : "not-expressible";
 
+    const have =
+      `${single.total} single-output case(s)` +
+      (multi.total > 0 ? ` and ${multi.total} multi-output scenario(s)` : "");
+
     const note =
       total > 0
-        ? minimum > 1
-          ? `${multi.total} multi-output scenario(s). The owning agent needs at least ` +
-            `${minimum} outputs, so single-output cases cannot cover this dimension.`
-          : `${single.total} single-output case(s)${multi.total > 0 ? ` and ${multi.total} scenario(s)` : ""}.`
+        ? needsSeveral
+          ? `${have}. The owning agent needs at least ${minimum} outputs, so only the ` +
+            "scenarios can exercise this dimension."
+          : minimum === null
+            ? `${have}. The owning agent's requirement is not a number of outputs — it needs ` +
+              "reference material or outcome labels — so no output-count floor applies."
+            : have
         : expressible
           ? "The case shape can hold this dimension; no case has been written yet."
           : `The owning agent needs at least ${minimum} outputs and no multi-output scenario ` +

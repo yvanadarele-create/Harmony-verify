@@ -94,6 +94,11 @@ export async function evaluationOverview(tx: OrgScope, sinceDays: number): Promi
 export interface QualitySummary {
   /** Dimensions that have ever been scored, with how many times. */
   dimensionsMeasured: Record<string, number>;
+  dimensionsByExecutionMode: Record<
+    string,
+    { mock: number; deterministic: number; real_provider: number }
+  >;
+  dimensionsOnlySimulated: string[];
   /** Dimensions scored zero times. Named, so a gap is visible rather than absent. */
   dimensionsNeverMeasured: string[];
   severityDistribution: Record<string, number>;
@@ -108,16 +113,26 @@ export interface QualitySummary {
 export async function qualitySummary(tx: OrgScope, sinceDays: number): Promise<QualitySummary> {
   const days = Math.max(1, Math.min(sinceDays, 3650));
 
-  const dims = await tx.query<{ dimension: string; n: number }>(
-    `SELECT d.dimension, count(*)::int AS n
+  // Broken down by how each score was produced, not just counted. A count of
+  // seven measured dimensions reads the same whether a model judged them or a
+  // mock invented them, and that is the difference a reader most needs.
+  const dims = await tx.query<{ dimension: string; execution_mode: string | null; n: number }>(
+    `SELECT d.dimension, d.execution_mode, count(*)::int AS n
        FROM evaluation_dimension_scores d
        JOIN evaluation_results r ON r.id = d.evaluation_result_id
       WHERE r.created_at >= now() - make_interval(days => $1) AND d.measurable
-      GROUP BY d.dimension`,
+      GROUP BY d.dimension, d.execution_mode`,
     [days],
   );
   const measured: Record<string, number> = {};
-  for (const r of dims.rows) measured[r.dimension] = r.n;
+  const byMode: Record<string, { mock: number; deterministic: number; real_provider: number }> = {};
+  for (const r of dims.rows) {
+    measured[r.dimension] = (measured[r.dimension] ?? 0) + r.n;
+    const slot = (byMode[r.dimension] ??= { mock: 0, deterministic: 0, real_provider: 0 });
+    if (r.execution_mode === "mock") slot.mock += r.n;
+    else if (r.execution_mode === "deterministic") slot.deterministic += r.n;
+    else if (r.execution_mode === "real_provider") slot.real_provider += r.n;
+  }
 
   const sev = await tx.query<{ severity: string; n: number }>(
     `SELECT f.severity, count(*)::int AS n
@@ -146,6 +161,16 @@ export async function qualitySummary(tx: OrgScope, sinceDays: number): Promise<Q
 
   return {
     dimensionsMeasured: measured,
+    dimensionsByExecutionMode: byMode,
+    /**
+     * Dimensions whose every score in this window came from a simulated
+     * provider. They were scored, so they are not in dimensionsNeverMeasured,
+     * but no model and no rule produced the number — which a reader comparing
+     * dimensions has to be told outright rather than infer.
+     */
+    dimensionsOnlySimulated: Object.entries(byMode)
+      .filter(([, m]) => m.mock > 0 && m.deterministic === 0 && m.real_provider === 0)
+      .map(([d]) => d),
     dimensionsNeverMeasured: RUBRIC_DIMENSIONS.filter((d) => !(d in measured)),
     severityDistribution,
     findingsTotal,
