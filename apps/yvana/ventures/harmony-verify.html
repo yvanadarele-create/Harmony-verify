@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harmony Verify — Technology venture by Yvana</title>
+<meta name="description" content="Harmony Verify evaluates AI-generated clinical output. Not whether a model sounds confident — whether what it produced holds up when you check it against the…">
+<link rel="canonical" href="https://yvana.com/ventures/harmony-verify">
+<meta name="robots" content="index, follow, max-image-preview:large">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Yvana">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Harmony Verify — Technology venture by Yvana">
+<meta property="og:description" content="Harmony Verify evaluates AI-generated clinical output. Not whether a model sounds confident — whether what it produced holds up when you check it against the…">
+<meta property="og:url" content="https://yvana.com/ventures/harmony-verify">
+<meta property="og:image" content="https://yvana.com/assets/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Harmony Verify — Technology venture by Yvana">
+<meta name="twitter:description" content="Harmony Verify evaluates AI-generated clinical output. Not whether a model sounds confident — whether what it produced holds up when you check it against the…">
+<meta name="twitter:image" content="https://yvana.com/assets/img/og.png">
+
+<link rel="icon" href="/assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="/assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="/assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/img/icon-192.png">
+<meta name="theme-color" content="#FAF6F0">
+
+<link rel="preload" href="/assets/fonts/instrument-serif-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/css/site.css">
+
+<script>document.documentElement.classList.remove('no-js');document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead" id="masthead">
+  <div class="wrap masthead__in">
+    <a class="wordmark" href="/">Yvana<span>.</span></a>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
+    <nav class="nav" id="nav" aria-label="Primary">
+      <a href="/about">About</a>
+      <a href="/ventures" aria-current="page">Ventures</a>
+      <a href="/creator">Creator</a>
+      <a href="/journal">Journal</a>
+      <a href="/contact">Contact</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section>
+  <div class="wrap">
+    <p class="label label--accent">01 — Technology venture</p>
+    <h1>Harmony Verify</h1>
+    <p class="lede">Harmony Verify evaluates AI-generated clinical output. Not whether a model sounds confident — whether what it produced holds up when you check it against the material it was given.</p>
+    <p style="margin-top:1.5rem"><span class="stage stage--building">In development</span></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="split">
+      <div class="split__aside"><p class="label">The problem</p></div>
+      <div class="prose">
+        <p>Healthcare organisations are being offered AI that writes discharge summaries, drafts referrals, suggests next steps and answers clinical questions. The part nobody has solved is how you check it.</p>
+        <p>A model that is wrong in a plausible way is more dangerous than one that is obviously broken, because the plausible answer gets used. And a system that is right on a Tuesday and wrong on a Thursday is not usable in a hospital, however good its average score looks.</p>
+        <p>Most evaluation today is a clinician reading a sample and forming an impression. That does not scale, it is not reproducible, and it cannot tell you whether the thing got worse after an update.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section--dark">
+  <div class="wrap">
+    <div class="split">
+      <div class="split__aside"><p class="label">The vision</p></div>
+      <div class="prose">
+        <p>A platform that can say, with evidence attached, what an AI system actually did: where it was accurate, where it filled a gap with something that was never in the record, where its stated confidence did not match whether it was right.</p>
+        <p>Evaluation is split across specialised agents rather than one model grading everything. Each dimension — accuracy, clinical relevance, safety, evidence quality, consistency, calibration, robustness — has an agent that owns it and has to cite what it found.</p>
+        <p>Alongside that, an expert workspace where qualified clinicians can contribute assessments in their own specialty, so the system is shaped by people who actually do the work rather than by whoever wrote the rubric.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="split">
+      <div class="split__aside"><p class="label label--accent">Being built</p></div>
+      <div class="prose">
+        <ul>
+          <li>A ten-agent evaluation pipeline, with each agent owning a named dimension and required to produce evidence for every finding.</li>
+          <li>An escalation system that routes a result to a human when the evaluation itself is not confident enough to stand alone.</li>
+          <li>A synthetic validation dataset with deliberately planted defects, used to check whether the evaluation catches what it is supposed to catch.</li>
+          <li>Per-agent cost attribution and an execution-mode record, so a result always says whether it came from a real model, a deterministic rule, or a stand-in.</li>
+          <li>An expert workspace for specialty-specific clinical review.</li>
+        </ul>
+        <p><a class="arrow" href="https://harmonyverify.org" rel="noopener">Visit Harmony Verify</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="split">
+      <div class="split__aside"><p class="label">What is not true yet</p></div>
+      <div class="prose">
+        <blockquote>Harmony Verify has not been clinically validated. It has not been deployed in a hospital. Its evaluation agents have not been shown to match expert clinical judgement, because that study has not been run. What exists is working software and a method for checking it — not a proven clinical result.</blockquote>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <hr class="rule">
+    <p style="margin-top:2rem"><a class="arrow" href="/ventures">All ventures</a></p>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot__grid">
+      <div>
+        <h2>Let's talk.</h2>
+        <p>If you are building something, working on one of these problems, or want to ask about an idea — write to me.</p>
+        <p><a class="arrow" href="/contact">Get in touch</a></p>
+      </div>
+      <div>
+        <p class="foot__label">Ventures</p>
+        <ul>
+        <li><a href="/ventures/harmony-verify">Harmony Verify</a></li>
+        <li><a href="/ventures/adam">Adam</a></li>
+        <li><a href="/ventures/space-social">Space Social</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="foot__label">Site</p>
+        <ul>
+        <li><a href="/about">About</a></li>
+        <li><a href="/ventures">Ventures</a></li>
+        <li><a href="/creator">Creator</a></li>
+        <li><a href="/journal">Journal</a></li>
+        <li><a href="/contact">Contact</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot__base">
+      <span>&copy; 2026 Yvana</span>
+      <span>Built and maintained by me.</span>
+    </div>
+  </div>
+</footer>
+<script src="/assets/js/site.js" defer></script>
+</body>
+</html>

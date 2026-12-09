@@ -8,11 +8,23 @@
  * a rename introduces.
  */
 import { readFileSync, existsSync, readdirSync } from "node:fs";
-import { join, dirname, resolve, relative } from "node:path";
+import { join, dirname, resolve, relative, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const webRoot = resolve(here, "../apps/web");
+
+/**
+ * Which site to check. Defaults to the marketing site; pass a repo-relative
+ * root to check another one:
+ *
+ *   node scripts/check-web.mjs apps/yvana
+ *
+ * Parameterised rather than copied: a second checker would drift from this
+ * one, and the copy that drifts is always the one nothing runs.
+ */
+const siteArg = process.argv[2] || "apps/web";
+const webRoot = resolve(here, "..", siteArg);
+const SITE = siteArg;
 
 /**
  * Assets the site references deliberately before the file exists. These degrade
@@ -25,26 +37,34 @@ const PENDING_ASSETS = new Map();
    Paths are kept relative to apps/web ("fr/pricing.html") so a reference can be
    resolved from the directory the page actually sits in. */
 const LANG_DIRS = ["fr", "es"];
-const pages = [
-  ...readdirSync(webRoot).filter((f) => f.endsWith(".html")),
-  ...LANG_DIRS.flatMap((dir) => {
-    const abs = join(webRoot, dir);
-    if (!existsSync(abs)) return [];
-    return readdirSync(abs).filter((f) => f.endsWith(".html")).map((f) => `${dir}/${f}`);
-  }),
-];
+
+/** Every .html under the site root, at any depth, excluding asset folders. */
+function htmlUnder(dir, prefix = "") {
+  const out = [];
+  for (const entry of readdirSync(join(webRoot, dir || "."), { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (entry.name === "assets" || entry.name === "node_modules") continue;
+      out.push(...htmlUnder(rel, rel));
+    } else if (entry.name.endsWith(".html")) {
+      out.push(rel);
+    }
+  }
+  return out;
+}
+const pages = htmlUnder("");
 
 /** Pages generated from an English original; their metadata is checked differently. */
 const isLocalized = (page) => LANG_DIRS.some((dir) => page.startsWith(`${dir}/`));
 const problems = [];
 const warnings = [];
 
-if (pages.length === 0) problems.push("no HTML pages found in apps/web");
+if (pages.length === 0) problems.push(`no HTML pages found in ${SITE}`);
 
 for (const page of pages) {
   const file = join(webRoot, page);
   const html = readFileSync(file, "utf8");
-  const where = `apps/web/${page}`;
+  const where = `${SITE}/${page}`;
 
   // Required metadata
   if (!/<html[^>]+lang=/.test(html)) problems.push(`${where}: <html> missing lang`);
@@ -76,8 +96,17 @@ for (const page of pages) {
       ? join(webRoot, clean.slice(1))
       : resolve(join(webRoot, page), "..", clean);
 
-    if (!existsSync(target)) {
-      const rel = relative(webRoot, target).split("\\").join("/");
+    // cleanUrls: /creator is served from creator.html, and /ventures/adam
+    // from ventures/adam.html. Both vercel.json files set cleanUrls, so an
+    // extensionless link is correct and must resolve to the .html file
+    // rather than be reported as broken.
+    const resolved =
+      existsSync(target) ? target
+      : !extname(clean) && existsSync(`${target}.html`) ? `${target}.html`
+      : target;
+
+    if (!existsSync(resolved)) {
+      const rel = relative(webRoot, resolved).split("\\").join("/");
       if (PENDING_ASSETS.has(rel)) {
         warnings.push(`${where}: awaiting ${rel} — ${PENDING_ASSETS.get(rel)}`);
       } else {
@@ -117,22 +146,47 @@ for (const page of pages) {
 const THIRD_PARTY = /<script\b[^>]*\bsrc="https?:\/\/[^"]+"[^>]*>/gi;
 // Bounded to a single element, so prose elsewhere on the page cannot trip it.
 const SCRIPT_BLOCK = /<script\b([^>]*)>((?:(?!<\/script>)[\s\S])*)<\/script>/gi;
+/**
+ * Rules that do not apply to every site in the repo.
+ *
+ * `searchConsole` is a property of a site that has been verified in Search
+ * Console; a site that has not been is not missing a tag it never had.
+ *
+ * Consent is deliberately NOT a flag. A site needs a consent banner when it
+ * actually sets cookies, so the rule below triggers on evidence — a tracker
+ * script or a tracker call in the page — and a site with neither is not
+ * failing anything. Add analytics to any site here and the consent rules
+ * start applying to it on the next run, without anyone remembering to flip a
+ * switch.
+ */
+const SITE_RULES = {
+  "apps/web": { searchConsole: true },
+};
+const rules = SITE_RULES[SITE] ?? { searchConsole: false };
+
 const TRACKER_CALL = /\b(gtag\s*\(|dataLayer\s*\.|dataLayer\s*=|fbq\s*\(|_paq\s*\.|analytics\.track\s*\(|plausible\s*\()/;
 
 for (const page of pages) {
   const html = readFileSync(join(webRoot, page), "utf8");
-  const where = `apps/web/${page}`;
+  const where = `${SITE}/${page}`;
 
-  if (!/<script[^>]+consent\.js/.test(html)) {
-    problems.push(`${where}: consent.js is not loaded — cookies could fire before a choice is made`);
-  } else if (/<script[^>]+consent\.js[^>]*\bdefer\b/.test(html)) {
-    problems.push(
-      `${where}: consent.js is deferred — it must run before the scripts it gates, so it cannot carry defer`,
-    );
-  }
+  // Does this page carry anything that could set a cookie?
+  const tracks = THIRD_PARTY.test(html) || TRACKER_CALL.test(html);
+  THIRD_PARTY.lastIndex = 0;
+  TRACKER_CALL.lastIndex = 0;
 
-  if (!/data-consent-open/.test(html)) {
-    problems.push(`${where}: no "Cookie preferences" control — consent must be withdrawable from every page`);
+  if (tracks) {
+    if (!/<script[^>]+consent\.js/.test(html)) {
+      problems.push(`${where}: consent.js is not loaded — cookies could fire before a choice is made`);
+    } else if (/<script[^>]+consent\.js[^>]*\bdefer\b/.test(html)) {
+      problems.push(
+        `${where}: consent.js is deferred — it must run before the scripts it gates, so it cannot carry defer`,
+      );
+    }
+
+    if (!/data-consent-open/.test(html)) {
+      problems.push(`${where}: no "Cookie preferences" control — consent must be withdrawable from every page`);
+    }
   }
 
   for (const tag of html.match(THIRD_PARTY) ?? []) {
@@ -165,7 +219,7 @@ const canonicals = new Map();
 
 for (const page of pages) {
   const html = readFileSync(join(webRoot, page), "utf8");
-  const where = `apps/web/${page}`;
+  const where = `${SITE}/${page}`;
   const noindex = /<meta name="robots"[^>]*content="[^"]*noindex/.test(html);
 
   const title = /<title>([^<]+)<\/title>/.exec(html)?.[1]?.trim();
@@ -218,8 +272,8 @@ for (const page of pages) {
 
 // Search Console verifies the site at its root; losing this tag unverifies it.
 const home = readFileSync(join(webRoot, "index.html"), "utf8");
-if (!/<meta name="google-site-verification"/.test(home)) {
-  problems.push("apps/web/index.html: google-site-verification tag is missing");
+if (rules.searchConsole && !/<meta name="google-site-verification"/.test(home)) {
+  problems.push(`${SITE}/index.html: google-site-verification tag is missing`);
 }
 
 /* The favicon Google shows beside a search result has a specific requirement
@@ -229,7 +283,7 @@ if (!/<meta name="google-site-verification"/.test(home)) {
  * mismatch. Asserted here because the failure is silent and slow to notice. */
 for (const page of pages) {
   const html = readFileSync(join(webRoot, page), "utf8");
-  const where = `apps/web/${page}`;
+  const where = `${SITE}/${page}`;
 
   const declared = [...html.matchAll(/<link rel="icon"[^>]*>/g)].map((m) => m[0]);
   if (declared.length === 0) {
@@ -271,16 +325,16 @@ const cleanUrls = existsSync(vercelPath)
   : false;
 
 if (!existsSync(sitemapPath)) {
-  problems.push("apps/web/sitemap.xml: not found");
+  problems.push(`${SITE}/sitemap.xml: not found`);
 } else {
   const sitemap = readFileSync(sitemapPath, "utf8");
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
-  if (locs.length === 0) problems.push("apps/web/sitemap.xml: no <loc> entries");
+  if (locs.length === 0) problems.push(`${SITE}/sitemap.xml: no <loc> entries`);
 
   const hosts = new Set(locs.map((loc) => new URL(loc).host));
   if (hosts.size > 1) {
-    problems.push(`apps/web/sitemap.xml: mixes hosts (${[...hosts].join(", ")})`);
+    problems.push(`${SITE}/sitemap.xml: mixes hosts (${[...hosts].join(", ")})`);
   }
 
   const siteHost = [...hosts][0];
@@ -300,14 +354,14 @@ if (!existsSync(sitemapPath)) {
           ? `${prefix}/${leaf.replace(/\.html$/, "")}`
           : `${prefix}/${leaf}`;
     if (!locs.some((loc) => new URL(loc).pathname === expected)) {
-      problems.push(`apps/web/sitemap.xml: ${page} is not listed (expected ${expected})`);
+      problems.push(`${SITE}/sitemap.xml: ${page} is not listed (expected ${expected})`);
     }
   }
 
   if (cleanUrls) {
     for (const loc of locs) {
       if (loc.endsWith(".html")) {
-        problems.push(`apps/web/sitemap.xml: ${loc} redirects under cleanUrls — drop the .html`);
+        problems.push(`${SITE}/sitemap.xml: ${loc} redirects under cleanUrls — drop the .html`);
       }
     }
   }
@@ -321,13 +375,13 @@ if (!existsSync(sitemapPath)) {
 
     const url = new URL(canonical);
     if (siteHost && url.host !== siteHost) {
-      problems.push(`apps/web/${page}: canonical host ${url.host} does not match the sitemap's ${siteHost}`);
+      problems.push(`${SITE}/${page}: canonical host ${url.host} does not match the sitemap's ${siteHost}`);
     }
     if (cleanUrls && canonical.endsWith(".html")) {
-      problems.push(`apps/web/${page}: canonical points at a URL that redirects — drop the .html`);
+      problems.push(`${SITE}/${page}: canonical points at a URL that redirects — drop the .html`);
     }
     if (!locs.includes(canonical)) {
-      problems.push(`apps/web/${page}: canonical ${canonical} is not in the sitemap`);
+      problems.push(`${SITE}/${page}: canonical ${canonical} is not in the sitemap`);
     }
   }
 
@@ -335,9 +389,9 @@ if (!existsSync(sitemapPath)) {
   const robotsPath = join(webRoot, "robots.txt");
   if (existsSync(robotsPath)) {
     const declared = /^Sitemap:\s*(\S+)$/m.exec(readFileSync(robotsPath, "utf8"))?.[1];
-    if (!declared) problems.push("apps/web/robots.txt: no Sitemap: line");
+    if (!declared) problems.push(`${SITE}/robots.txt: no Sitemap: line`);
     else if (siteHost && new URL(declared).host !== siteHost) {
-      problems.push(`apps/web/robots.txt: Sitemap host ${new URL(declared).host} does not match ${siteHost}`);
+      problems.push(`${SITE}/robots.txt: Sitemap host ${new URL(declared).host} does not match ${siteHost}`);
     }
   }
 }
@@ -347,10 +401,12 @@ const cssPath = join(webRoot, "assets/css/main.css");
 if (existsSync(cssPath)) {
   const css = readFileSync(cssPath, "utf8");
   if (!css.includes("/* @tokens:start */") || !css.includes("/* @tokens:end */")) {
-    problems.push("apps/web/assets/css/main.css: design-system token markers missing");
+    problems.push(`${SITE}/assets/css/main.css: design-system token markers missing`);
   }
 } else {
-  problems.push("apps/web/assets/css/main.css: not found");
+  // Only the marketing site is built on the shared token file. A site with
+  // its own stylesheet is not missing anything.
+  if (SITE === "apps/web") problems.push(`${SITE}/assets/css/main.css: not found`);
 }
 
 for (const w of warnings) console.warn(`  ! ${w}`);

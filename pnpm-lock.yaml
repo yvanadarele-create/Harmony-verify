@@ -48,6 +48,8 @@ importers:
 
   apps/web: {}
 
+  apps/yvana: {}
+
   packages/ai-engine:
     dependencies:
       '@harmony/shared':
