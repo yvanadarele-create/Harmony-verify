@@ -34,9 +34,25 @@ export type CostBasis = "measured" | "attributed-share" | "not-applicable" | "un
  * happened. A deterministic agent is `deterministic` whatever the provider
  * is, because no model was involved in its result.
  */
-export function executionModeFor(providerName: string, kind: ExecutionKind): ExecutionMode {
+/**
+ * Which of the three modes produced a result.
+ *
+ * Takes the provider's declared `billing`, not its name. The first version of
+ * this compared the name against "mock" and called everything else a real
+ * provider, which was wrong in a way that mattered: the spend-limit tests use
+ * a mock named "anthropic" so that cost accrues without anyone paying, and
+ * every row it wrote claimed a real model had been consulted. A dashboard
+ * reading those rows stops reporting live-provider evaluation as pending and
+ * starts implying a model was actually asked.
+ *
+ * A provider that reaches no vendor is simulated whatever it calls itself.
+ */
+export function executionModeFor(
+  provider: { readonly name: string; readonly billing: "billable" | "simulated" },
+  kind: ExecutionKind,
+): ExecutionMode {
   if (kind === "deterministic") return "deterministic";
-  return providerName === "mock" ? "mock" : "real_provider";
+  return provider.billing === "billable" ? "real_provider" : "mock";
 }
 
 export interface AgentShare {
@@ -53,6 +69,12 @@ export interface AgentShare {
 
 export interface SharedCall {
   readonly provider: string;
+  /**
+   * Whether this call was billable, as declared by the provider that made it.
+   * Carried alongside the name because the name does not settle it: a
+   * simulated provider may report any vendor's name.
+   */
+  readonly billing: "billable" | "simulated";
   readonly model: string;
   readonly modelVersion: string | null;
   readonly inputTokens: number | null;
@@ -126,10 +148,15 @@ export function attributeSharedCall(
     return Math.max(0, a.promptChars) / totalChars;
   };
 
-  const realCall = call !== null && call.provider !== "mock";
+  // Whether there is any provider money to attribute. A simulated call spends
+  // nothing however it is named, so this asks the call, not the name.
+  const realCall = call !== null && call.billing === "billable";
 
   for (const a of agents) {
-    const mode = executionModeFor(call?.provider ?? "mock", a.kind);
+    const mode = executionModeFor(
+      { name: call?.provider ?? "mock", billing: call?.billing ?? "simulated" },
+      a.kind,
+    );
     const shares = a.kind === "model-judgment" && a.outcome !== "skipped";
 
     if (!realCall || !shares) {

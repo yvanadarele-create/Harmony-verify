@@ -24,6 +24,7 @@ import {
 
 const CALL: SharedCall = {
   provider: "anthropic",
+  billing: "billable",
   model: "claude-haiku-5-5",
   modelVersion: "v1",
   inputTokens: 1000,
@@ -33,7 +34,25 @@ const CALL: SharedCall = {
   pricingVersion: "model_profiles:anthropic/claude-haiku-5-5",
 };
 
-const MOCK_CALL: SharedCall = { ...CALL, provider: "mock", model: "mock-deterministic-v1", costMillicents: 0 };
+const MOCK_CALL: SharedCall = {
+  ...CALL,
+  provider: "mock",
+  billing: "simulated",
+  model: "mock-deterministic-v1",
+  costMillicents: 0,
+};
+
+/**
+ * A simulated provider wearing a vendor's name.
+ *
+ * Not a hypothetical: the spend-limit tests in remediation.test.ts use a mock
+ * called "anthropic" so that cost accrues without anyone paying for it. Under
+ * the first version of executionModeFor, which compared the name against
+ * "mock", every row those tests wrote claimed a real model had been consulted
+ * — and a dashboard reading them would stop reporting live-provider
+ * evaluation as pending.
+ */
+const DISGUISED_MOCK: SharedCall = { ...CALL, provider: "anthropic", billing: "simulated" };
 
 function agent(over: Partial<AgentShare> & { agentId: string }): AgentShare {
   return {
@@ -51,15 +70,42 @@ function agent(over: Partial<AgentShare> & { agentId: string }): AgentShare {
 /* ======================================================= execution mode = */
 
 describe("execution mode records what ran, not what was configured", () => {
+  const billable = (name: string) => ({ name, billing: "billable" as const });
+  const simulated = (name: string) => ({ name, billing: "simulated" as const });
+
   test("a deterministic agent is deterministic whatever the provider", () => {
-    assert.equal(executionModeFor("anthropic", "deterministic"), "deterministic");
-    assert.equal(executionModeFor("mock", "deterministic"), "deterministic");
+    assert.equal(executionModeFor(billable("anthropic"), "deterministic"), "deterministic");
+    assert.equal(executionModeFor(simulated("mock"), "deterministic"), "deterministic");
   });
 
-  test("a model agent on the mock is mock; on a real provider it is real_provider", () => {
-    assert.equal(executionModeFor("mock", "model-judgment"), "mock");
-    assert.equal(executionModeFor("anthropic", "model-judgment"), "real_provider");
-    assert.equal(executionModeFor("openai", "model-judgment"), "real_provider");
+  test("a model agent on a billable provider is real_provider", () => {
+    assert.equal(executionModeFor(billable("anthropic"), "model-judgment"), "real_provider");
+    assert.equal(executionModeFor(billable("openai"), "model-judgment"), "real_provider");
+  });
+
+  test("a simulated provider is mock however it is named", () => {
+    // The regression. An earlier version read the mode off the name, so a
+    // mock called "anthropic" was recorded as a real provider call and the
+    // dashboard stopped saying that live-provider evaluation was pending.
+    // Whether a vendor was actually paid is not something a string can
+    // settle, so the provider has to declare it.
+    assert.equal(executionModeFor(simulated("mock"), "model-judgment"), "mock");
+    assert.equal(executionModeFor(simulated("anthropic"), "model-judgment"), "mock");
+    assert.equal(executionModeFor(simulated("openai"), "model-judgment"), "mock");
+  });
+
+  test("a disguised mock is attributed no cost at all", () => {
+    // The mode is only half of it. If the call were still treated as real,
+    // the mock's token counts would be divided into per-agent money figures.
+    const records = attributeSharedCall(
+      [agent({ agentId: "clinical-accuracy" }), agent({ agentId: "safety-risk" })],
+      DISGUISED_MOCK,
+    );
+    for (const r of records) {
+      assert.equal(r.executionMode, "mock", `${r.agentId} claims ${r.executionMode}`);
+      assert.equal(r.costBasis, "not-applicable");
+      assert.equal(r.costMillicents, null, `${r.agentId} was attributed a cost`);
+    }
   });
 });
 

@@ -202,6 +202,14 @@ export async function runOrchestratedEvaluation(
   /* --- DIMENSION SCORES ------------------------------------------------- */
   const inputs: DimensionScoreInput[] = [];
   for (const result of outcome.results) {
+    // The mode of the agent that produced this dimension, not of the run.
+    // A deterministic agent's figure is arithmetic whatever provider the
+    // model-judgment agents used alongside it, and a run that mixes the two
+    // has to store both honestly rather than flatten them to one label.
+    const mode = executionModeFor(
+      { name: outcome.provider, billing: outcome.billing },
+      registry.latest(result.agentId).execution,
+    ) as ExecutionMode;
     for (const d of result.dimensions) {
       inputs.push({
         dimension: d.dimension,
@@ -210,6 +218,9 @@ export async function runOrchestratedEvaluation(
         score: d.score,
         confidence: d.confidence,
         rationale: d.rationale,
+        // A dimension the agent ran but could not measure has no score, and
+        // so nothing for a mode to describe.
+        executionMode: d.score === null ? null : mode,
       });
     }
   }
@@ -224,6 +235,10 @@ export async function runOrchestratedEvaluation(
         score: null,
         confidence: null,
         rationale: `Not measured. ${skip.reason}`,
+        // The agent declined before producing anything. The reason it gave is
+        // the useful record; a mode here would describe a score that does not
+        // exist.
+        executionMode: null,
       });
     }
   }
@@ -373,7 +388,10 @@ export async function runOrchestratedEvaluation(
      * what happened. Without it the database cannot distinguish a score a
      * model produced from one a regular expression produced.
      */
-    executionMode: executionModeFor(outcome.provider, "model-judgment") as ExecutionMode,
+    executionMode: executionModeFor(
+      { name: outcome.provider, billing: outcome.billing },
+      "model-judgment",
+    ) as ExecutionMode,
     /**
      * Per-agent cost. An attribution of the single shared provider call,
      * never a measurement — see agents/cost.ts for why that distinction is
@@ -430,6 +448,9 @@ function buildAgentExecutions(outcome: OrchestrationOutcome): AgentExecutionReco
 
   return attributeSharedCall(shares, {
     provider: outcome.provider,
+    // Carried from the provider's own declaration, so a simulated run named
+    // after a vendor cannot be attributed cost as though it were billable.
+    billing: outcome.billing,
     model: outcome.model,
     modelVersion: outcome.modelVersion,
     inputTokens: outcome.usage.inputTokens,

@@ -147,6 +147,7 @@ describe("the rendered text", () => {
     // clears coverage, so force a withheld score with a partial provider.
     const partial = {
       name: "mock" as const,
+      billing: "simulated" as const,
       model: "partial",
       async complete() {
         return {

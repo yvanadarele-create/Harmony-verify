@@ -651,10 +651,13 @@ export async function saveResult(
     await tx.query(
       `INSERT INTO evaluation_dimension_scores
          (evaluation_result_id, organization_id, dimension, measurable, not_measurable_reason,
-          score, weight, confidence, rationale)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          score, weight, confidence, rationale, execution_mode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [resultId, tx.organizationId, d.dimension, d.measurable, d.notMeasurableReason,
-       d.score, d.weight, d.confidence, d.rationale],
+       d.score, d.weight, d.confidence, d.rationale,
+       // Per dimension, because one run mixes the modes: a mock's invented
+       // number and calibration's arithmetic cannot share a label.
+       d.executionMode],
     );
   }
 
@@ -690,7 +693,8 @@ export async function findResult(tx: OrgScope, evaluationId: string) {
   if (!r) return null;
 
   const { rows: dims } = await tx.query<Record<string, unknown>>(
-    `SELECT dimension, measurable, not_measurable_reason, score, weight, confidence, rationale
+    `SELECT dimension, measurable, not_measurable_reason, score, weight, confidence, rationale,
+            execution_mode
        FROM evaluation_dimension_scores WHERE evaluation_result_id = $1 ORDER BY weight DESC, dimension`,
     [r["id"]],
   );

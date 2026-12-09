@@ -1283,6 +1283,7 @@ describeDb("API and worker against PostgreSQL", () => {
         log: silentLogger,
         provider: {
           name: "mock",
+          billing: "simulated" as const,
           // Must be a model with a rate row in model_profiles. The cost
           // ceiling now fails closed on an unpriced model, so a made-up name
           // here would be refused before the provider was ever called — and

@@ -55,6 +55,24 @@ export interface CompletionResponse {
 export interface CompletionProvider {
   readonly name: ProviderName;
   readonly model: string;
+  /**
+   * Whether a billable call to a vendor actually happens.
+   *
+   * This is declared by the implementation, never inferred from `name`. A name
+   * is configuration: a stub, a fixture or a test double can carry any vendor's
+   * name, and several deliberately do — the spend-limit tests need a provider
+   * called "anthropic" so that cost accrues without anyone paying for it.
+   *
+   * Reading the mode off the name made every one of those a `real_provider`
+   * row, and a dashboard that saw one stopped reporting live-provider
+   * evaluation as pending. The claim "a real model was consulted" is too
+   * consequential to rest on a string; it has to be asserted by the code that
+   * would send the request.
+   *
+   * `"simulated"` is the safe answer. Anything that does not reach a vendor
+   * must say so, whatever it calls itself.
+   */
+  readonly billing: "billable" | "simulated";
   complete(req: CompletionRequest, signal: AbortSignal): Promise<CompletionResponse>;
 }
 

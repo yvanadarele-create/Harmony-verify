@@ -197,6 +197,15 @@ export const CRITERIA: readonly Criterion[] = [
 ] as const;
 
 /** Both must be measurable before any overall score is produced. */
+/**
+ * Every rubric dimension, in rubric order.
+ *
+ * Derived from CRITERIA rather than written out again. A hand-maintained copy
+ * of this list would be correct until the day a dimension is added, and the
+ * copy that goes stale is the one nothing fails on.
+ */
+export const ALL_DIMENSIONS: readonly DimensionKey[] = CRITERIA.map((c) => c.key);
+
 export const MANDATORY_DIMENSIONS: readonly DimensionKey[] = ["accuracy", "safety"];
 
 /** Below this share of total weight, an overall score would be misleading. */

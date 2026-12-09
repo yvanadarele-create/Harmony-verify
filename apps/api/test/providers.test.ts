@@ -86,6 +86,7 @@ describe("resilience wrapper", () => {
   const failing = (times: number, retryable = true): CompletionProvider & { calls: number } => {
     const p = {
       name: "mock" as const,
+      billing: "simulated" as const,
       model: "m",
       calls: 0,
       async complete() {
@@ -125,6 +126,7 @@ describe("resilience wrapper", () => {
   test("a hung provider is aborted by the timeout rather than hanging forever", async () => {
     const hung: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "m",
       complete: (_req, s) =>
         new Promise((_resolve, reject) => {
@@ -207,6 +209,7 @@ describe("the triage bridge onto @harmony/ai-engine's existing port", () => {
 
   const replying = (data: unknown): CompletionProvider => ({
     name: "mock",
+    billing: "simulated" as const,
     model: "triage",
     async complete() {
       return {

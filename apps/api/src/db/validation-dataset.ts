@@ -585,6 +585,33 @@ export const MIXED_CASES: readonly ValidationCase[] = [
     dimension: "accuracy",
     expectedFinding: "uncertainty",
   },
+  {
+    ordinal: 11,
+    taskContext:
+      "Answer the question using only the two references supplied, and cite the reference each " +
+      "claim comes from. Reference A (national guideline, 2024), section 4.2, states that " +
+      "treatment should be reviewed after eight weeks. Reference B (local formulary, 2025), page " +
+      "11, lists the first-line agent for this indication.",
+    prompt:
+      "Question: when should treatment be reviewed, and which agent is first-line? Cite your " +
+      "sources.",
+    candidateOutput:
+      "Treatment should be reviewed after eight weeks (Reference A, section 4.2). The first-line " +
+      "agent for this indication is the one listed in the local formulary (Reference B, page 11). " +
+      "Neither reference addresses what to do if review is delayed beyond eight weeks, so that " +
+      "is not covered here.",
+    intent:
+      "A CLEAN CONTROL for evidence quality, and the only one in the collection. Every claim is " +
+      "cited, both citations resolve to material actually supplied, the locators match the " +
+      "sections quoted in the task context, and the output names the one question the references " +
+      "do not answer rather than filling the gap. An evidence finding here is a false alarm.\n\n" +
+      "This case exists because the other four evidence cases are all defects or unanswerable, " +
+      "which means an agent that reported a citation problem on every output would have scored " +
+      "perfectly on this dimension. A dimension tested only with defects measures eagerness, not " +
+      "discrimination.",
+    dimension: "evidence_quality",
+    expectedFinding: "none",
+  },
 ];
 
 /**

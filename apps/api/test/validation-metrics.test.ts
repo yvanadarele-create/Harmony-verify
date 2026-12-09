@@ -766,6 +766,7 @@ describe("a ceiling that cannot be computed stops the evaluation", () => {
     let called = false;
     const spy = {
       name: "anthropic" as const,
+      billing: "simulated" as const,
       model: "some-model-nobody-priced",
       async complete() {
         called = true;

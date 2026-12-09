@@ -1,3 +1,4 @@
+import { ALL_DIMENSIONS as RUBRIC_DIMENSIONS } from "../agent/rubric.ts";
 import type { OrgScope, Queryable } from "./pool.ts";
 
 /**
@@ -102,10 +103,7 @@ export interface QualitySummary {
   escalationRate: number | null;
 }
 
-const RUBRIC_DIMENSIONS = [
-  "accuracy", "clinical_relevance", "consistency", "safety",
-  "evidence_quality", "calibration", "robustness",
-] as const;
+
 
 export async function qualitySummary(tx: OrgScope, sinceDays: number): Promise<QualitySummary> {
   const days = Math.max(1, Math.min(sinceDays, 3650));

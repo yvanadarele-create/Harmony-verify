@@ -121,6 +121,9 @@ export function withResilience(inner: CompletionProvider, opts: ResilienceOption
   return {
     name: inner.name,
     model: inner.model,
+    // Retrying a simulated call does not make it billable, and wrapping a real
+    // one does not make it free. The wrapper has no opinion of its own.
+    billing: inner.billing,
     async complete(req: CompletionRequest, outer: AbortSignal) {
       const startedAll = Date.now();
       let wasted: TokenUsage = { inputTokens: null, outputTokens: null };

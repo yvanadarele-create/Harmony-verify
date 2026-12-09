@@ -68,6 +68,7 @@ const panelProvider = (
   opts: { capture?: (req: { system: string; user: string; schema: Record<string, unknown> }) => void } = {},
 ): CompletionProvider => ({
   name: "mock",
+  billing: "simulated" as const,
   model: "mock-panel",
   async complete(req) {
     opts.capture?.({ system: req.system, user: req.user, schema: req.schema });
@@ -481,6 +482,7 @@ describe("a malformed or missing judgment is not a zero", () => {
   test("a missing slice leaves the dimension unmeasured", async () => {
     const provider: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "mock-panel",
       async complete() {
         // Answers everything except safety.
@@ -981,6 +983,7 @@ describe("the run is traceable, and the trace holds no customer content", () => 
   test("usage and cost are the sum of every call, successes and waste alike", async () => {
     const provider: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "mock-panel",
       async complete(req) {
         const required = ((req.schema as { required?: string[] }).required ?? []) as string[];

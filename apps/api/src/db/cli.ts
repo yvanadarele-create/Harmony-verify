@@ -42,6 +42,11 @@ import {
   MIXED_DATASET_VERSION,
   seedMixedDataset,
 } from "./validation-dataset.ts";
+import {
+  seedValidationScenarios,
+  SCENARIO_DATASET_KEY,
+  SCENARIO_DATASET_VERSION,
+} from "./validation-scenarios.ts";
 
 const log = createLogger();
 
@@ -229,9 +234,14 @@ async function main(): Promise<void> {
         // nothing to measure.
         const result = await db.withSystem((tx) => seedValidationDataset(tx, byUserId ?? null));
         const mixed = await db.withSystem((tx) => seedMixedDataset(tx, byUserId ?? null));
+        // The scenario collection is the only one that can exercise
+        // consistency, robustness and calibration: those agents refuse a
+        // single output, so no case in the other two collections reaches them.
+        const scenarios = await db.withSystem((tx) => seedValidationScenarios(tx, byUserId ?? null));
         log.info("validation datasets seeded", {
           discharge: { ...result, key: VALIDATION_DATASET_KEY, version: VALIDATION_DATASET_VERSION },
           mixed: { ...mixed, key: MIXED_DATASET_KEY, version: MIXED_DATASET_VERSION },
+          scenarios: { ...scenarios, key: SCENARIO_DATASET_KEY, version: SCENARIO_DATASET_VERSION },
           note: "Every case is synthetic. No patient record, clinical system output or customer material.",
         });
         break;

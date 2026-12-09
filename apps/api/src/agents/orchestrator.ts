@@ -200,6 +200,13 @@ export interface OrchestrationOutcome {
   attempts: number;
   costMillicents: number | null;
   provider: string;
+  /**
+   * Whether the provider that ran actually bills, as the provider itself
+   * declares. Reported separately from `provider` because the name does not
+   * settle it: a simulated provider can carry a vendor's name, and several
+   * deliberately do.
+   */
+  billing: "billable" | "simulated";
   model: string;
   modelVersion: string | null;
   /** How many provider calls the whole plan took. One, unless an agent is isolated. */
@@ -499,6 +506,7 @@ export async function orchestrate(
     attempts: Math.max(1, attempts),
     costMillicents: cost,
     provider,
+    billing: opts.provider.billing,
     model,
     modelVersion,
     providerCalls,

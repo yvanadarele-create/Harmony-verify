@@ -399,7 +399,11 @@ export async function runReliability(opts: ReliabilityOptions): Promise<Reliabil
   const shouldEscalate = perCase.filter((p) => p.expected === "escalate");
   const shouldNot = perCase.filter((p) => p.expected === "do-not-escalate");
 
-  const isMeasurement = provider !== "mock";
+  // Taken from the provider handed in, which declares whether it bills. The
+  // name cannot settle it: a simulated provider may report a vendor's name,
+  // and this flag is what tells a reader whether the reliability figures
+  // below are measurements or a check that the arithmetic runs.
+  const isMeasurement = opts.provider.billing === "billable";
 
   return {
     dataset: { cases: cases.length, repeats },
