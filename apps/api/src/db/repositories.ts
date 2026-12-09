@@ -631,8 +631,8 @@ export async function saveResult(
        (evaluation_request_id, organization_id, rubric_version_id, overall_score, overall_band,
         overall_calculable, overall_withheld_reason, requires_human_review, human_review_reasons,
         evaluator_provider, evaluator_model, evaluator_model_version, agent_version,
-        input_tokens, output_tokens, cost_millicents)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16)
+        input_tokens, output_tokens, cost_millicents, execution_mode)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17)
      RETURNING id`,
     [
       evaluationId, tx.organizationId, rubricVersionId,
@@ -640,6 +640,9 @@ export async function saveResult(
       outcome.escalation.required, JSON.stringify(outcome.escalation.reasons),
       outcome.provider, outcome.model, outcome.modelVersion, outcome.agentVersion,
       outcome.usage.inputTokens, outcome.usage.outputTokens, outcome.costMillicents,
+      // Recorded from the outcome, never from configuration: a row has to say
+      // how it was actually produced.
+      outcome.executionMode,
     ],
   );
   const resultId = (rows[0] as { id: string }).id;

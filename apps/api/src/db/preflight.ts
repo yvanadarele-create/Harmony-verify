@@ -47,6 +47,10 @@ const TENANT_TABLES = [
   "api_keys", "sessions", "organization_memberships", "audit_events",
   "expert_assignments", "expert_reviews", "expert_review_findings",
   "agent_runs", "agent_steps",
+  // Migration 021. Per-agent cost records carry an organization's evaluation
+  // history; an unforced policy here would expose what one customer evaluates
+  // and what it cost to every other.
+  "agent_executions",
   // Migration 020. Adam's two tables. Added here on the day they were created:
   // migration 018 forced row-level security on the tables that existed then,
   // so a table added later and left unforced has no isolation from the owner

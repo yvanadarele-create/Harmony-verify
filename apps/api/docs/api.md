@@ -553,6 +553,63 @@ carries the rubric it was scored against, pinned by content hash.
 
 ---
 
+## The operational dashboard
+
+```http
+GET /v1/dashboard
+```
+
+Everything your organization has run, in one response: evaluation counts by
+status, how those evaluations were actually produced, rubric-dimension
+coverage, per-agent cost, expert-review state and system health. Takes
+`?days=` (default 30).
+
+**Two things make this worth reading rather than decorative.**
+
+**Zero and unmeasured are different, and every figure says which.** A `null`
+means nobody has measured it; a `0` means it was measured and the answer was
+none. `totalCostMillicents` is null — not zero — until something has actually
+cost money, because "£0 spent" and "nothing ever costed" are different facts
+and a founder needs to tell them apart. A top-level `notMeasured` array names
+each gap in plain words.
+
+**Execution mode comes from the rows, not from configuration.** Every
+evaluation records how it was produced:
+
+| Mode | Meaning |
+| ---- | ------- |
+| `mock` | A deterministic stand-in produced the judgment. No model was called. |
+| `deterministic` | The result follows from its inputs by rule. No model involved. |
+| `real_provider` | A language model was called. |
+
+`liveProviderEvaluation` reads `PENDING — API credentials and funding required`
+until at least one evaluation has run on a real provider.
+
+### Per-agent cost
+
+`agents.perAgent` carries each agent's executions, failures, retries, tokens
+and cost. Every row states the basis its money figure rests on:
+
+| `cost_basis` | Meaning |
+| ------------ | ------- |
+| `measured` | This agent had a provider call to itself. |
+| `attributed-share` | A share of a call it shared with other agents. |
+| `not-applicable` | No provider was involved — mock or deterministic. |
+| `unknown` | A call happened and the provider reported no usage. |
+
+**Most rows are `attributed-share`, and that is not a shortcoming.** The
+orchestrator composes every model-judgment agent into one provider call —
+which is why adding an agent adds a question rather than a bill — so the
+provider returns one token count for seven agents. The split is by each
+agent's share of the composed prompt, named in `attribution_method` so it can
+be recomputed and argued with. It is not a claim about how much of the
+model's work each agent caused.
+
+Mock executions record **no** cost rather than zero, so they cannot average
+into a cost-per-evaluation figure as though a real call had been made cheaply.
+
+---
+
 ## Adam — verifying content
 
 Adam is a separate product from the evaluation platform, on the same API and

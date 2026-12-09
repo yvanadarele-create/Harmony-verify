@@ -20,6 +20,7 @@
  */
 
 import type { Logger } from "../lib/log.ts";
+import { attributeSharedCall, executionModeFor, type AgentExecutionRecord, type ExecutionMode } from "./cost.ts";
 import { AGENT_VERSION, PROMPT_VERSION } from "../agent/prompt.ts";
 import { criterionFor, RUBRIC, type DimensionKey, type RubricDefinition } from "../agent/rubric.ts";
 import {
@@ -40,7 +41,7 @@ import {
 } from "../agent/clinical-output-agent.ts";
 import { costMillicents, type CompletionProvider, type ModelRates } from "../providers/index.ts";
 import { AGENTS, type AgentRegistry } from "./index.ts";
-import { composeSystemPrompt, NothingMeasurable, orchestrate, type TraceSink } from "./orchestrator.ts";
+import { composeSystemPrompt, NothingMeasurable, orchestrate, type OrchestrationOutcome, type TraceSink } from "./orchestrator.ts";
 import type { AgentFinding, AgentResult, EscalationCode } from "./types.ts";
 
 export interface OrchestratedInput {
@@ -364,10 +365,81 @@ export async function runOrchestratedEvaluation(
     // The panel's identity, not one agent's. Every agent version is in the
     // run trace; this is what a report prints on its face.
     agentVersion: `${outcome.orchestratorVersion} (${outcome.results.length} agents)`,
+    /**
+     * How this evaluation was actually produced.
+     *
+     * Derived from the provider that ran, never from configuration:
+     * configuration says what was intended, and this field has to record
+     * what happened. Without it the database cannot distinguish a score a
+     * model produced from one a regular expression produced.
+     */
+    executionMode: executionModeFor(outcome.provider, "model-judgment") as ExecutionMode,
+    /**
+     * Per-agent cost. An attribution of the single shared provider call,
+     * never a measurement — see agents/cost.ts for why that distinction is
+     * forced rather than conventional.
+     */
+    agentExecutions: buildAgentExecutions(outcome),
     rubricKey: rubric.key,
     rubricVersion: rubric.version,
     evaluatedDimensions: overall.measuredDimensions as DimensionKey[],
   };
+}
+
+
+/**
+ * Turns one orchestration into one cost record per agent.
+ *
+ * Skipped agents are included deliberately: an agent that could not run is
+ * part of what happened, and a cost table that silently omits them makes
+ * "executions" mean something different from "times this agent was in the
+ * plan".
+ */
+function buildAgentExecutions(outcome: OrchestrationOutcome): AgentExecutionRecord[] {
+  const charsByAgent = new Map<string, number>();
+  for (const s of outcome.promptSections) {
+    charsByAgent.set(s.agentId, (charsByAgent.get(s.agentId) ?? 0) + s.chars);
+  }
+
+  const shares = [
+    ...outcome.results.map((r: OrchestrationOutcome["results"][number]) => ({
+      agentId: r.agentId,
+      agentVersion: r.agentVersion,
+      // An agent that contributed to the prompt took part in the model call;
+      // one that did not is deterministic whatever else is true of the run.
+      kind: (charsByAgent.has(r.agentId) ? "model-judgment" : "deterministic") as "model-judgment" | "deterministic",
+      promptChars: charsByAgent.get(r.agentId) ?? 0,
+      outcome: "ok" as const,
+      skippedReason: null,
+      durationMs: typeof (r.trace as { durationMs?: unknown })?.durationMs === "number"
+        ? ((r.trace as { durationMs: number }).durationMs)
+        : null,
+      retries: Math.max(0, outcome.attempts - 1),
+    })),
+    ...outcome.skipped.map((s: OrchestrationOutcome["skipped"][number]) => ({
+      agentId: s.agentId,
+      agentVersion: "unknown",
+      kind: "deterministic" as const,
+      promptChars: 0,
+      outcome: "skipped" as const,
+      skippedReason: s.reason,
+      durationMs: null,
+      retries: 0,
+    })),
+  ];
+
+  return attributeSharedCall(shares, {
+    provider: outcome.provider,
+    model: outcome.model,
+    modelVersion: outcome.modelVersion,
+    inputTokens: outcome.usage.inputTokens,
+    outputTokens: outcome.usage.outputTokens,
+    cachedTokens: null,
+    costMillicents: outcome.costMillicents,
+    // The rate card that produced the figure, so a later price change does
+    // not rewrite what this evaluation cost.
+    pricingVersion: `model_profiles:${outcome.provider}/${outcome.model}`,
+  });
 }
 
 /** Kept so callers that only want the legacy identifiers still compile. */

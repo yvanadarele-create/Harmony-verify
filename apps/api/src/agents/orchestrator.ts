@@ -204,6 +204,16 @@ export interface OrchestrationOutcome {
   modelVersion: string | null;
   /** How many provider calls the whole plan took. One, unless an agent is isolated. */
   providerCalls: number;
+  /**
+   * Characters each agent contributed to the prompt of the call it took part in.
+   *
+   * The orchestrator composes every model-judgment agent into one call, so the
+   * provider reports one token count for all of them. This is the only real
+   * per-agent property of that shared call, and it is what cost attribution
+   * divides by. Recorded here rather than recomputed later, because the
+   * sections exist only at composition time.
+   */
+  promptSections: readonly { agentId: string; chars: number }[];
   steps: readonly TraceStep[];
 }
 
@@ -311,6 +321,8 @@ export async function orchestrate(
   let modelVersion: string | null = null;
 
   const judgments = new Map<string, Record<string, unknown>>();
+  const promptSections: { agentId: string; chars: number }[] = [];
+
 
   const callFor = async (group: readonly Agent[], label: string): Promise<void> => {
     if (group.length === 0) return;
@@ -356,6 +368,10 @@ export async function orchestrate(
     const body = (envelope.ok ? (completion.data as Record<string, unknown>) : {}) ?? {};
     for (const { agent, c } of contributions) {
       for (const key of c.required) judgments.set(agent.id, (body as Record<string, unknown>)[key] as Record<string, unknown>);
+    }
+
+    for (const { agent, c } of contributions) {
+      promptSections.push({ agentId: agent.id, chars: c.section.length });
     }
 
     step(`provider-call:${label}`, {
@@ -486,6 +502,7 @@ export async function orchestrate(
     model,
     modelVersion,
     providerCalls,
+    promptSections,
     steps,
   };
 }

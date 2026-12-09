@@ -23,6 +23,7 @@ import {
   spendToday,
   type ClaimedJob,
 } from "../db/repositories.ts";
+import { recordAgentExecutions } from "../db/agent-cost.ts";
 import type { Logger } from "../lib/log.ts";
 import { buildReportDocument, renderReportText } from "../reports/build.ts";
 import {
@@ -323,6 +324,11 @@ async function processJob(
   await deps.db.withOrg(job.organizationId, async (tx) => {
     const labelToId = new Map(loaded.references.map((r) => [r.label, r.id]));
     await saveResult(tx, loaded.evaluation.id, loaded.evaluation.rubricVersionId, outcome, labelToId);
+
+    /* One cost record per agent, in the same transaction as the result.
+       Separately would let an evaluation exist with no account of what it
+       cost — the exact gap this table was added to close. */
+    await recordAgentExecutions(tx, loaded.evaluation.id, null, outcome.agentExecutions);
 
     // An evaluation that succeeded on its third attempt was billed three
     // times. saveResult records the whole figure as this evaluation's cost, so

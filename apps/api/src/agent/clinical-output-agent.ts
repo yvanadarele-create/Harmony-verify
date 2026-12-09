@@ -63,6 +63,15 @@ export interface ModelAssessedCorrectness {
 }
 
 export interface AgentOutcome {
+  /**
+   * How this evaluation was produced: mock, deterministic or real_provider.
+   *
+   * On the outcome rather than inferred later, because the only moment the
+   * answer is certain is when the provider that ran is still in scope.
+   */
+  executionMode: "mock" | "deterministic" | "real_provider";
+  /** One cost record per agent. An attribution of a shared call, not a measurement. */
+  agentExecutions: readonly import("../agents/cost.ts").AgentExecutionRecord[];
   dimensionScores: DimensionScore[];
   overall: OverallOutcome;
   findings: ParsedFinding[];
@@ -375,6 +384,39 @@ export async function runClinicalOutputEvaluation(
   });
 
   return {
+    /* The legacy single-agent path. It is the one case where a per-agent
+       cost IS a measurement rather than an attribution: this agent had the
+       provider call to itself, so cost_basis is 'measured' and the tokens
+       that measured it are the call's own. */
+    executionMode: completion.provider === "mock" ? "mock" : "real_provider",
+    agentExecutions: [
+      {
+        agentId: "clinical-output",
+        agentVersion: AGENT_VERSION,
+        executionMode: (completion.provider === "mock" ? "mock" : "real_provider") as
+          "mock" | "deterministic" | "real_provider",
+        provider: completion.provider,
+        model: completion.model,
+        modelVersion: completion.modelVersion,
+        inputTokens: completion.provider === "mock" ? null : billedUsage.inputTokens,
+        outputTokens: completion.provider === "mock" ? null : billedUsage.outputTokens,
+        cachedTokens: null,
+        costBasis: (completion.provider === "mock"
+          ? "not-applicable"
+          : cost === null || billedUsage.inputTokens === null || billedUsage.outputTokens === null
+            ? "unknown"
+            : "measured") as "measured" | "attributed-share" | "not-applicable" | "unknown",
+        attributionMethod: null,
+        attributedShare: null,
+        pricingVersion:
+          completion.provider === "mock" ? null : `model_profiles:${completion.provider}/${completion.model}`,
+        costMillicents: completion.provider === "mock" ? null : cost,
+        durationMs: null,
+        retries: Math.max(0, (completion.attempts ?? 1) - 1),
+        outcome: "ok" as const,
+        skippedReason: null,
+      },
+    ],
     dimensionScores,
     overall,
     findings,
