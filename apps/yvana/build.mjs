@@ -13,7 +13,7 @@ import { writeFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { site, nav, ventures, creator, background, journal } from "./content.mjs";
+import { site, nav, ventures, creator, background, journal, photos, leadPhoto } from "./content.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = (p) => join(here, p);
@@ -41,6 +41,10 @@ function head({ title, description, path, type = "website", extraJsonLd = null }
   // Must match the sitemap exactly, trailing slash included, or the checker
   // reports a canonical that points outside the sitemap it belongs to.
   const url = `${site.url}${path === "/" ? "/" : path}`;
+  // A 1200x630 card built from a real photograph of her — see
+  // assets/img/og.png. Pointing og:image straight at a portrait file looked
+  // right in the markup and wrong everywhere it was shared: tall images get
+  // centre-cropped to this ratio by every platform that renders them.
   const ogImage = `${site.url}/assets/img/og.png`;
   return `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,6 +60,9 @@ function head({ title, description, path, type = "website", extraJsonLd = null }
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${esc(ogImage)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Affriee Darele Yvana — Founder. Entrepreneur. Technology Builder.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(description)}">
@@ -66,9 +73,9 @@ function head({ title, description, path, type = "website", extraJsonLd = null }
 <link rel="icon" href="/assets/img/icon-48.png" type="image/png" sizes="48x48">
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/img/icon-192.png">
-<meta name="theme-color" content="#FAF6F0">
+<meta name="theme-color" content="#FFFFFF">
 
-<link rel="preload" href="/assets/fonts/instrument-serif-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/bodoni-moda-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/css/site.css">
 ${extraJsonLd ? `<script type="application/ld+json">\n${JSON.stringify(extraJsonLd, null, 2)}\n</script>` : ""}`;
@@ -83,7 +90,7 @@ function masthead(current) {
     .join("\n");
   return `<header class="masthead" id="masthead">
   <div class="wrap masthead__in">
-    <a class="wordmark" href="/">Yvana<span>.</span></a>
+    <a class="wordmark" href="/">Affriee Darele <span>Yvana</span></a>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
@@ -98,7 +105,11 @@ function footer() {
   const ventureLinks = ventures
     .map((v) => `        <li><a href="/ventures/${esc(v.slug)}">${esc(v.name)}</a></li>`)
     .join("\n");
-  const navLinks = nav.map((n) => `        <li><a href="${esc(n.href)}">${esc(n.label)}</a></li>`).join("\n");
+  // The creator page is deliberately not in the top navigation — it is a side
+  // of the work, not a main section — but it must be reachable from somewhere,
+  // or it sits in the sitemap with nothing linking to it.
+  const footerNav = [...nav, { href: "/creator", label: `Creator — ${creator.name}` }];
+  const navLinks = footerNav.map((n) => `        <li><a href="${esc(n.href)}">${esc(n.label)}</a></li>`).join("\n");
   return `<footer class="foot">
   <div class="wrap">
     <div class="foot__grid">
@@ -184,6 +195,47 @@ function factsGrid(keys = ["studying", "built", "learning", "curious"]) {
   return `  <div class="facts facts--4">\n${cells}\n  </div>`;
 }
 
+/* ------------------------------------------------------- photography ----
+   Images carry width and height from the file itself (see content.mjs), so
+   the browser reserves the right box before the bytes arrive and nothing on
+   the page jumps. `loading` is eager only for the one photograph above the
+   fold; everything else is deferred. */
+
+const photoByFile = new Map(photos.map((ph) => [ph.file, ph]));
+
+/** Looks a photograph up by filename and fails loudly if it is missing, so a
+ *  renamed file breaks the build rather than shipping a silent broken image. */
+function photo(file) {
+  const found = photoByFile.get(file);
+  if (!found) throw new Error(`build: no photograph named ${file} in content.mjs`);
+  return found;
+}
+
+function figure(ph, { caption = true, eager = false, sizes = null } = {}) {
+  return `  <figure class="figure">
+    <img src="/assets/img/photos/${esc(ph.file)}" alt="${esc(ph.alt)}"
+         width="${ph.width}" height="${ph.height}"
+         loading="${eager ? "eager" : "lazy"}" decoding="async"${eager ? ' fetchpriority="high"' : ""}${sizes ? ` sizes="${esc(sizes)}"` : ""}>
+${caption ? `    <figcaption>${esc(ph.caption)}</figcaption>\n` : ""}  </figure>`;
+}
+
+function gallery(items) {
+  return `  <div class="gallery">\n${items.map((ph) => figure(ph)).join("\n")}\n  </div>`;
+}
+
+/** A photograph paired with copy. Text first in the markup so a screen reader
+ *  and a narrow screen both get the words before the picture. */
+function bandPhoto(file, html) {
+  const ph = photo(file);
+  return `  <div class="band-photo">
+    <div>
+${html}
+    </div>
+    <img src="/assets/img/photos/${esc(ph.file)}" alt="${esc(ph.alt)}"
+         width="${ph.width}" height="${ph.height}" loading="lazy" decoding="async">
+  </div>`;
+}
+
 export { esc, raw };
 
 /* -------------------------------------------------------------- pages --- */
@@ -191,19 +243,28 @@ export { esc, raw };
 const personSchema = {
   "@context": "https://schema.org",
   "@type": "Person",
-  name: "Yvana",
+  name: "Affriee Darele Yvana",
+  alternateName: "Yvana",
   url: site.url,
   email: `mailto:${site.email}`,
+  image: `${site.url}/assets/img/photos/${leadPhoto.file}`,
   description: site.shortBio,
-  jobTitle: "Entrepreneur and independent builder",
+  jobTitle: "Founder and technology builder",
+  nationality: { "@type": "Country", name: "Côte d'Ivoire" },
   knowsAbout: [
     "Artificial intelligence evaluation",
     "Healthcare AI",
+    "Content verification",
     "Civil engineering",
     "Building construction",
     "Entrepreneurship",
     "Product design",
   ],
+  // Only ventures with a public site are given a URL; the rest are named
+  // without one, because a schema entry pointing nowhere is a broken claim.
+  worksFor: ventures
+    .filter((v) => v.site)
+    .map((v) => ({ "@type": "Organization", name: v.name, url: v.site })),
 };
 
 const pages = [];
@@ -213,34 +274,28 @@ const pages = [];
 pages.push({
   file: "index.html",
   path: "/",
-  title: "Yvana — Entrepreneur, builder, civil engineering student",
+  title: "Affriee Darele Yvana — Founder and technology builder",
   description:
-    "I build technology products and study civil engineering. Currently working on Harmony Verify, Adam and Space Social, and making things in public as YVQUEEN.",
+    "Ivorian founder and technology builder. Building Harmony Verify, Adam, Space Social, " +
+    "Brandora Union, TeachMe AI and TikTrend, while studying civil engineering.",
   extraJsonLd: {
     ...personSchema,
     mainEntityOfPage: site.url,
   },
   body: `<section class="hero">
   <div class="wrap">
-    <p class="hero__meta">
-      <span>Entrepreneur</span>
-      <span>Independent builder</span>
-      <span>Civil engineering student</span>
-      <span>Creator as ${esc(creator.name)}</span>
-    </p>
-    <h1 class="display">I build things<br>and <em>explain them</em>.</h1>
-    <div class="hero__body">
+    <div class="hero__split">
       <div>
-        <p class="lede">I am Yvana. I study civil engineering and spend most of my time building software — an evaluation platform for clinical AI, a verification tool for suspicious media, and a concept for turning what people know into something they can offer.</p>
-        <p class="lede">I am interested in the part most people skip: whether the thing actually works, and whether anyone needs it.</p>
+        <h1 class="display display--name">Affriee Darele Yvana</h1>
+        <p class="hero__role">Founder. Entrepreneur. Technology Builder.</p>
+        <p class="lede">I am an entrepreneur from Côte d'Ivoire. I build technology products, and I am studying civil engineering while I do it.</p>
+        <p class="lede">I started young, selling sweets. I am still doing the same thing with harder problems: find something people actually need, build it properly, and be honest about what it does.</p>
         <div class="hero__actions">
-          <a class="btn" href="/ventures">What I'm building</a>
+          <a class="btn" href="/ventures">What I am building</a>
           <a class="btn btn--ghost" href="/about">About me</a>
         </div>
       </div>
-      <div>
-        <p class="pull">Ambition is easy to state. I would rather <em>show the work</em>.</p>
-      </div>
+${figure(photo("affriee-darele-yvana-studio-portrait.jpg"), { caption: false, eager: true, sizes: "(min-width: 60rem) 32vw, 100vw" }).replace(/^/gm, "  ").replace('class="figure"', 'class="figure hero__portrait"')}
     </div>
   </div>
 </section>
@@ -249,12 +304,12 @@ pages.push({
   <div class="wrap">
     <div class="split">
       <div class="split__aside">
-        <p class="label label--accent">01 — What I'm building</p>
+        <p class="label label--accent">01 — Ventures</p>
       </div>
       <div>
-        <p class="lede">Three projects, at three very different stages. Each page says plainly what exists today and what does not.</p>
+        <p class="lede">Six projects at different stages. Each page says plainly what exists today and what does not — launched, in development, or still a concept.</p>
 ${ventureIndex()}
-        <p style="margin-top:2rem"><a class="arrow" href="/ventures">All three in detail</a></p>
+        <p style="margin-top:2rem"><a class="arrow" href="/ventures">All six in detail</a></p>
       </div>
     </div>
   </div>
@@ -262,16 +317,10 @@ ${ventureIndex()}
 
 <section class="section--dark">
   <div class="wrap">
-    <div class="split">
-      <div class="split__aside">
-        <p class="label">02 — Creator</p>
-      </div>
-      <div>
-        <h2>I publish as <em>${esc(creator.name)}</em>.</h2>
-        <p class="lede">${esc(creator.intro)}</p>
-        <p><a class="arrow" href="/creator">See what I make</a></p>
-      </div>
-    </div>
+${bandPhoto("affriee-darele-yvana-working-laptop.jpg", `      <p class="label">02 — How I got here</p>
+      <h2>It started with <em>sweets</em>.</h2>
+      <p class="lede">I sold them at school. Then I tried other small businesses. Along the way I taught myself entrepreneurship, business, financial literacy and technology, and read everything I could find about how founders actually built their companies.</p>
+      <p><a class="arrow" href="/about">Read the longer version</a></p>`)}
   </div>
 </section>
 
@@ -283,9 +332,25 @@ ${ventureIndex()}
       </div>
       <div>
         <h2>Four different things, kept apart.</h2>
-        <p class="lede">What I study, what I have built, what I am learning and what I am merely curious about are not the same claim. This site keeps them separate.</p>
+        <p class="lede">What I study, what I have built, what I taught myself and what I am merely curious about are not the same claim. This site keeps them separate.</p>
 ${factsGrid()}
         <p style="margin-top:2rem"><a class="arrow" href="/about">The longer version</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section--dark">
+  <div class="wrap">
+    <div class="split">
+      <div class="split__aside">
+        <p class="label">04 — Portraits</p>
+      </div>
+      <div>
+        <h2>Photographs.</h2>
+        <p class="lede">A small set, all of them of me. There is no stock photography anywhere on this site.</p>
+${gallery([photo("affriee-darele-yvana-long-coat-city.jpg"), photo("affriee-darele-yvana-headshot.jpg"), photo("affriee-darele-yvana-evening-portrait.jpg")])}
+        <p style="margin-top:2rem"><a class="arrow" href="/gallery">The full gallery</a></p>
       </div>
     </div>
   </div>
@@ -297,41 +362,47 @@ ${factsGrid()}
 pages.push({
   file: "about.html",
   path: "/about",
-  title: "About — Yvana",
+  title: "About Affriee Darele Yvana — Founder and technology builder",
   description:
-    "Civil engineering student, entrepreneur and independent builder. Why I started with healthcare AI evaluation, and what I am working towards.",
+    "She started by selling sweets, taught herself business and technology, and now builds " +
+    "software ventures while studying civil engineering in Côte d'Ivoire.",
   extraJsonLd: personSchema,
   body: `<section>
   <div class="wrap">
     <p class="label label--accent">About</p>
-    <h1>I am interested in whether things <em>actually work</em>.</h1>
-    <p class="lede">That sounds obvious. It turns out to be the hardest part of almost everything I have worked on.</p>
+    <h1>It started with <em>sweets</em>.</h1>
+    <p class="lede">Not as a metaphor. I sold sweets, and I kept the money, and I worked out that this was something a person could do on purpose.</p>
   </div>
 </section>
 
 <section>
   <div class="wrap">
     <div class="split">
-      <div class="split__aside"><p class="label">The short version</p></div>
+      <div class="split__aside"><p class="label">The story</p></div>
       <div class="prose">
-        <p>I am Yvana. I study civil engineering, focused on building construction, and I build software products. Most of my attention right now goes to Harmony Verify, an evaluation platform for AI used in healthcare.</p>
-        <p>Engineering gave me something useful, and it is not what people assume. It is not the maths. It is the habit of asking what happens when this fails — of designing around the load case you hope never arrives. Buildings are not designed for a good day. Software, very often, is.</p>
+        <p>My name is Affriee Darele Yvana. I am Ivorian, I study civil engineering, and I build technology products.</p>
+        <p>I began experimenting with entrepreneurship when I was young, and the first experiment was selling sweets. It was small and it worked, and what it taught me was not about sweets. It was that you can decide to make something happen, and then find out whether you were right.</p>
+        <p>After that I tried other small business activities. Some went better than others. None of them made me rich, and I am not going to pretend otherwise — what they did was give me a feel for the difference between an idea that sounds good when you describe it and one that survives contact with a person who has to decide whether to pay for it.</p>
+
+        <h2>What I taught myself</h2>
+        <p>Nobody taught me business. I studied it on my own: entrepreneurship, how companies are actually built, business fundamentals, financial literacy, technology. I read and watched everything I could find about the journeys of founders who built something that lasted — not the highlight reel, but what they did in the years before anyone was paying attention.</p>
+        <p>That is still how I work. When I need to understand something, I go and learn it, and then I build with it rather than talk about it.</p>
+
+        <h2>Engineering, and why I am still studying</h2>
+        <p>I am currently studying civil engineering, with a focus on building construction, while developing my technology ventures.</p>
+        <p>Engineering gave me something useful, and it is not what people assume. It is not the mathematics. It is the habit of asking what happens when this fails — of designing for the load case you hope never arrives. A building is not designed for a good day. Software, very often, is.</p>
         <p>I do not want to be described only as an engineering student, because engineering is the training rather than the ambition. What I actually want to do is build companies: find a problem that is real, work out whether anyone will pay to have it solved, and build the thing properly.</p>
-
-        <h2>Why I started with evaluation</h2>
-        <p>I did not set out to build an evaluation platform. I set out to understand why so much AI looks impressive in a demo and gets quietly abandoned afterwards.</p>
-        <p>The answer, as far as I can tell, is that nobody can tell whether it is working. A model that produces fluent, confident, wrong output is harder to catch than one that fails loudly, and in a clinical setting the fluent wrong answer is the dangerous one. Checking it properly is slow, expensive and depends on an expert reading samples and forming an impression.</p>
-        <p>That seemed like a real problem — not a feature, a missing layer. So that is what I started building.</p>
-
-        <h2>How I work</h2>
-        <p>I build the thing and then I try to break it. A test that cannot fail is not evidence. If I write a check, I will usually undo the fix afterwards to confirm the check actually catches it — more than once that has shown me the test was passing for the wrong reason.</p>
-        <p>I try to be precise about what I do not know. There is a difference between <em>this has not been measured</em> and <em>this measured zero</em>, and collapsing the two is how products end up making claims they cannot support. It is why every venture page on this site has a section saying what is not true yet.</p>
-
-        <h2>What I am working towards</h2>
-        <p>Building products that reach people beyond where I happen to live. I am interested in how companies get built, how distribution actually works, and why some good ideas never travel while some mediocre ones do.</p>
-        <p>I am early. I would rather say that plainly than dress it up.</p>
       </div>
     </div>
+  </div>
+</section>
+
+<section class="section--dark">
+  <div class="wrap">
+${bandPhoto("affriee-darele-yvana-brown-suit-seated.jpg", `      <p class="label">How I work</p>
+      <h2>Build it, then try to <em>break it</em>.</h2>
+      <p>A test that cannot fail is not evidence. If I write a check, I will usually undo the fix afterwards to confirm the check actually catches it — more than once that has shown me the test was passing for the wrong reason.</p>
+      <p>I try to be precise about what I do not know. There is a difference between <em>this has not been measured</em> and <em>this measured zero</em>, and collapsing the two is how products end up making claims they cannot support. It is why every venture page on this site has a section saying what is not true yet.</p>`)}
   </div>
 </section>
 
@@ -340,7 +411,7 @@ pages.push({
     <div class="split">
       <div class="split__aside"><p class="label label--accent">Background</p></div>
       <div>
-        <h2>Studying, building, learning, curious.</h2>
+        <h2>Studying, building, taught myself, curious.</h2>
         <p class="lede">These are four different claims and I try not to blur them.</p>
 ${factsGrid()}
       </div>
@@ -348,14 +419,14 @@ ${factsGrid()}
   </div>
 </section>
 
-<section class="section--dark">
+<section>
   <div class="wrap">
     <div class="split">
-      <div class="split__aside"><p class="label">Next</p></div>
-      <div>
-        <h2>The work itself.</h2>
-        <p class="lede">Three projects, described honestly — including the parts that do not exist yet.</p>
-        <p><a class="arrow" href="/ventures">What I'm building</a></p>
+      <div class="split__aside"><p class="label">What I am working towards</p></div>
+      <div class="prose">
+        <p>Building products that reach people beyond where I happen to live. I am interested in how companies get built, how distribution actually works, and why some good ideas never travel while some mediocre ones do.</p>
+        <p>I am early. I would rather say that plainly than dress it up.</p>
+        <p><a class="arrow" href="/ventures">See what I am building</a></p>
       </div>
     </div>
   </div>
@@ -367,14 +438,15 @@ ${factsGrid()}
 pages.push({
   file: "ventures.html",
   path: "/ventures",
-  title: "Ventures — Harmony Verify, Adam, Space Social",
+  title: "Ventures — Affriee Darele Yvana",
   description:
-    "Three projects at three stages: Harmony Verify for clinical AI evaluation, Adam for content verification, and Space Social, a knowledge platform concept.",
+    "Six ventures: Harmony Verify, Adam, Space Social, Brandora Union, TeachMe AI and " +
+    "TikTrend — each described at its real stage, built or not yet built.",
   body: `<section>
   <div class="wrap">
     <p class="label label--accent">Ventures</p>
-    <h1>Three projects, <em>three stages</em>.</h1>
-    <p class="lede">One is in active development, one is early, one is still a concept. Each page says which, and what that actually means.</p>
+    <h1>Six projects, <em>different stages</em>.</h1>
+    <p class="lede">Two have working software. Four are concepts with the problem written down and nothing built. Each page says which, and what that actually means.</p>
   </div>
 </section>
 
@@ -390,7 +462,8 @@ ${ventureIndex()}
       <div class="split__aside"><p class="label">A note on stages</p></div>
       <div class="prose">
         <p>It is easy to describe an idea in a way that makes it sound like a company. I would rather you could tell the difference from reading the page.</p>
-        <p><strong>In development</strong> means working software exists and is being built on. <strong>Early development</strong> means parts of it work and parts are not built. <strong>Concept</strong> means I have written down the problem and nothing else.</p>
+        <p><strong>In development</strong> means working software exists, runs, and is being built on. <strong>Early concept</strong> and <strong>concept</strong> mean I have written down the problem and, in some cases, how I would approach it — and that no software exists yet.</p>
+        <p>You will not find the word <em>launched</em> on this page, because none of these is launched. When one is generally available and people outside my own circle are using it, that page will say so, and it will say when.</p>
         <p>Every venture page ends with a section on what is not true yet, because that is usually the part a reader most needs and least often gets.</p>
       </div>
     </div>
@@ -408,7 +481,7 @@ for (const v of ventures) {
   pages.push({
     file: `ventures/${v.slug}.html`,
     path: `/ventures/${v.slug}`,
-    title: `${v.name} — ${v.kind} by Yvana`,
+    title: `${v.name} — ${v.kind} by Affriee Darele Yvana`,
     // Trimmed on a word boundary and kept under the ~160 chars Google shows.
     description: v.summary.length <= 158
       ? v.summary
@@ -522,7 +595,7 @@ const topicItems = creator.topics
 pages.push({
   file: "creator.html",
   path: "/creator",
-  title: `${creator.name} — Yvana's creator work`,
+  title: `${creator.name} — the creator work of Affriee Darele Yvana`,
   description:
     "I publish as YVQUEEN: building in public, AI explained properly, entrepreneurship and learning in the open. Videos, channels and the topics I keep returning to.",
   body: `<section class="hero">
@@ -594,6 +667,59 @@ ${channelItems}
 </section>`,
 });
 
+/* --- gallery ------------------------------------------------------------- */
+
+pages.push({
+  file: "gallery.html",
+  path: "/gallery",
+  title: "Photo gallery — Affriee Darele Yvana",
+  description:
+    "Photographs of Affriee Darele Yvana, Ivorian founder and technology builder — " +
+    "portraits and working photographs, supplied by her, free to use with a credit.",
+  // Every entry here points at a file that is actually in the repository, and
+  // the dimensions are the real ones — schema that describes images the page
+  // does not have is worse than no schema at all.
+  extraJsonLd: {
+    "@context": "https://schema.org",
+    "@type": "ImageGallery",
+    name: "Photographs of Affriee Darele Yvana",
+    url: `${site.url}/gallery`,
+    about: { "@type": "Person", name: "Affriee Darele Yvana", url: site.url },
+    associatedMedia: photos.map((ph) => ({
+      "@type": "ImageObject",
+      contentUrl: `${site.url}/assets/img/photos/${ph.file}`,
+      caption: ph.alt,
+      width: ph.width,
+      height: ph.height,
+      creditText: "Affriee Darele Yvana",
+    })),
+  },
+  body: `<section>
+  <div class="wrap">
+    <p class="label label--accent">Gallery</p>
+    <h1>Photographs.</h1>
+    <p class="lede">Every photograph on this page is of me and was supplied by me. There is no stock photography on this site, and there will not be: a personal site illustrated with a stranger is worse than one with no pictures at all.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+${gallery(photos)}
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="split">
+      <div class="split__aside"><p class="label">Using these</p></div>
+      <div class="prose">
+        <p>If you are writing about one of my ventures and need a photograph, you may use any of these with a credit. If you need something different — a specific crop, a higher resolution, or a photograph for a particular format — <a href="/contact">write to me</a> and I will send it.</p>
+      </div>
+    </div>
+  </div>
+</section>`,
+});
+
 /* --- journal ------------------------------------------------------------- */
 
 const live = journal.entries.filter((e) => !e.draft);
@@ -619,7 +745,7 @@ ${live
 pages.push({
   file: "journal.html",
   path: "/journal",
-  title: "Journal — Yvana",
+  title: "Journal — Affriee Darele Yvana",
   description:
     "Notes on building Harmony Verify and Adam, on engineering, on what I am reading and what I got wrong. Written when there is something worth saying.",
   body: `<section>
@@ -641,7 +767,7 @@ for (const e of live) {
   pages.push({
     file: `journal/${e.slug}.html`,
     path: `/journal/${e.slug}`,
-    title: `${e.title} — Yvana`,
+    title: `${e.title} — Affriee Darele Yvana`,
     description: e.summary,
     type: "article",
     extraJsonLd: {
@@ -650,7 +776,7 @@ for (const e of live) {
       headline: e.title,
       datePublished: e.iso || undefined,
       description: e.summary,
-      author: { "@type": "Person", name: "Yvana", url: site.url },
+      author: { "@type": "Person", name: "Affriee Darele Yvana", url: site.url },
       mainEntityOfPage: `${site.url}/journal/${e.slug}`,
     },
     body: `<section>
@@ -677,13 +803,13 @@ for (const e of live) {
 pages.push({
   file: "contact.html",
   path: "/contact",
-  title: "Contact — Yvana",
+  title: "Contact Affriee Darele Yvana",
   description:
     "Get in touch about entrepreneurship, partnerships, product discussions, speaking or collaboration. Written to directly, not through a form that goes nowhere.",
   extraJsonLd: {
     "@context": "https://schema.org",
     "@type": "ContactPage",
-    mainEntity: { "@type": "Person", name: "Yvana", email: `mailto:${site.email}` },
+    mainEntity: { "@type": "Person", name: "Affriee Darele Yvana", email: `mailto:${site.email}` },
   },
   body: `<section>
   <div class="wrap">
@@ -701,12 +827,12 @@ pages.push({
         <p style="font-family:var(--serif);font-size:clamp(1.5rem,3.5vw,2.25rem);line-height:1.2;margin-bottom:1rem">
           <a href="mailto:${esc(site.email)}">${esc(site.email)}</a>
         </p>
-        <p class="lede">Good reasons to write: you are building something in one of these areas, you work in healthcare and have an opinion about clinical AI, you verify content professionally, you want to talk about a partnership, or you have a question I have not thought about.</p>
+        <p class="lede">Good reasons to write: you are building something in one of these areas, you work in healthcare and have an opinion about clinical AI, you verify content professionally, you want to talk about a partnership, you need a photograph for an article, or you have a question I have not thought about.</p>
 
         <div class="facts" style="margin-top:2.5rem">
           <div class="fact">
             <h3>Entrepreneurship &amp; partnerships</h3>
-            <p>Working on something related, or seeing an overlap with Harmony Verify, Adam or Space Social.</p>
+            <p>Working on something related, or seeing an overlap with any of the six ventures.</p>
           </div>
           <div class="fact">
             <h3>Product discussions</h3>
@@ -778,7 +904,7 @@ pages.push({
 pages.push({
   file: "404.html",
   path: "/404",
-  title: "Not found — Yvana",
+  title: "Not found — Affriee Darele Yvana",
   description: "That page does not exist.",
   body: `<section class="hero">
   <div class="wrap">

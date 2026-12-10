@@ -3,21 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Adam — Product by Yvana</title>
-<meta name="description" content="Adam looks at content someone has a reason to doubt — a claim, a photograph, a video — and reports what can and cannot be established about it.">
+<title>Adam — Product by Affriee Darele Yvana</title>
+<meta name="description" content="Adam looks at content someone has a reason to doubt — a photograph, a clip, a recording, a claim — and reports what can and cannot be established about it.">
 <link rel="canonical" href="https://yvana.com/ventures/adam">
 <meta name="robots" content="index, follow, max-image-preview:large">
 
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Yvana">
+<meta property="og:site_name" content="Affriee Darele Yvana">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Adam — Product by Yvana">
-<meta property="og:description" content="Adam looks at content someone has a reason to doubt — a claim, a photograph, a video — and reports what can and cannot be established about it.">
+<meta property="og:title" content="Adam — Product by Affriee Darele Yvana">
+<meta property="og:description" content="Adam looks at content someone has a reason to doubt — a photograph, a clip, a recording, a claim — and reports what can and cannot be established about it.">
 <meta property="og:url" content="https://yvana.com/ventures/adam">
 <meta property="og:image" content="https://yvana.com/assets/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Affriee Darele Yvana — Founder. Entrepreneur. Technology Builder.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Adam — Product by Yvana">
-<meta name="twitter:description" content="Adam looks at content someone has a reason to doubt — a claim, a photograph, a video — and reports what can and cannot be established about it.">
+<meta name="twitter:title" content="Adam — Product by Affriee Darele Yvana">
+<meta name="twitter:description" content="Adam looks at content someone has a reason to doubt — a photograph, a clip, a recording, a claim — and reports what can and cannot be established about it.">
 <meta name="twitter:image" content="https://yvana.com/assets/img/og.png">
 
 <link rel="icon" href="/assets/img/icon-192.png" type="image/png" sizes="192x192">
@@ -25,9 +28,9 @@
 <link rel="icon" href="/assets/img/icon-48.png" type="image/png" sizes="48x48">
 <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/img/icon-192.png">
-<meta name="theme-color" content="#FAF6F0">
+<meta name="theme-color" content="#FFFFFF">
 
-<link rel="preload" href="/assets/fonts/instrument-serif-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/bodoni-moda-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/css/site.css">
 
@@ -37,14 +40,14 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead" id="masthead">
   <div class="wrap masthead__in">
-    <a class="wordmark" href="/">Yvana<span>.</span></a>
+    <a class="wordmark" href="/">Affriee Darele <span>Yvana</span></a>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <nav class="nav" id="nav" aria-label="Primary">
       <a href="/about">About</a>
       <a href="/ventures" aria-current="page">Ventures</a>
-      <a href="/creator">Creator</a>
+      <a href="/gallery">Gallery</a>
       <a href="/journal">Journal</a>
       <a href="/contact">Contact</a>
     </nav>
@@ -55,8 +58,8 @@
   <div class="wrap">
     <p class="label label--accent">02 — Product</p>
     <h1>Adam</h1>
-    <p class="lede">Adam looks at content someone has a reason to doubt — a claim, a photograph, a video — and reports what can and cannot be established about it.</p>
-    <p style="margin-top:1.5rem"><span class="stage stage--early">Early development</span></p>
+    <p class="lede">Adam looks at content someone has a reason to doubt — a photograph, a clip, a recording, a claim — and reports what can and cannot be established about it.</p>
+    <p style="margin-top:1.5rem"><span class="stage stage--building">In development</span></p>
   </div>
 </section>
 
@@ -92,9 +95,10 @@
       <div class="split__aside"><p class="label label--accent">Being built</p></div>
       <div class="prose">
         <ul>
-          <li>Versioned verification frameworks — one each for statements, images, audio and video — that define what counts as evidence before any detector is wired in.</li>
-          <li>Container and metadata parsing, with provenance signals reported individually and located in the file.</li>
-          <li>A result format that separates findings from verdicts and refuses to score what it cannot support.</li>
+          <li>Four verification categories that all run: images, video, audio and statements.</li>
+          <li>Images and video: provenance and generator metadata, container and stream analysis, missing audio tracks, frame counts that disagree with duration.</li>
+          <li>Audio: spectral measurement for the band limit a voice synthesiser leaves behind, and for digital silence that a microphone in a room cannot record.</li>
+          <li>Statements: the cited source is fetched and assessed for whether it resolves, when it was published, whether anyone is accountable for it, and whether it discusses the claim at all.</li>
         </ul>
         <p><span class="todo">Editable placeholder</span> <span style="font-size:.875rem;color:var(--ink-3)">No public site yet.</span></p>
       </div>
@@ -107,7 +111,7 @@
     <div class="split">
       <div class="split__aside"><p class="label">What is not true yet</p></div>
       <div class="prose">
-        <blockquote>Adam cannot reliably detect deepfakes, manipulated video or false statements today, and this site will not say otherwise. Image provenance analysis is the part that works. Audio, video and statement verification are in development. Any claim about detection accuracy would be invented, so none is made.</blockquote>
+        <blockquote>Adam does not run a pixel or frame classifier, and it does not identify speakers — both by choice, not by omission. It reports what files declare about themselves and what their structure shows, every signal located so a reader can check it. It has no measured accuracy rate, so it does not quote one. Whether a source actually supports a claim is a judgement it does not yet make.</blockquote>
       </div>
     </div>
   </div>
@@ -134,6 +138,9 @@
         <li><a href="/ventures/harmony-verify">Harmony Verify</a></li>
         <li><a href="/ventures/adam">Adam</a></li>
         <li><a href="/ventures/space-social">Space Social</a></li>
+        <li><a href="/ventures/brandora-union">Brandora Union</a></li>
+        <li><a href="/ventures/teachme-ai">TeachMe AI</a></li>
+        <li><a href="/ventures/tiktrend">TikTrend</a></li>
         </ul>
       </div>
       <div>
@@ -141,14 +148,15 @@
         <ul>
         <li><a href="/about">About</a></li>
         <li><a href="/ventures">Ventures</a></li>
-        <li><a href="/creator">Creator</a></li>
+        <li><a href="/gallery">Gallery</a></li>
         <li><a href="/journal">Journal</a></li>
         <li><a href="/contact">Contact</a></li>
+        <li><a href="/creator">Creator — YVQUEEN</a></li>
         </ul>
       </div>
     </div>
     <div class="foot__base">
-      <span>&copy; 2026 Yvana</span>
+      <span>&copy; 2026 Affriee Darele Yvana</span>
       <span>Built and maintained by me.</span>
     </div>
   </div>

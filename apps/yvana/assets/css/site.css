@@ -1,52 +1,55 @@
 /* ==========================================================================
-   Yvana — personal site
+   AFFRIEE DARELE YVANA — personal site
    ==========================================================================
-   A deliberately different visual language from Harmony Verify.
+   Black and white, and nothing else.
 
-   Harmony Verify is dark-navy-first, Cinzel and Newsreader, gold accent,
-   institutional. This is paper-first: a warm off-white page with deep ink
-   type, Instrument Serif for display, Inter for reading, IBM Plex Mono for
-   the small technical furniture — section numbers, labels, dates. The accent
-   is vermillion, chosen because it is nothing like Harmony Verify's gold and
-   because one hot colour against warm paper carries a whole identity without
-   needing gradients or ornament.
+   The palette has no hue in it at all: no accent colour, no gold, no
+   gradient. Everything a colour would normally carry — emphasis, hierarchy,
+   the sense that one thing matters more than another — is carried by scale,
+   weight, space and the italic instead. That constraint is the identity, not
+   a reduction of one.
+
+   Bodoni Moda for display: a high-contrast didone, the register of an
+   editorial masthead rather than a technology company. Inter for reading.
+   IBM Plex Mono for the small furniture — section numbers, labels, dates —
+   which is what keeps the page from reading as a fashion magazine and
+   anchors it to someone who builds things.
 
    Layout rule, applied throughout: no two consecutive sections share a
    skeleton. The page alternates full-bleed, asymmetric two-column, indexed
-   list and inset dark panel, so the site reads as composed rather than
-   assembled from one repeating card.
+   list, photographic grid and inset dark panel.
    ========================================================================== */
 
 /* --- faces --------------------------------------------------------------- */
 
 @font-face {
-  font-family: 'Instrument Serif';
-  src: url('../fonts/instrument-serif-400-latin.woff2') format('woff2');
-  font-weight: 400; font-style: normal; font-display: swap;
+  font-family: 'Bodoni Moda';
+  src: url('../fonts/bodoni-moda-var-latin.woff2') format('woff2');
+  font-weight: 400 700; font-style: normal; font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
                  U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193,
                  U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'Instrument Serif';
-  src: url('../fonts/instrument-serif-400-latin-ext.woff2') format('woff2');
-  font-weight: 400; font-style: normal; font-display: swap;
+  font-family: 'Bodoni Moda';
+  src: url('../fonts/bodoni-moda-var-latin-ext.woff2') format('woff2');
+  font-weight: 400 700; font-style: normal; font-display: swap;
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
                  U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
                  U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: 'Instrument Serif';
-  src: url('../fonts/instrument-serif-italic-latin.woff2') format('woff2');
-  font-weight: 400; font-style: italic; font-display: swap;
+  font-family: 'Bodoni Moda';
+  src: url('../fonts/bodoni-moda-italic-latin.woff2') format('woff2');
+  font-weight: 400 700; font-style: italic; font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
                  U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193,
                  U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: 'Instrument Serif';
-  src: url('../fonts/instrument-serif-italic-latin-ext.woff2') format('woff2');
-  font-weight: 400; font-style: italic; font-display: swap;
+  font-family: 'Bodoni Moda';
+  src: url('../fonts/bodoni-moda-italic-latin-ext.woff2') format('woff2');
+  font-weight: 400 700; font-style: italic; font-display: swap;
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
                  U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
                  U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
@@ -81,28 +84,36 @@
 /* --- tokens -------------------------------------------------------------- */
 
 :root {
-  --paper:      #FAF6F0;   /* warm off-white; the page */
-  --paper-2:    #F2EDE4;   /* a half-tone for insets */
-  --paper-3:    #E7E0D4;   /* rules and hairlines on paper */
-  --ink:        #141A2A;   /* deep navy; body text and dark panels */
-  --ink-2:      #3D4556;   /* secondary text */
-  --ink-3:      #6B7386;   /* tertiary: captions, metadata */
-  --charcoal:   #24262C;
-  --accent:     #D04A2A;   /* vermillion */
-  --accent-2:   #B23D22;   /* pressed / visited */
-  --accent-pale:#F6E2DA;
+  /* Black and white, and nothing else.
+     The palette is deliberately hueless: no accent colour, no gold, no
+     gradient. What would normally be carried by a colour is carried here by
+     weight, scale and space instead — which is what makes a black-and-white
+     page read as composed rather than as a page missing its colour. */
+  --paper:      #FFFFFF;
+  --paper-2:    #F4F4F4;   /* a half-tone for insets */
+  --paper-3:    #E4E4E4;   /* hairlines on white */
+  --ink:        #0A0A0A;   /* near-black; type and dark panels */
+  --ink-2:      #444444;   /* secondary text */
+  --ink-3:      #767676;   /* captions, metadata — the darkest grey that still
+                              clears 4.5:1 on white, which these need: the
+                              captions are set at 11px */
 
-  --on-dark:    #F3EFE8;
-  --on-dark-2:  #A6ADBD;
-  --rule-dark:  rgba(243, 239, 232, 0.16);
+  --on-dark:    #FAFAFA;
+  --on-dark-2:  #A8A8A8;
+  --rule-dark:  rgba(250, 250, 250, 0.18);
 
-  --serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  /* The one emphasis available: pure black against grey, and the italic. */
+  --accent:     #0A0A0A;
+  --accent-2:   #000000;
+  --accent-pale:#F0F0F0;
+
+  --serif: 'Bodoni Moda', 'Didot', 'Bodoni MT', Georgia, serif;
   --sans:  'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono:  'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  --measure: 64ch;
-  --gutter: clamp(1.25rem, 5vw, 4rem);
-  --step: clamp(3.5rem, 9vw, 8rem);  /* vertical rhythm between sections */
+  --measure: 66ch;
+  --gutter: clamp(1.25rem, 5vw, 4.5rem);
+  --step: clamp(3.5rem, 9vw, 8rem);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -132,7 +143,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; letter-spacing: -0.015
   line-height: 0.92;
   letter-spacing: -0.035em;
 }
-.display em { font-style: italic; color: var(--accent); }
+.display em { font-style: italic; }
 
 h1 { font-size: clamp(2.5rem, 6.5vw, 4.75rem); line-height: 1.02; margin: 0 0 1rem; }
 h2 { font-size: clamp(2rem, 4.6vw, 3.25rem); line-height: 1.08; margin: 0 0 1rem; }
@@ -159,12 +170,13 @@ p { margin: 0 0 1.15rem; max-width: var(--measure); }
   margin: 0 0 1.25rem;
   display: block;
 }
-.label--accent { color: var(--accent); }
+/* With no accent hue, a label is emphasised by going to full black. */
+.label--accent { color: var(--ink); }
 .num {
   font-family: var(--mono);
   font-size: 0.6875rem;
   letter-spacing: 0.12em;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 a { color: var(--ink); text-decoration-color: var(--paper-3); text-underline-offset: 0.18em; }
@@ -237,7 +249,7 @@ section:has(+ .section--dark) { padding-bottom: calc(var(--step) * 0.4); }
   color: var(--ink);
   white-space: nowrap;
 }
-.wordmark span { color: var(--accent); }
+.wordmark span { font-style: italic; }
 
 .nav { display: flex; align-items: center; gap: clamp(1rem, 2.4vw, 2rem); }
 .nav a {
@@ -352,6 +364,61 @@ section:has(+ .section--dark) { padding-bottom: calc(var(--step) * 0.4); }
 @media (min-width: 60rem) { .hero__body { grid-template-columns: 1.15fr .85fr; } }
 .hero__actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
 
+/* The name, set as a masthead.
+   Capitals are applied here rather than typed into the HTML: the markup holds
+   "Affriee Darele Yvana" so a screen reader says a name instead of spelling
+   out initials, and a search result shows it cased properly. Capitals in this
+   face need positive tracking — at 0 they close up and the counters fill. */
+.display--name {
+  font-size: clamp(2.1rem, 7.6vw, 6.25rem);
+  line-height: 0.95;
+  letter-spacing: 0.012em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* Founder. Entrepreneur. Technology Builder. — the line under the name. */
+.hero__role {
+  margin: clamp(1.25rem, 3vw, 2rem) 0 clamp(1.75rem, 3.5vw, 2.5rem);
+  font-family: var(--sans);
+  font-size: clamp(.8125rem, 1.6vw, 1.0625rem);
+  font-weight: 450;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+/* A hairline above the role, the width of the text and nothing more. */
+.hero__role::before {
+  content: "";
+  display: block;
+  width: 3.5rem;
+  height: 1px;
+  background: var(--ink);
+  margin-bottom: clamp(1rem, 2.5vw, 1.5rem);
+}
+
+/* Hero with a portrait beside it: the words lead, the photograph follows.
+   The two align at the top rather than at their centres — centring a short
+   text block against a tall portrait left a bank of empty space under the
+   masthead that read as a mistake rather than as composition. */
+.hero__split {
+  display: grid; gap: clamp(2rem, 5vw, 3.5rem);
+  grid-template-columns: 1fr; align-items: start;
+}
+@media (min-width: 60rem) {
+  .hero__split { grid-template-columns: 1.25fr .75fr; }
+  /* A hair of optical offset: the capitals of the name sit slightly below
+     the top of the frame, which lines the two up by eye rather than by box. */
+  .hero__split > div:first-child { padding-top: .35rem; }
+}
+/* The portrait is capped so the hero still fits a laptop screen; the crop is
+   from the bottom, which is hem rather than face. */
+.hero__portrait img {
+  max-height: min(70vh, 620px);
+  object-fit: cover;
+  object-position: center top;
+}
+
 /* --- the indexed list: ventures, topics, interests ----------------------- */
 /* An editorial index rather than a grid of cards. Each row is a full-width
    rule with a number, a name and a one-line read; hovering lifts the accent
@@ -378,7 +445,7 @@ section:has(+ .section--dark) { padding-bottom: calc(var(--step) * 0.4); }
 }
 a.index__row:hover::before { opacity: 1; }
 a.index__row:hover .index__name { color: var(--accent); }
-.index__n { font-family: var(--mono); font-size: .75rem; color: var(--accent); }
+.index__n { font-family: var(--mono); font-size: .75rem; color: var(--ink-3); }
 .index__name { font-family: var(--serif); font-size: clamp(1.5rem, 2.8vw, 2.1rem); line-height: 1.1; transition: color .25s ease; }
 .index__name em { font-style: italic; }
 .index__read { color: var(--ink-2); font-size: .9375rem; max-width: 46ch; margin: 0; }
@@ -394,10 +461,17 @@ a.index__row:hover .index__go { color: var(--accent); }
   padding: .25rem .7rem; background: var(--paper);
   white-space: nowrap;
 }
-.stage::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }
-.stage--building::before { background: var(--accent); }
-.stage--concept::before { background: var(--ink-3); }
-.stage--early::before { background: #C08A2E; }
+.stage::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ink); box-shadow: none;
+}
+/* Solid = working software exists. Half = partly built. Hollow = concept. */
+.stage--building::before { background: var(--ink); }
+.stage--early::before { background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); box-shadow: inset 0 0 0 1px var(--ink); }
+.stage--concept::before { background: transparent; box-shadow: inset 0 0 0 1px var(--ink-3); }
+.section--dark .stage--building::before { background: var(--on-dark); }
+.section--dark .stage--early::before { background: linear-gradient(90deg, var(--on-dark) 50%, transparent 50%); box-shadow: inset 0 0 0 1px var(--on-dark); }
+.section--dark .stage--concept::before { background: transparent; box-shadow: inset 0 0 0 1px var(--on-dark-2); }
 .section--dark .stage { color: var(--on-dark-2); border-color: var(--rule-dark); background: transparent; }
 
 /* --- dark panel ---------------------------------------------------------- */
@@ -446,7 +520,7 @@ a.index__row:hover .index__go { color: var(--accent); }
   line-height: 1.12; letter-spacing: -0.02em;
   max-width: 24ch; margin: 0;
 }
-.pull em { font-style: italic; color: var(--accent); }
+.pull em { font-style: italic; }
 
 /* --- facts grid: what I study / build / learn / am curious about --------- */
 
@@ -478,7 +552,9 @@ a.index__row:hover .index__go { color: var(--accent); }
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: .5rem; text-align: center; padding: 1.5rem;
   font-family: var(--mono); font-size: .75rem; letter-spacing: .08em;
-  color: var(--ink-3); text-transform: uppercase;
+  /* --ink-3 is tuned against white; this sits on the half-tone inset, where
+     it falls just under 4.5:1 at this size. */
+  color: var(--ink-2); text-transform: uppercase;
 }
 .video__empty strong { color: var(--accent); font-weight: 500; }
 
@@ -546,7 +622,7 @@ a.entry:hover .entry__title { color: var(--accent); }
   border: 1px solid var(--paper-3); background: var(--paper-2);
 }
 .form__status[data-tone="error"] { border-color: var(--accent); background: var(--accent-pale); color: var(--accent-2); }
-.form__status[data-tone="ok"] { border-color: #2F7D55; background: #E6F2EA; color: #1F5F3F; }
+.form__status[data-tone="ok"] { border-color: var(--ink); background: var(--paper); color: var(--ink); font-weight: 500; }
 
 /* --- footer -------------------------------------------------------------- */
 
@@ -579,4 +655,73 @@ a.entry:hover .entry__title { color: var(--accent); }
   border: 1px dashed var(--accent); border-radius: 2px;
   padding: .1rem .45rem; white-space: nowrap;
 }
-.section--dark .todo { background: rgba(208,74,42,.16); color: #F0A58E; }
+.section--dark .todo { background: rgba(250, 250, 250, .1); color: var(--on-dark); border-color: var(--on-dark-2); }
+
+
+/* --- photography ---------------------------------------------------------
+   The photographs are the only texture on a page with no colour, so they are
+   given room and a consistent treatment: everything renders in greyscale, so
+   a colour frame among black-and-white ones cannot break the identity, and
+   hovering restores nothing — this is not a reveal effect, it is simply how
+   the page looks. */
+
+.figure { margin: 0; }
+.figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: grayscale(100%);
+  background: var(--paper-2);
+}
+.section--dark .figure figcaption,
+.section--dark .hero__portrait figcaption { color: var(--on-dark-2); }
+.figure figcaption {
+  margin-top: .6rem;
+  font-family: var(--mono);
+  font-size: .6875rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* The gallery flows in columns rather than rows.
+   A row grid aligned frames of different proportions to a shared baseline and
+   left holes wherever a portrait was shorter than its neighbour. Columns let
+   each photograph keep its own height, which is also the reason none of them
+   is cropped: these are portraits, and a grid that crops faces to fit is the
+   grid's problem, not the photograph's. */
+.gallery { column-count: 1; column-gap: clamp(1rem, 2.5vw, 2rem); }
+@media (min-width: 40rem) { .gallery { column-count: 2; } }
+@media (min-width: 64rem) { .gallery { column-count: 3; } }
+.gallery > .figure {
+  break-inside: avoid;
+  /* Safari still reads the old property name for this. */
+  -webkit-column-break-inside: avoid;
+  display: inline-block;
+  width: 100%;
+  margin-bottom: clamp(1rem, 2.5vw, 2rem);
+}
+
+/* The portrait beside the hero. */
+.hero__portrait { position: relative; }
+.hero__portrait img {
+  display: block; width: 100%; height: auto;
+  filter: grayscale(100%);
+}
+.hero__portrait figcaption {
+  margin-top: .7rem;
+  font-family: var(--mono); font-size: .625rem; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ink-3);
+}
+
+/* A full-bleed photographic band, used once per page at most. */
+.band-photo {
+  display: grid; gap: clamp(1.5rem, 4vw, 3rem);
+  grid-template-columns: 1fr;
+  align-items: center;
+}
+@media (min-width: 60rem) { .band-photo { grid-template-columns: 1fr 1fr; } }
+.band-photo img { display: block; width: 100%; height: auto; filter: grayscale(100%); }
+
+.section--dark .figure img,
+.section--dark .band-photo img { filter: grayscale(100%) brightness(.94); }

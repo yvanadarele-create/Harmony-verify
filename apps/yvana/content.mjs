@@ -23,22 +23,128 @@ export const site = {
   // absolute URL when the real one is chosen:
   //   SITE_URL=https://example.com node apps/yvana/build.mjs
   url: process.env.SITE_URL || "https://yvana.com",
-  name: "Yvana",
+  name: "Affriee Darele Yvana",
+  shortName: "Affriee Darele Yvana",
+  role: "Founder. Entrepreneur. Technology Builder.",
   shortBio:
-    "Entrepreneur and independent builder. Civil engineering student. Building Harmony Verify, Adam and Space Social.",
+    "Ivorian entrepreneur and technology builder. Founder of Harmony Verify, and building Space " +
+    "Social, Brandora Union, TeachMe AI and TikTrend while studying civil engineering.",
   // Confirmed by Yvana as the public address for this site.
   email: "dareleyvana@harmonyverify.org",
   locale: "en",
   creatorName: "YVQUEEN",
+  // Nationality is a public professional fact and part of how she is found.
+  // Nothing else personal appears anywhere on this site: no date of birth,
+  // no telephone number, no address, no family, no documents.
+  nationality: "Ivorian",
+  country: "Côte d'Ivoire",
 };
 
 export const nav = [
   { href: "/about", label: "About" },
   { href: "/ventures", label: "Ventures" },
-  { href: "/creator", label: "Creator" },
+  { href: "/gallery", label: "Gallery" },
   { href: "/journal", label: "Journal" },
   { href: "/contact", label: "Contact" },
 ];
+
+/* ============================================================== photography == */
+
+/**
+ * Photographs supplied by Affriee Darele Yvana.
+ *
+ * Every one is of her, supplied by her. No stock photography appears on this
+ * site and none should be added: a personal site illustrated with a stranger
+ * is worse than one with no pictures.
+ *
+ * Filenames are descriptive because a filename is read by image search, and
+ * `alt` describes what is in the frame for someone who cannot see it —
+ * written as description rather than as a place to repeat her name, which
+ * helps nobody and is read as stuffing.
+ */
+export const photos = [
+  {
+    file: "affriee-darele-yvana-long-coat-city.jpg",
+    alt: "Affriee Darele Yvana standing outside a modern building, wearing a full-length black coat and tailored trousers.",
+    caption: "Abidjan",
+    width: 327, height: 408,
+  },
+  {
+    file: "affriee-darele-yvana-headshot.jpg",
+    alt: "Headshot of Affriee Darele Yvana in a black blazer against a plain light background.",
+    caption: "Portrait",
+    width: 311, height: 417,
+  },
+  {
+    file: "affriee-darele-yvana-brown-suit-seated.jpg",
+    alt: "Affriee Darele Yvana seated in a tailored suit and clear-framed glasses, resting her chin on her hand.",
+    caption: "Studio",
+    width: 269, height: 410,
+  },
+  {
+    file: "affriee-darele-yvana-white-shirt.jpg",
+    alt: "Affriee Darele Yvana in a crisp white shirt, photographed against a plain backdrop.",
+    caption: "Portrait",
+    width: 268, height: 411,
+  },
+  {
+    file: "affriee-darele-yvana-studio-portrait.jpg",
+    alt: "Black-and-white studio portrait of Affriee Darele Yvana with her arms folded.",
+    caption: "Studio",
+    width: 394, height: 646,
+  },
+  {
+    file: "affriee-darele-yvana-close-portrait.jpg",
+    alt: "Close black-and-white portrait of Affriee Darele Yvana looking directly at the camera.",
+    caption: "Portrait",
+    width: 384, height: 650,
+  },
+  {
+    file: "affriee-darele-yvana-working-laptop.jpg",
+    alt: "Affriee Darele Yvana working at a laptop in a blazer, hair tied back.",
+    caption: "Working",
+    width: 318, height: 410,
+  },
+  {
+    file: "affriee-darele-yvana-seated-blazer.jpg",
+    alt: "Affriee Darele Yvana seated in a black blazer, photographed in black and white.",
+    caption: "Portrait",
+    width: 380, height: 417,
+  },
+  {
+    file: "affriee-darele-yvana-glasses-portrait.jpg",
+    alt: "Affriee Darele Yvana in clear-framed glasses, a white shirt and a black blazer.",
+    caption: "Portrait",
+    width: 280, height: 401,
+  },
+  {
+    file: "affriee-darele-yvana-evening-portrait.jpg",
+    alt: "Black-and-white full-length portrait of Affriee Darele Yvana in a long black dress.",
+    caption: "Studio",
+    width: 412, height: 654,
+  },
+  {
+    file: "affriee-darele-yvana-studio-standing.jpg",
+    alt: "Black-and-white studio portrait of Affriee Darele Yvana standing against a plain backdrop.",
+    caption: "Studio",
+    width: 408, height: 654,
+  },
+  {
+    file: "affriee-darele-yvana-turtleneck-seated.jpg",
+    alt: "Affriee Darele Yvana seated in a fitted turtleneck and belted trousers.",
+    caption: "Portrait",
+    width: 276, height: 410,
+  },
+  {
+    file: "affriee-darele-yvana-profile-portrait.jpg",
+    alt: "Black-and-white portrait of Affriee Darele Yvana looking downward.",
+    caption: "Studio",
+    width: 402, height: 660,
+  },
+];
+
+/** The photograph used beside the hero and for social sharing. */
+export const leadPhoto = photos[0];
 
 /* ============================================================= ventures == */
 
@@ -50,8 +156,7 @@ export const ventures = [
     kind: "Technology venture",
     stage: "building",
     stageLabel: "In development",
-    // One line, for the index rows.
-    read: "An evaluation platform for AI used in healthcare — built to test whether clinical AI output can be trusted.",
+    read: "An agentic AI evaluation company for healthcare — built to test whether clinical AI output can be trusted.",
     site: "https://harmonyverify.org",
     summary:
       "Harmony Verify evaluates AI-generated clinical output. Not whether a model sounds confident — whether what it produced holds up when you check it against the material it was given.",
@@ -66,10 +171,10 @@ export const ventures = [
       "Alongside that, an expert workspace where qualified clinicians can contribute assessments in their own specialty, so the system is shaped by people who actually do the work rather than by whoever wrote the rubric.",
     ],
     building: [
-      "A ten-agent evaluation pipeline, with each agent owning a named dimension and required to produce evidence for every finding.",
+      "A ten-agent evaluation pipeline, each agent owning a named dimension and required to produce evidence for every finding.",
       "An escalation system that routes a result to a human when the evaluation itself is not confident enough to stand alone.",
       "A synthetic validation dataset with deliberately planted defects, used to check whether the evaluation catches what it is supposed to catch.",
-      "Per-agent cost attribution and an execution-mode record, so a result always says whether it came from a real model, a deterministic rule, or a stand-in.",
+      "Per-agent cost attribution and an execution-mode record, so a result always says whether a real model, a deterministic rule, or a stand-in produced it.",
       "An expert workspace for specialty-specific clinical review.",
     ],
     honesty:
@@ -80,12 +185,12 @@ export const ventures = [
     n: "02",
     name: "Adam",
     kind: "Product",
-    stage: "early",
-    stageLabel: "Early development",
-    read: "Verification for suspicious content — statements, images and video — built to report evidence rather than a verdict.",
+    stage: "building",
+    stageLabel: "In development",
+    read: "Verification for suspicious content — images, video, audio and statements — built to report evidence rather than a verdict.",
     site: null,
     summary:
-      "Adam looks at content someone has a reason to doubt — a claim, a photograph, a video — and reports what can and cannot be established about it.",
+      "Adam looks at content someone has a reason to doubt — a photograph, a clip, a recording, a claim — and reports what can and cannot be established about it.",
     problem: [
       "It is now cheap to produce a convincing image, a convincing voice and a convincing quote. It is still slow and expensive to check one.",
       "The tools that exist mostly return a score: 87% likely AI-generated. A number like that is not usable by someone who has to defend a decision, because it cannot be examined, questioned or explained to anyone else.",
@@ -97,12 +202,13 @@ export const ventures = [
       "An honest inconclusive. When the material does not support a finding, saying so is the correct output, not a failure of the product.",
     ],
     building: [
-      "Versioned verification frameworks — one each for statements, images, audio and video — that define what counts as evidence before any detector is wired in.",
-      "Container and metadata parsing, with provenance signals reported individually and located in the file.",
-      "A result format that separates findings from verdicts and refuses to score what it cannot support.",
+      "Four verification categories that all run: images, video, audio and statements.",
+      "Images and video: provenance and generator metadata, container and stream analysis, missing audio tracks, frame counts that disagree with duration.",
+      "Audio: spectral measurement for the band limit a voice synthesiser leaves behind, and for digital silence that a microphone in a room cannot record.",
+      "Statements: the cited source is fetched and assessed for whether it resolves, when it was published, whether anyone is accountable for it, and whether it discusses the claim at all.",
     ],
     honesty:
-      "Adam cannot reliably detect deepfakes, manipulated video or false statements today, and this site will not say otherwise. Image provenance analysis is the part that works. Audio, video and statement verification are in development. Any claim about detection accuracy would be invented, so none is made.",
+      "Adam does not run a pixel or frame classifier, and it does not identify speakers — both by choice, not by omission. It reports what files declare about themselves and what their structure shows, every signal located so a reader can check it. It has no measured accuracy rate, so it does not quote one. Whether a source actually supports a claim is a judgement it does not yet make.",
   },
   {
     slug: "space-social",
@@ -111,10 +217,10 @@ export const ventures = [
     kind: "Platform concept",
     stage: "concept",
     stageLabel: "Concept",
-    read: "A platform connecting people who have knowledge and skills with people who need them.",
+    read: "A platform connecting people who want to learn with people who have the expertise to teach them.",
     site: null,
     summary:
-      "Space Social is a concept for connecting people who know how to do something with people who want to learn it or need it done.",
+      "Space Social is a concept for connecting people seeking knowledge with mentors who have it, so that what someone knows becomes something they can offer.",
     problem: [
       "Enormous amounts of useful knowledge sit with people who have no practical route to turning it into income — a tradesperson who can teach, an engineer who can mentor, a student who is genuinely good at one specific thing.",
       "And the people who need that knowledge usually cannot find them. They find courses, content and advertising instead of a person who has actually done the work.",
@@ -128,7 +234,82 @@ export const ventures = [
       "At the concept stage. The problem and the shape of a solution are written down; no product has been built.",
     ],
     honesty:
-      "Space Social is a concept, not an operating marketplace. There is no platform, no users and no transactions. It is included here because it is a real part of what I am thinking about, not because it is a product you can use.",
+      "Space Social is a concept, not an operating marketplace. There is no platform, no users and no transactions. It is here because it is a real part of what I am working towards, not because it is something you can use.",
+  },
+  {
+    slug: "brandora-union",
+    n: "04",
+    name: "Brandora Union",
+    kind: "Business platform",
+    stage: "concept",
+    stageLabel: "Early concept",
+    read: "A platform for developing, sourcing and managing branded products.",
+    site: null,
+    summary:
+      "Brandora Union is a concept for the unglamorous middle of building a physical product brand: developing the product, finding who can make it, and managing what happens after.",
+    problem: [
+      "Starting a product brand looks like a design problem and is actually a coordination problem. Sourcing, sampling, minimum order quantities, quality, shipping and reordering are where most small brands stall.",
+      "The knowledge needed to navigate that is held by people who do it daily and is almost never written down anywhere a newcomer can find it.",
+      "Tools exist for selling. Far fewer exist for the part before selling, which is where the money and the mistakes are.",
+    ],
+    vision: [
+      "One place to take a product from an idea to something manufactured, branded and reorderable, without having to learn supply chain management first.",
+      "Particular attention to entrepreneurs building from markets where the sourcing infrastructure is not already on their doorstep.",
+    ],
+    building: [
+      "At the concept stage. The problem is defined; no platform has been built and no suppliers are onboarded.",
+    ],
+    honesty:
+      "Brandora Union is an early concept. There is no product, no supplier network and no customers. Nothing about it is operating.",
+  },
+  {
+    slug: "teachme-ai",
+    n: "05",
+    name: "TeachMe AI",
+    kind: "Learning project",
+    stage: "concept",
+    stageLabel: "Early concept",
+    read: "An AI-powered learning project, built around explaining things properly rather than quizzing you.",
+    site: null,
+    summary:
+      "TeachMe AI is an early project exploring what AI-assisted learning looks like when the goal is understanding rather than completion.",
+    problem: [
+      "Most AI study tools generate questions, summaries and flashcards. They are good at producing the appearance of studying and less good at the moment where something clicks.",
+      "The useful thing a tutor does is notice precisely where your understanding broke and go back to that point. Almost nothing does that.",
+    ],
+    vision: [
+      "A learning tool that works out what you have actually misunderstood and explains from there, rather than one that generates more material.",
+      "Built for people learning outside a formal programme, which is how I learned most of what I know about business.",
+    ],
+    building: [
+      "At the concept stage. The idea is defined; no product has been built.",
+    ],
+    honesty:
+      "TeachMe AI is an early concept. There is no product and no users.",
+  },
+  {
+    slug: "tiktrend",
+    n: "06",
+    name: "TikTrend",
+    kind: "Tool",
+    stage: "concept",
+    stageLabel: "Early concept",
+    read: "A tool for finding which products are gaining attention on TikTok before they peak.",
+    site: null,
+    summary:
+      "TikTrend is an early project for spotting products gaining traction on TikTok early enough to act on it.",
+    problem: [
+      "By the time a product is obviously trending, the margin has gone. The people who do well are the ones who saw it two weeks earlier.",
+      "Doing that by hand means watching a great deal of video and keeping notes nobody else can use.",
+    ],
+    vision: [
+      "A way to see what is accelerating rather than what is already large, with enough context to judge whether it is worth sourcing.",
+    ],
+    building: [
+      "At the concept stage. No tool has been built. Any version of this has to work within TikTok's own terms and published interfaces.",
+    ],
+    honesty:
+      "TikTrend is an early concept. Nothing has been built, no data is being collected, and it is not available to anyone.",
   },
 ];
 
@@ -186,17 +367,17 @@ export const background = {
     note: "Software that exists and runs, at the stage described on each venture page.",
     items: [
       "Harmony Verify — evaluation pipeline, API and web application",
-      "Adam — verification frameworks and image provenance analysis",
+      "Adam — four verification categories across images, video, audio and statements",
     ],
   },
   learning: {
-    title: "What I am learning",
-    note: "Actively working through, not claiming to have mastered.",
+    title: "What I taught myself",
+    note: "Studied independently, outside any programme.",
     items: [
+      "Entrepreneurship and how companies are actually built",
+      "Business and financial literacy",
       "Software development and systems design",
-      "Product design and how people actually use what you build",
-      "Business strategy, distribution and how companies are built",
-      "Languages, for work that is not limited to one market",
+      "The journeys of founders who built something lasting",
     ],
   },
   curious: {
@@ -206,7 +387,7 @@ export const background = {
       "How technology changes an industry from the inside",
       "Architecture and construction technology",
       "Artificial intelligence and where it genuinely helps",
-      "Communication, storytelling and why some ideas travel",
+      "Distribution — why some good ideas travel and others never leave the room",
     ],
   },
 };
