@@ -696,7 +696,7 @@ multipart.
 
 | Header | Meaning |
 | ------ | ------- |
-| `Content-Type` | `image/jpeg`, `image/png` or `image/webp`. Required. |
+| `Content-Type` | The file's real type. Images: `image/jpeg`, `image/png`, `image/webp`. Video: `video/mp4`, `video/quicktime`, `video/webm`, `video/x-matroska`. Audio: `audio/mpeg`, `audio/wav`, `audio/mp4`, `audio/ogg`, `audio/flac`, `audio/webm`. Required. |
 | `X-Adam-Filename` | Optional. Shown back to you in your history. Sanitised. |
 | `Idempotency-Key` | Optional, 8–200 characters. A repeat returns the original verification with `200` instead of verifying again. |
 
@@ -707,6 +707,70 @@ curl -X POST https://api.harmonyverify.com/v1/adam/verifications \
   -H "X-Adam-Filename: poster.png" \
   --data-binary @poster.png
 ```
+
+### What each modality actually does
+
+**Images** — provenance and generator metadata read from the file. No
+pixel-level model runs.
+
+**Video** — the container and its streams are read with `ffprobe`: a
+generator named in metadata, Content Credentials markers, a missing audio
+track, frame counts that disagree with duration. Any audio track is analysed
+with the audio checks below and its findings are folded in under
+`video.track.*`. **No frame classifier runs.** Published ones lose most of
+their accuracy on re-encoded video and return a number nobody can audit.
+
+**Audio** — the spectrum and container are measured with `ffmpeg`. The two
+that carry weight are a spectral ceiling (near-silence above 10 kHz, which
+neural vocoders produce — and so does any lossy codec, which is why the
+signal is weak and says so) and digital silence with no noise floor, which a
+microphone in a room cannot record. **Adam never identifies speakers.**
+
+Every signal carries the filter or field it was read from, so you can
+re-measure it yourself with the same public tools.
+
+### Checking a statement
+
+```
+POST /v1/adam/statements
+```
+
+JSON, not a file.
+
+```bash
+curl -X POST https://api.harmonyverify.com/v1/adam/statements \
+  -H "Authorization: Bearer $HARMONY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"statement": "Rainfall reached 1240mm in 2024.", "sourceUrl": "https://example.com/report"}'
+```
+
+| Field | Meaning |
+| ----- | ------- |
+| `statement` | Required, 1–5000 characters. The specific claim. |
+| `sourceUrl` | Optional. The source cited for it. Fetched server-side over http or https; private and loopback addresses are refused. |
+
+Returns `201` with a `statement` object carrying one of four verdicts:
+
+| Verdict | Meaning |
+| ------- | ------- |
+| `supported` | The cited source supports the claim. |
+| `contradicted` | The cited source contradicts it. |
+| `misleading` | The source does not discuss the claim, so citing it implies support that is not there. |
+| `unverified` | Nothing was established either way. |
+
+**What is measured:** whether the source resolves, when it was published,
+whether anyone is accountable for it, and whether it discusses the claim's
+distinctive terms at all.
+
+**What is not:** whether the page *entails* the claim. That is a semantic
+judgement and needs a language model, which is not connected — so it is
+reported under `notChecked` on every result, and `supported` and
+`contradicted` are not currently reachable. Adam also does not search for
+corroborating sources.
+
+A weak source cannot lift a claim: source quality gates the verdict, so a
+page that names no author, no publication and no date cannot carry a claim
+however well its words match.
 
 Returns `201` with the finished verification. Images complete inside the
 request; there is nothing to poll.

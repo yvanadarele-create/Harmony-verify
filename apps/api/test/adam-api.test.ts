@@ -120,24 +120,37 @@ describeDb("Adam API against PostgreSQL", () => {
   /* --- what Adam says it can do ---------------------------------------- */
 
   describe("capabilities", () => {
-    test("it names images as supported and the other three as not built", async () => {
+    test("every modality is named, with what it does and does not do", async () => {
       const { cookie } = await register();
       const res = await get("/v1/adam/capabilities", cookie);
       assert.equal(res.status, 200);
 
-      const byKind = new Map<string, { supported: boolean; note: string }>(
-        res.body.data.modalities.map((m: { kind: string; supported: boolean; note: string }) => [m.kind, m]),
+      const byKind = new Map<string, { supported: boolean; note: string; acceptedMediaTypes: string[] }>(
+        res.body.data.modalities.map(
+          (m: { kind: string; supported: boolean; note: string; acceptedMediaTypes: string[] }) => [m.kind, m],
+        ),
       );
-      assert.equal(byKind.get("image")?.supported, true);
-      for (const kind of ["video", "audio", "statement"]) {
-        assert.equal(byKind.get(kind)?.supported, false, `${kind} must not claim support`);
-        // A refusal has to name what is missing, not just say "unavailable".
-        assert.match(
-          byKind.get(kind)?.note ?? "",
-          /is not built|no (video|audio) detector is integrated|no vendor is connected|neither of which is connected/i,
-          `${kind} must say what is missing, not merely that it is unavailable`,
+
+      for (const kind of ["image", "video", "audio", "statement"]) {
+        assert.equal(byKind.get(kind)?.supported, true, `${kind} should now be supported`);
+      }
+
+      // Supported does not mean unqualified. Each note has to say what is
+      // NOT done, or the capability list becomes marketing.
+      assert.match(byKind.get("image")?.note ?? "", /no pixel-level model/i);
+      assert.match(byKind.get("video")?.note ?? "", /no frame classifier/i);
+      assert.match(byKind.get("audio")?.note ?? "", /does not identify speakers/i);
+      assert.match(byKind.get("statement")?.note ?? "", /not connected|semantic judgement/i);
+
+      // A file modality that accepts nothing could not be uploaded to.
+      for (const kind of ["image", "video", "audio"]) {
+        assert.ok(
+          (byKind.get(kind)?.acceptedMediaTypes ?? []).length > 0,
+          `${kind} claims support but accepts no media type`,
         );
       }
+      // A statement is not a file.
+      assert.deepEqual(byKind.get("statement")?.acceptedMediaTypes, []);
     });
 
     test("it states that payment collection is not active", async () => {
@@ -259,38 +272,70 @@ describeDb("Adam API against PostgreSQL", () => {
     });
   });
 
+  /**
+   * A real two-second H.264 clip, so the video path is exercised against
+   * something ffprobe can actually decode rather than a buffer of bytes.
+   */
+  async function tinyVideo(): Promise<Buffer> {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = await mkdtemp(join(tmpdir(), "adam-api-"));
+    const out = join(dir, "clip.mp4");
+    try {
+      await promisify(execFile)("ffmpeg", [
+        "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=12",
+        "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", out,
+      ], { timeout: 30_000 });
+      return await readFile(out);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
   /* --- what Adam refuses ----------------------------------------------- */
 
-  describe("modalities with no detector", () => {
-    for (const [type, kind] of [["video/mp4", "video"], ["audio/mpeg", "audio"], ["text/plain", "statement"]]) {
-      test(`${kind} is refused with a reason, before the body is read`, async () => {
-        const { cookie } = await register();
-        const res = await upload(cookie, Buffer.from("x".repeat(1000)), { type });
-        assert.equal(res.status, 501, JSON.stringify(res.body));
-        assert.equal(res.body.error.code, "not_implemented");
-        assert.match(res.body.error.message, new RegExp(`cannot verify ${kind} yet`, "i"));
-        assert.deepEqual(res.body.error.details.supported, ["image"]);
-      });
-    }
-
+  describe("every modality now runs, and refuses what it cannot read", () => {
     /**
-     * An honesty guard. The failure mode this exists to prevent is accepting
-     * an upload Adam cannot process and parking it in a queue — a progress
-     * bar for work that can never happen, and a stored copy of a customer's
-     * video for no reason.
+     * These tests previously asserted that video, audio and statements were
+     * refused with 501. They are now implemented — ffprobe and ffmpeg for the
+     * two media kinds, source retrieval for statements — so the assertions
+     * were inverted rather than deleted: the behaviour they guarded (never
+     * accepting work that cannot be done) still has to hold, it just applies
+     * to different inputs now.
      */
-    test("GUARD: a refused modality leaves no row behind", async () => {
+    test("a video is accepted and analysed", async () => {
       const { cookie } = await register();
-      await upload(cookie, Buffer.from("x".repeat(1000)), { type: "video/mp4" });
-      const list = await get("/v1/adam/verifications", cookie);
-      assert.equal(list.body.data.pagination.total, 0);
+      const res = await upload(cookie, await tinyVideo(), { type: "video/mp4" });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      const v = res.body.data.verification;
+      assert.equal(v.kind, "video");
+      assert.ok(v.outcome, "a completed video verification has an outcome");
+      assert.ok(v.signals.length > 0, "the container was read but produced no signals");
+    });
+
+    test("bytes that are not video are recorded as insufficient evidence, not refused", async () => {
+      const { cookie } = await register();
+      const res = await upload(cookie, Buffer.from("x".repeat(1000)), { type: "video/mp4" });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      assert.equal(res.body.data.verification.outcome, "insufficient-evidence");
+      assert.equal(res.body.data.verification.signals.length, 0);
+    });
+
+    test("audio that cannot be decoded gives insufficient evidence", async () => {
+      const { cookie } = await register();
+      const res = await upload(cookie, Buffer.from("x".repeat(1000)), { type: "audio/mpeg" });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      assert.equal(res.body.data.verification.outcome, "insufficient-evidence");
     });
 
     test("an unknown media type is a bad request, not a guess", async () => {
       const { cookie } = await register();
       const res = await upload(cookie, Buffer.from("x"), { type: "application/octet-stream" });
       assert.equal(res.status, 400);
-      assert.match(res.body.error.message, /JPEG, PNG or WebP/i);
+      assert.match(res.body.error.message, /image, video or audio|statement as application\/json/i);
     });
 
     test("an oversized upload is refused with 413", async () => {

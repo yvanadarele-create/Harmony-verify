@@ -179,6 +179,18 @@
 
     /* --- adam ------------------------------------------------------------ */
     adam: {
+      /**
+       * Check a statement against the source cited for it.
+       *
+       * Its own endpoint because the request is a claim and a URL rather
+       * than a file, and the answer uses the statement vocabulary
+       * (supported / contradicted / misleading / unverified).
+       */
+      checkStatement: function (statement, sourceUrl) {
+        return request("/v1/adam/statements", {
+          body: { statement: statement, sourceUrl: sourceUrl || null },
+        });
+      },
       capabilities: function () {
         return request("/v1/adam/capabilities");
       },

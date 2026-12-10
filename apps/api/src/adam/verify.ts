@@ -14,10 +14,26 @@
  */
 
 import { readProvenance } from "./detectors/provenance.ts";
+import { readVideo } from "./detectors/video.ts";
+import { readAudio } from "./detectors/audio.ts";
+import { readStatement, type StatementVerdict } from "./detectors/statement.ts";
+import { fetchSource } from "./parse/source.ts";
+import { audioStats, mediaToolsAvailable, meanVolumeDb, probe, withTempFile } from "./parse/media.ts";
+
+/**
+ * The cutoff the spectral-ceiling comparison is made above.
+ *
+ * 10 kHz sits above the band a 16 kHz vocoder can reach and below the point
+ * where a 44.1 kHz recording runs out, so the two cases separate cleanly.
+ * Measured on fixtures: a 7.5 kHz-limited signal showed a 37 dB gap here,
+ * full-band noise showed 2.6 dB.
+ */
+const HIGH_BAND_HZ = 10_000;
 import {
   DETECTOR_VERSION,
   type Confidence,
   type ContentKind,
+  type NotChecked,
   type Outcome,
   type Signal,
   type SignalStrength,
@@ -171,6 +187,30 @@ export function verifyImage(bytes: Buffer): VerificationResult {
 }
 
 /**
+ * A submission nothing could be read from.
+ *
+ * Returns insufficient-evidence with confidence "none" rather than a guess,
+ * and carries the reason so a reader can tell an operational fault apart
+ * from a finding about their file.
+ */
+function unreadable(
+  kind: ContentKind,
+  summary: string,
+  notChecked: readonly NotChecked[],
+): VerificationResult {
+  return {
+    kind,
+    outcome: "insufficient-evidence",
+    confidence: confidenceFor("insufficient-evidence", []),
+    summary,
+    signals: [],
+    notChecked,
+    limits: LIMITS,
+    detectorVersion: DETECTOR_VERSION,
+  };
+}
+
+/**
  * The modalities with no detector yet.
  *
  * These return a result rather than throwing, because "we cannot check this
@@ -192,21 +232,304 @@ export function notYetSupported(kind: ContentKind, reason: string): Verification
 }
 
 /** Why each unbuilt modality is unbuilt. Stated once, used everywhere. */
-export const MODALITY_STATUS: Readonly<Record<ContentKind, { supported: boolean; note: string }>> = {
+export const MODALITY_STATUS: Readonly<
+  Record<ContentKind, { supported: boolean; note: string; acceptedMediaTypes: readonly string[] }>
+> = {
   image: {
     supported: true,
     note: "Provenance and generator metadata are read from the file. No pixel-level model runs yet.",
+    acceptedMediaTypes: ["image/jpeg", "image/png", "image/webp"],
   },
   video: {
-    supported: false,
-    note: "No video detector is integrated. Container and provenance parsing for video is not built, and no vendor is connected.",
+    supported: true,
+    note:
+      "The container and its streams are read with ffprobe: declared generators, provenance " +
+      "markers, missing audio tracks and frame-count inconsistencies. Any audio track is analysed " +
+      "too. No frame classifier runs — published ones fail on re-encoded video and return a score " +
+      "nobody can audit.",
+    acceptedMediaTypes: ["video/mp4", "video/quicktime", "video/webm", "video/x-matroska"],
   },
   audio: {
-    supported: false,
-    note: "No audio detector is integrated. Assessing synthetic speech needs a model Adam does not have, and no vendor is connected.",
+    supported: true,
+    note:
+      "The spectrum and container are measured with ffmpeg: a spectral ceiling above 10 kHz, " +
+      "digital silence with no noise floor, synthesis-shaped sample rates and declared generators. " +
+      "Adam does not identify speakers and does not run a trained anti-spoofing model.",
+    acceptedMediaTypes: ["audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "audio/ogg", "audio/flac", "audio/webm"],
   },
   statement: {
-    supported: false,
-    note: "Checking a claim means resolving its sources and comparing them to what is asserted. That needs a retrieval pipeline and a model, neither of which is connected.",
+    supported: true,
+    note:
+      "The cited source is fetched and assessed: whether it resolves, when it was published, " +
+      "whether anyone is accountable for it, and whether it discusses the claim at all. Whether " +
+      "the page supports the claim is a semantic judgement that needs a language model, which is " +
+      "not connected, so that step is reported as not performed.",
+    acceptedMediaTypes: [],
   },
 };
+
+/* ======================================================= video and audio == */
+
+/**
+ * Verify an uploaded video.
+ *
+ * Reads the container with ffprobe and, when the file carries an audio track,
+ * analyses that too and folds its signals in — which is what "audio-video
+ * consistency" amounts to in practice: a silent clip and a clip whose speech
+ * is band-limited are different findings, and both belong in one verdict.
+ *
+ * The temp file is this module's; nothing derived from the upload reaches a
+ * shell. See parse/media.ts for the containment rules.
+ */
+export async function verifyVideo(bytes: Uint8Array, extension: string): Promise<VerificationResult> {
+  if (!(await mediaToolsAvailable())) {
+    return unreadable(
+      "video",
+      "Adam could not run its media tools on this server, so no check was performed. " +
+        "This is an operational fault, not a finding about the file.",
+      [{ check: "All video checks", reason: "ffprobe and ffmpeg are not available on this machine." }],
+    );
+  }
+
+  return withTempFile(bytes, extension, async (path) => {
+    const probed = await probe(path);
+    const reading = readVideo(probed);
+
+    const signals: Signal[] = [...reading.signals];
+    const notChecked: NotChecked[] = [...reading.notChecked];
+
+    if (reading.hasAudioStream) {
+      const [full, high, stats] = await Promise.all([
+        meanVolumeDb(path, null),
+        meanVolumeDb(path, `highpass=f=${HIGH_BAND_HZ}`),
+        audioStats(path),
+      ]);
+      const track = readAudio(probed, {
+        fullBandMeanDb: full.mean,
+        highBandMeanDb: high.mean,
+        highBandCutoffHz: HIGH_BAND_HZ,
+        noiseFloorDb: stats.noiseFloorDb,
+        dcOffset: stats.dcOffset,
+        peakDb: stats.peakDb,
+      });
+      // Namespaced so a reader can tell a finding about the clip's soundtrack
+      // from one about a standalone audio submission.
+      for (const s of track.signals) signals.push({ ...s, code: `video.track.${s.code}` });
+      for (const n of track.notChecked) notChecked.push(n);
+    }
+
+    if (!reading.readable) {
+      return unreadable(
+        "video",
+        "Adam could not read this file as video, so none of its checks ran.",
+        notChecked,
+      );
+    }
+
+    const outcome = decide(signals);
+    return {
+      kind: "video",
+      outcome,
+      confidence: confidenceFor(outcome, signals),
+      summary: describe(outcome, signals),
+      signals,
+      notChecked,
+      limits: [...LIMITS, "This does not establish whether the events shown took place."],
+      detectorVersion: DETECTOR_VERSION,
+    };
+  });
+}
+
+/** Verify an uploaded audio file. Never attempts to identify the speaker. */
+export async function verifyAudio(bytes: Uint8Array, extension: string): Promise<VerificationResult> {
+  if (!(await mediaToolsAvailable())) {
+    return unreadable(
+      "audio",
+      "Adam could not run its media tools on this server, so no check was performed. " +
+        "This is an operational fault, not a finding about the file.",
+      [{ check: "All audio checks", reason: "ffprobe and ffmpeg are not available on this machine." }],
+    );
+  }
+
+  return withTempFile(bytes, extension, async (path) => {
+    const probed = await probe(path);
+    const [full, high, stats] = await Promise.all([
+      meanVolumeDb(path, null),
+      meanVolumeDb(path, `highpass=f=${HIGH_BAND_HZ}`),
+      audioStats(path),
+    ]);
+
+    const reading = readAudio(probed, {
+      fullBandMeanDb: full.mean,
+      highBandMeanDb: high.mean,
+      highBandCutoffHz: HIGH_BAND_HZ,
+      noiseFloorDb: stats.noiseFloorDb,
+      dcOffset: stats.dcOffset,
+      peakDb: stats.peakDb,
+    });
+
+    if (!reading.readable) {
+      return unreadable(
+        "audio",
+        "Adam could not read this file as audio, so none of its checks ran.",
+        reading.notChecked,
+      );
+    }
+
+    const outcome = decide(reading.signals);
+    return {
+      kind: "audio",
+      outcome,
+      confidence: confidenceFor(outcome, reading.signals),
+      summary: describe(outcome, reading.signals),
+      signals: reading.signals,
+      notChecked: reading.notChecked,
+      limits: [...LIMITS, "This does not establish whose voice this is. Adam does not identify speakers."],
+      detectorVersion: DETECTOR_VERSION,
+    };
+  });
+}
+
+/* ============================================================= statement == */
+
+/** A statement result carries the statement vocabulary, not the media one. */
+export interface StatementResult {
+  readonly kind: "statement";
+  readonly verdict: StatementVerdict;
+  readonly confidence: Confidence;
+  readonly summary: string;
+  readonly signals: readonly Signal[];
+  readonly notChecked: readonly NotChecked[];
+  readonly limits: readonly string[];
+  readonly source: {
+    readonly url: string | null;
+    readonly finalUrl: string | null;
+    readonly status: number | null;
+    readonly title: string | null;
+    readonly publishedIso: string | null;
+    readonly author: string | null;
+    readonly authority: "identifiable" | "thin" | "none";
+  } | null;
+  readonly detectorVersion: string;
+}
+
+function describeStatement(
+  verdict: StatementVerdict,
+  reachable: boolean,
+  hadSource: boolean,
+): string {
+  switch (verdict) {
+    case "supported":
+      return "The cited source supports this statement.";
+    case "contradicted":
+      return "The cited source contradicts this statement.";
+    case "misleading":
+      return (
+        "The source cited does not discuss what the statement claims. Citing it implies support " +
+        "that is not there, which is the thing worth knowing even though the claim itself may be " +
+        "true for other reasons."
+      );
+    case "unverified":
+      if (reachable) {
+        return (
+          "Adam could not establish whether this is true. The source was reached and assessed — what " +
+          "that assessment found is below — but deciding whether the page supports the claim needs a " +
+          "reading of its meaning that Adam does not yet perform."
+        );
+      }
+      return hadSource
+        ? "Adam could not establish whether this is true, because the source given could not be read. " +
+          "That is not evidence the claim is false; it means nothing backed it up here."
+        : "No source was given, so there was nothing to check this against. Adam does not search for " +
+          "sources on its own, and it is not going to judge a claim it has no evidence about.";
+  }
+}
+
+/**
+ * How much weight a statement verdict carries.
+ *
+ * Note what cannot happen: "unverified" never returns high confidence,
+ * because being unable to check something is not a confident finding about
+ * it. The only verdict that currently reaches "moderate" is misleading, and
+ * only when it rests on a reachable page that measurably does not discuss
+ * the claim.
+ */
+function statementConfidence(
+  verdict: StatementVerdict,
+  assessment: { reachable: boolean; authority: "identifiable" | "thin" | "none" },
+): Confidence {
+  if (verdict === "misleading") {
+    return {
+      level: "moderate",
+      basis:
+        "The source was fetched and its text measured against the claim's distinctive terms. Most " +
+        "of them do not appear on the page.",
+    };
+  }
+  if (!assessment.reachable) {
+    return { level: "none", basis: "The source could not be read, so nothing was established either way." };
+  }
+  return {
+    level: "low",
+    basis:
+      "The source was reached and assessed for date, attribution and topic, but was not read for " +
+      "meaning, so whether it supports the claim is still open.",
+  };
+}
+
+/**
+ * Check a statement against the source cited for it.
+ *
+ * The source fetch is a server-side request to a URL a stranger supplied; see
+ * parse/source.ts for the containment rules it goes through.
+ */
+export async function verifyStatement(
+  statement: string,
+  sourceUrl: string | null,
+): Promise<StatementResult> {
+  const trimmed = statement.trim();
+  if (trimmed.length === 0) {
+    return {
+      kind: "statement",
+      verdict: "unverified",
+      confidence: { level: "none", basis: "No statement was supplied." },
+      summary: "There was no statement to check.",
+      signals: [],
+      notChecked: [{ check: "Everything", reason: "The submission contained no statement." }],
+      limits: STATEMENT_LIMITS,
+      source: null,
+      detectorVersion: DETECTOR_VERSION,
+    };
+  }
+
+  const fetched = sourceUrl ? await fetchSource(sourceUrl) : null;
+  const reading = readStatement(trimmed, sourceUrl, fetched);
+
+  return {
+    kind: "statement",
+    verdict: reading.verdict,
+    confidence: statementConfidence(reading.verdict, reading.assessment),
+    summary: describeStatement(reading.verdict, reading.assessment.reachable, sourceUrl !== null),
+    signals: reading.signals,
+    notChecked: reading.notChecked,
+    limits: STATEMENT_LIMITS,
+    source: sourceUrl
+      ? {
+          url: sourceUrl,
+          finalUrl: fetched?.finalUrl ?? null,
+          status: fetched?.status ?? null,
+          title: fetched?.title ?? null,
+          publishedIso: fetched?.publishedIso ?? null,
+          author: fetched?.author ?? null,
+          authority: reading.assessment.authority,
+        }
+      : null,
+    detectorVersion: DETECTOR_VERSION,
+  };
+}
+
+const STATEMENT_LIMITS: readonly string[] = [
+  "This does not establish whether the statement is true in the world — only what the cited source does and does not do for it.",
+  "Adam did not search for other sources. A claim with no support here may be well supported elsewhere.",
+  "A source being reachable, dated and attributed does not make it correct.",
+];

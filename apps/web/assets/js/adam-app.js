@@ -166,7 +166,24 @@
     go.disabled = false;
   });
 
+  /** Statements go to their own endpoint and come back in their own vocabulary. */
+  function runStatement() {
+    var claim = claimText();
+    if (!claim) return;
+    go.disabled = true;
+    out.innerHTML = '<p class="hv-eyebrow" style="margin-top:.9rem">Fetching the source\u2026</p>';
+    API.adam.checkStatement(claim, urlBox ? urlBox.value.trim() : "").then(function (d) {
+      go.disabled = false;
+      renderStatement(d.statement, d.verification);
+      loadHistory();
+    }, function (err) {
+      go.disabled = false;
+      out.innerHTML = failure(err, "check this statement");
+    });
+  }
+
   go.addEventListener("click", function () {
+    if (picked === "statement") return runStatement();
     if (!chosenFile) return;
     go.disabled = true;
     out.innerHTML = '<p class="hv-eyebrow" style="margin-top:.9rem">Reading the file…</p>';
@@ -299,6 +316,102 @@
             "<dt>Price recorded</dt><dd>" + (v.price.cents === 0 ? "$0.00 — no check ran, so nothing is chargeable"
               : "$" + (v.price.cents / 100).toFixed(2)) + " · payment " + esc(v.price.paymentState) + "</dd>" +
           "</dl>" +
+        "</details>" +
+      "</div>";
+  }
+
+  var VERDICT_BAND = {
+    supported: "pass",
+    contradicted: "fail",
+    misleading: "warn",
+    unverified: "none",
+  };
+  var VERDICT_WORD = {
+    supported: "Supported",
+    contradicted: "Contradicted",
+    misleading: "Misleading",
+    unverified: "Unverified",
+  };
+
+  /**
+   * A statement result.
+   *
+   * Same shape as the media result — verdict, confidence, findings, limits,
+   * expandable detail — because a reader should not have to learn two
+   * layouts. The source panel is the part that is specific to a statement:
+   * whether it resolved, when it was published, who is accountable for it.
+   */
+  function renderStatement(st, verification) {
+    var sigs = (verification && verification.signals) || [];
+    var key = sigs.filter(function (x) { return x.strength !== "informational"; }).slice(0, 3);
+    if (key.length === 0) key = sigs.slice(0, 2);
+    var src = st.source;
+
+    out.innerHTML =
+      '<div class="hv-panel hv-panel--quiet hv-enter" style="margin-top:1rem">' +
+        '<span class="hv-status hv-status--' + (VERDICT_BAND[st.verdict] || "none") + '">' +
+          esc(VERDICT_WORD[st.verdict] || st.verdict) + "</span>" +
+
+        (st.confidence
+          ? '<p style="margin:.75rem 0 0;font-size:.875rem"><strong>Confidence: ' +
+              esc(st.confidence.level.charAt(0).toUpperCase() + st.confidence.level.slice(1)) +
+              '</strong> <span style="color:var(--hv-ink-2)">' + esc(st.confidence.basis) + "</span></p>" +
+            '<p style="margin:.35rem 0 0;font-size:.75rem;color:var(--hv-ink-3)">' +
+              "Confidence is how much weight this verdict carries. It is not an accuracy rate." +
+            "</p>"
+          : "") +
+
+        '<p style="margin:.8rem 0 0;font-size:.9375rem;line-height:1.55">' + esc(st.summary) + "</p>" +
+
+        (src
+          ? '<h3 style="margin:1.1rem 0 .5rem;font-size:.9375rem">The source</h3>' +
+            '<dl class="hv-dl">' +
+              "<dt>Resolved</dt><dd>" + (src.status ? "HTTP " + esc(String(src.status)) : "could not be reached") +
+                (src.finalUrl ? ' \u00b7 <a href="' + esc(src.finalUrl) + '" rel="noopener nofollow">open</a>' : "") + "</dd>" +
+              (src.title ? "<dt>Title</dt><dd>" + esc(src.title) + "</dd>" : "") +
+              "<dt>Published</dt><dd>" + (src.publishedIso ? esc(src.publishedIso.slice(0, 10)) : "not declared on the page") + "</dd>" +
+              "<dt>Author</dt><dd>" + (src.author ? esc(src.author) : "none named") + "</dd>" +
+              "<dt>Accountability</dt><dd>" + esc(
+                src.authority === "identifiable" ? "Someone is identifiable behind this page"
+                : src.authority === "thin" ? "Thin \u2014 only one of author, publication or date is present"
+                : "None \u2014 the page names nobody and carries no date"
+              ) + "</dd>" +
+            "</dl>"
+          : '<p style="margin:.9rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">No source was supplied with this statement.</p>') +
+
+        (key.length
+          ? '<h3 style="margin:1.1rem 0 .5rem;font-size:.9375rem">Key findings</h3><ul class="hv-rows">' +
+            key.map(function (sig) {
+              var band = sig.direction === "toward" ? (sig.strength === "conclusive" ? "fail" : "warn")
+                : sig.direction === "away" ? "pass" : "none";
+              return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
+                '<span class="hv-status hv-status--' + band + '">' + esc(sig.strength) + "</span>" +
+                "<span><strong>" + esc(sig.summary) + "</strong></span></li>";
+            }).join("") + "</ul>"
+          : "") +
+
+        (st.limits && st.limits.length
+          ? '<div class="hv-note" style="margin-top:1rem"><strong>What this does not establish.</strong>' +
+            '<ul style="margin:.4rem 0 0;padding-left:1.1rem">' +
+            st.limits.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></div>"
+          : "") +
+
+        '<details class="hv-details" style="margin-top:1rem"><summary>Technical detail</summary>' +
+          (sigs.length
+            ? '<ul class="hv-rows" style="margin-top:.6rem">' + sigs.map(function (sig) {
+                return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
+                  '<span class="hv-status hv-status--none">' + esc(sig.strength) + "</span>" +
+                  "<span><strong>" + esc(sig.summary) + "</strong><br>" +
+                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">' + esc(sig.locator) + "</span></span></li>";
+              }).join("") + "</ul>"
+            : "") +
+          ((verification && verification.notChecked && verification.notChecked.length)
+            ? '<h4 style="margin:.9rem 0 .4rem;font-size:.875rem">What was not checked</h4>' +
+              '<ul style="margin:0;padding-left:1.1rem;font-size:.875rem;color:var(--hv-ink-2)">' +
+              verification.notChecked.map(function (n) {
+                return "<li><strong>" + esc(n.check) + ":</strong> " + esc(n.reason) + "</li>";
+              }).join("") + "</ul>"
+            : "") +
         "</details>" +
       "</div>";
   }

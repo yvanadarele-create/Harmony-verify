@@ -88,32 +88,69 @@ describe("the site's counts match the code", () => {
 });
 
 describe("the site does not advertise what Adam cannot do", () => {
-  const unbuilt = Object.entries(MODALITY_STATUS)
-    .filter(([, v]) => !(v as { supported: boolean }).supported)
-    .map(([k]) => k);
+  /**
+   * All four modalities now run, so the old guard — "no page claims an
+   * unbuilt modality works" — has nothing left to protect. What replaced it
+   * is sharper: every modality is supported AND every one disclaims
+   * something specific, and those disclaimers are exactly what a marketing
+   * page drifts into contradicting.
+   *
+   * Each entry is a capability Adam explicitly does not have, taken from the
+   * note the API itself serves.
+   */
+  const FORBIDDEN: readonly { pattern: RegExp; why: string }[] = [
+    {
+      pattern: /\b(identif(?:y|ies|ying|ication)|recogni[sz](?:e|es|ing|ed)|match(?:es|ing)?)\s+(?:the\s+|a\s+)?(speaker|voice|who is speaking)\b/i,
+      why: "Adam does not identify speakers, by design",
+    },
+    {
+      pattern: /\bdetects? deepfakes?\b/i,
+      why: "no frame classifier runs; detecting deepfakes is not a capability Adam has",
+    },
+    {
+      pattern: /\b(determines?|establish(es)?|proves?)\s+(whether\s+)?(a\s+)?(claim|statement)s?\s+(is|are)\s+true\b/i,
+      why: "Adam does not decide whether a claim is true; the entailment step is not connected",
+    },
+    {
+      pattern: /\bfact-?checks? (?:any|every|all) (?:claim|statement)/i,
+      why: "statement checking assesses the cited source, it does not adjudicate the claim",
+    },
+  ];
 
-  test("there is at least one unbuilt modality to guard", () => {
-    assert.ok(unbuilt.length > 0, "if every modality is built, delete this guard");
+  test("every modality states a limit alongside its capability", () => {
+    for (const [kind, status] of Object.entries(MODALITY_STATUS)) {
+      const s = status as { supported: boolean; note: string };
+      assert.equal(s.supported, true, `${kind} is not supported`);
+      assert.match(
+        s.note,
+        /no pixel-level|no frame classifier|does not identify speakers|not connected/i,
+        `${kind} advertises a capability without naming what it does not do`,
+      );
+    }
   });
 
-  test("no page says Adam detects or verifies an unbuilt modality", () => {
-    // The specific sentence shapes that would be false: "Adam detects
-    // deepfakes", "verifies video", "audio verification available". Phrases
-    // like "video verification is not available yet" are the correct ones
-    // and must not trip this, so a negation anywhere close by exempts it.
+  test("no page claims a capability Adam disclaims", () => {
     const bad: string[] = [];
     for (const { name, html } of pages) {
       const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-      for (const kind of unbuilt) {
-        const re = new RegExp(
-          `[^.]{0,90}\\b(?:detects?|verif(?:ies|y|ication)|analyses?|analyzes?)\\b[^.]{0,40}\\b${kind}s?\\b[^.]{0,40}\\.`,
-          "gi",
-        );
-        for (const m of text.matchAll(re)) {
-          const s = (m[0] ?? "").toLowerCase();
-          const negated =
-            /\b(not|cannot|can't|no |never|yet|without|unavailable|in development|coming|unbuilt|would be)\b/.test(s);
-          if (!negated) bad.push(`${name}: ${m[0].trim()}`);
+      for (const { pattern, why } of FORBIDDEN) {
+        for (const m of text.matchAll(new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`))) {
+          // Context by sentence, not by character count. A fixed window was
+          // wrong in both directions: 180 characters excused a real claim
+          // because a neighbouring sentence said "not", and 30 characters
+          // flagged two correct passages — one under a "What Adam will not
+          // do" heading, one asking "whether Adam can identify a speaker".
+          //
+          // The sentence holding the match, and the one before it, are what
+          // decide whether this is an assertion or a denial of one.
+          const head = text.slice(0, m.index ?? 0);
+          const sentences = head.split(/(?<=[.!?])\s+/);
+          const current = sentences[sentences.length - 1] ?? "";
+          const previous = sentences[sentences.length - 2] ?? "";
+          const context = `${previous} ${current}`.toLowerCase();
+          const DENIED = /\b(not|never|cannot|can'?t|without|no|whether|does adam|can adam|refuses?)\b/;
+          if (DENIED.test(context)) continue;
+          bad.push(`${name}: "${m[0]}" — ${why}`);
         }
       }
     }
@@ -121,8 +158,8 @@ describe("the site does not advertise what Adam cannot do", () => {
   });
 
   test("no page quotes a detection accuracy figure", () => {
-    // There is no measured accuracy for this detector. A percentage beside
-    // the word accurate/accuracy would therefore be invented, and it is the
+    // There is no measured accuracy for any of these detectors. A percentage
+    // beside the word accuracy would therefore be invented, and it is the
     // number a reader would rely on most.
     const bad: string[] = [];
     for (const { name, html } of pages) {

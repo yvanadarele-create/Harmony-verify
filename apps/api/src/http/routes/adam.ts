@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   adamUsage,
+  completeStatementVerification,
   completeVerification,
   createVerification,
   eraseVerificationContent,
@@ -15,7 +16,14 @@ import {
 } from "../../db/adam.ts";
 import { auditFromPrincipal } from "../../db/repositories.ts";
 import { detectFormat, readDimensions } from "../../adam/parse/containers.ts";
-import { MODALITY_STATUS, confidenceFor, verifyImage } from "../../adam/verify.ts";
+import {
+  MODALITY_STATUS,
+  confidenceFor,
+  verifyAudio,
+  verifyImage,
+  verifyStatement,
+  verifyVideo,
+} from "../../adam/verify.ts";
 import { DETECTOR_VERSION, type ContentKind } from "../../adam/types.ts";
 import { FRAMEWORKS, coverageOf } from "../../adam/framework/index.ts";
 import { assessImage } from "../../adam/framework/from-image.ts";
@@ -23,7 +31,7 @@ import { BadRequest, Conflict, NotFound, NotImplemented } from "../../lib/errors
 import { tryParse, uuid } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
 import { sendData } from "../respond.ts";
-import { readBinaryBody, type Router } from "../router.ts";
+import { readBinaryBody, readJsonBody, type Router } from "../router.ts";
 import type { Deps } from "../deps.ts";
 
 /**
@@ -57,11 +65,31 @@ import type { Deps } from "../deps.ts";
 /** What a media type means for Adam. Deliberately narrow. */
 const IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
+/**
+ * A file extension matching the declared type.
+ *
+ * ffmpeg chooses a demuxer partly from the path, so a .bin suffix makes it
+ * guess where it could have known. The value is picked from this table and
+ * never from the upload, so nothing a caller sends reaches the filename.
+ */
+function extensionFor(contentType: string): string {
+  const table: Record<string, string> = {
+    "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/x-matroska": "mkv",
+    "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mp4": "m4a",
+    "audio/ogg": "ogg", "audio/flac": "flac", "audio/webm": "weba",
+    "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+  };
+  return table[contentType] ?? "bin";
+}
+
 function kindOf(contentType: string): ContentKind | null {
   if (IMAGE_TYPES.has(contentType)) return "image";
   if (contentType.startsWith("image/")) return "image";
   if (contentType.startsWith("video/")) return "video";
   if (contentType.startsWith("audio/")) return "audio";
+  // A statement is a claim and an optional source URL, so it is the one
+  // submission that is genuinely JSON rather than bytes.
+  if (contentType === "application/json") return "statement";
   if (contentType === "text/plain") return "statement";
   return null;
 }
@@ -92,7 +120,7 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
         kind,
         supported: status.supported,
         note: status.note,
-        acceptedMediaTypes: kind === "image" ? [...IMAGE_TYPES].filter((t) => t !== "image/jpg") : [],
+        acceptedMediaTypes: status.acceptedMediaTypes,
       })),
       maxUploadBytes: deps.config.adam.maxUploadBytes,
       outcomes: [
@@ -188,7 +216,8 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
     if (kind === null) {
       throw new BadRequest(
         `Adam does not accept ${declaredType === "" ? "a request with no Content-Type" : declaredType}. ` +
-          `Send a JPEG, PNG or WebP image as the request body with its Content-Type set.`,
+          "Send an image, video or audio file as the request body with its Content-Type set, or a " +
+          "statement as application/json.",
       );
     }
 
@@ -269,7 +298,10 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
     // Outside any transaction. Decision 3 above.
     let result;
     try {
-      result = verifyImage(bytes);
+      result =
+        kind === "video" ? await verifyVideo(bytes, extensionFor(declaredType))
+        : kind === "audio" ? await verifyAudio(bytes, extensionFor(declaredType))
+        : verifyImage(bytes);
     } catch (err) {
       const reason = `The detector could not process this file: ${String((err as Error).message ?? "unknown")}`;
       await deps.db.withOrg(p.organizationId, (tx) => failVerification(tx, created.row.id, reason));
@@ -297,6 +329,100 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
        * it, so existing integrations keep working.
        */
       assessment: assessImage(result),
+    });
+  });
+
+  /**
+   * Check a statement against the source cited for it.
+   *
+   * Its own endpoint because the request is genuinely different: a claim and
+   * an optional URL, not a file, and the answer uses the statement
+   * vocabulary (supported / contradicted / misleading / unverified) rather
+   * than the media one.
+   *
+   * The URL is fetched server-side, which is a request-forgery surface. See
+   * adam/parse/source.ts for what it is allowed to reach.
+   */
+  router.post("/v1/adam/statements", async (ctx) => {
+    const p = requirePermission(requirePrincipal(ctx.principal as never), "adam:verify");
+    deps.limiter.check(`adam:${p.organizationId}`);
+
+    const body = (await readJsonBody(ctx.req)) as Record<string, unknown>;
+    const statement = typeof body.statement === "string" ? body.statement.trim() : "";
+    const sourceUrlRaw = typeof body.sourceUrl === "string" ? body.sourceUrl.trim() : "";
+    const sourceUrl = sourceUrlRaw.length > 0 ? sourceUrlRaw : null;
+
+    if (statement.length === 0) {
+      throw new BadRequest("Send a statement to check, as {\"statement\": \"…\"}.");
+    }
+    if (statement.length > 5000) {
+      throw new BadRequest("That statement is longer than 5000 characters. Send the specific claim.");
+    }
+    if (sourceUrl !== null && sourceUrl.length > 2048) {
+      throw new BadRequest("That source URL is too long.");
+    }
+
+    const digest = createHash("sha256").update(`${statement}\n${sourceUrl ?? ""}`).digest("hex");
+
+    const created = await deps.db.withOrg(p.organizationId, async (tx) => {
+      const row = await createVerification(tx, {
+        kind: "statement",
+        contentSha256: digest,
+        byteSize: Buffer.byteLength(statement, "utf8"),
+        mediaType: "application/json",
+        originalFilename: null,
+        pixelWidth: null,
+        pixelHeight: null,
+        priceCents: 0,
+        priceTier: "basic",
+        idempotencyKey: null,
+        createdByUserId: p.userId,
+        createdByApiKeyId: p.apiKeyId,
+        retentionDefaultDays: deps.config.retention.defaultDays,
+      });
+      await auditFromPrincipal(tx, p, {
+        action: "adam.statement.submit",
+        targetType: "adam_verification",
+        targetId: row.id,
+        outcome: "allowed",
+        // The digest and the host, never the claim itself: a customer's words
+        // do not belong in an audit log.
+        metadata: {
+          sha256: digest,
+          sourceHost: sourceUrl ? (() => { try { return new URL(sourceUrl).hostname; } catch { return null; } })() : null,
+        },
+      });
+      return row;
+    });
+
+    let result;
+    try {
+      result = await verifyStatement(statement, sourceUrl);
+    } catch (err) {
+      const reason = `The statement checker failed: ${String((err as Error).message ?? "unknown")}`;
+      await deps.db.withOrg(p.organizationId, (tx) => failVerification(tx, created.id, reason));
+      deps.log.error("adam: statement checker threw", { verification: created.id, err });
+      throw new BadRequest(
+        "Adam could not check this statement. The attempt is recorded as failed; nothing was concluded from it.",
+      );
+    }
+
+    const finished = await deps.db.withOrg(p.organizationId, async (tx) => {
+      await completeStatementVerification(tx, created.id, result, statement, sourceUrl);
+      const row = await findVerification(tx, created.id);
+      return { row, signals: await loadSignals(tx, created.id) };
+    });
+    if (!finished.row) throw new NotFound("The verification disappeared while it was being written.");
+
+    sendData(ctx.res, 201, {
+      verification: shape(finished.row, finished.signals),
+      statement: {
+        verdict: result.verdict,
+        confidence: result.confidence,
+        summary: result.summary,
+        source: result.source,
+        limits: result.limits,
+      },
     });
   });
 

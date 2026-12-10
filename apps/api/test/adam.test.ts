@@ -143,12 +143,17 @@ describe("Adam will not turn an absence into a clean verdict", () => {
 });
 
 describe("the modalities Adam cannot do yet say so", () => {
-  test("only images are supported, and the other three carry a reason", () => {
-    assert.equal(MODALITY_STATUS.image.supported, true);
-    for (const kind of ["video", "audio", "statement"] as const) {
-      assert.equal(MODALITY_STATUS[kind].supported, false, `${kind} must not claim support`);
-      assert.ok(MODALITY_STATUS[kind].note.length > 40, `${kind} must say why`);
-      assert.match(MODALITY_STATUS[kind].note, /not built|not connected|not have|neither of which is connected/);
+  test("every modality is supported, and every one still states its limits", () => {
+    // All four now run. What must not change is that each says what it does
+    // NOT do: a capability list without limits is a sales sheet.
+    for (const kind of ["image", "video", "audio", "statement"] as const) {
+      assert.equal(MODALITY_STATUS[kind].supported, true, `${kind} should be supported`);
+      assert.ok(MODALITY_STATUS[kind].note.length > 40, `${kind} must describe what it does`);
+      assert.match(
+        MODALITY_STATUS[kind].note,
+        /no pixel-level|no frame classifier|does not identify speakers|not connected/i,
+        `${kind} must state a limit, not only a capability`,
+      );
     }
   });
 

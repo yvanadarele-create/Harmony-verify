@@ -111,6 +111,59 @@ export async function createVerification(
  * "the third signal" has to mean the same thing on every read, including
  * after a retention sweep has removed some of them.
  */
+/**
+ * Completes a statement verification.
+ *
+ * Separate from completeVerification because the two write different
+ * columns: a statement has a verdict and no outcome, and the database
+ * refuses a row carrying both (see migration 024). One function writing
+ * either would have to decide which column to leave null on every call,
+ * which is the mistake the constraint exists to catch.
+ */
+export async function completeStatementVerification(
+  tx: OrgScope,
+  id: string,
+  result: {
+    verdict: string;
+    summary: string;
+    limits: readonly string[];
+    notChecked: readonly unknown[];
+    signals: readonly {
+      code: string; strength: string; direction: string;
+      summary: string; locator: string; observed?: string;
+    }[];
+    detectorVersion: string;
+  },
+  statementText: string,
+  sourceUrl: string | null,
+): Promise<void> {
+  await tx.query(
+    `UPDATE adam_verifications
+        SET status = 'completed', statement_verdict = $2, summary = $3,
+            limits = $4::jsonb, not_checked = $5::jsonb, detector_version = $6,
+            statement_text = $7, source_url = $8,
+            completed_at = now(), updated_at = now()
+      WHERE id = $1`,
+    [
+      id, result.verdict, result.summary,
+      JSON.stringify(result.limits), JSON.stringify(result.notChecked), result.detectorVersion,
+      statementText, sourceUrl,
+    ],
+  );
+
+  for (const [ordinal, signal] of result.signals.entries()) {
+    await tx.query(
+      `INSERT INTO adam_signals
+         (verification_id, organization_id, ordinal, code, strength, direction, summary, locator, observed)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        id, tx.organizationId, ordinal, signal.code, signal.strength,
+        signal.direction, signal.summary, signal.locator, signal.observed ?? null,
+      ],
+    );
+  }
+}
+
 export async function completeVerification(
   tx: OrgScope,
   id: string,
