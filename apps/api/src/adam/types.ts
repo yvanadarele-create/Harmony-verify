@@ -56,9 +56,22 @@ export interface NotChecked {
   readonly reason: string;
 }
 
+/**
+ * How much weight the verdict carries, and the reasoning behind that.
+ *
+ * A word, never a percentage: a number would imply a measured error rate
+ * across a labelled corpus, and none has been run. `basis` carries the
+ * reasoning so a reader can argue with it.
+ */
+export interface Confidence {
+  readonly level: "high" | "moderate" | "low" | "none";
+  readonly basis: string;
+}
+
 export interface VerificationResult {
   readonly kind: ContentKind;
   readonly outcome: Outcome;
+  readonly confidence: Confidence;
   /** One paragraph a non-expert can act on. Assembled, not written by a model. */
   readonly summary: string;
   readonly signals: readonly Signal[];

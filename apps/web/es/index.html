@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
 <title>Harmony Verify — Verificación clínica para la IA sanitaria</title>
-<meta name="description" content="La capa de verificación clínica para la IA sanitaria: clínicos colegiados revisan los resultados de la IA frente a las fuentes y firman un registro auditable.">
+<meta name="description" content="Agentic AI evaluation for healthcare. Ten agents assess AI-generated clinical output against a seven-dimension rubric, with evidence behind every finding.">
 <link rel="canonical" href="https://harmonyverify.org/es/">
 <link rel="alternate" hreflang="en" href="https://harmonyverify.org/es/">
 <link rel="alternate" hreflang="fr" href="https://harmonyverify.org/es/fr/">
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="Harmony Verify">
 <meta property="og:locale" content="es_ES">
 <meta property="og:title" content="Harmony Verify — Verificación clínica para la IA sanitaria">
-<meta property="og:description" content="Clínicos especialistas revisan los resultados clínicos generados por IA frente a las fuentes y devuelven un registro firmado y auditable.">
+<meta property="og:description" content="Ten specialised agents assess AI-generated clinical output against a seven-dimension rubric, and every finding has to cite the evidence it rests on.">
 <meta property="og:url" content="https://harmonyverify.org/es/">
 <meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -54,7 +54,7 @@
         "caption": "Harmony Verify"
       },
       "image": "https://harmonyverify.org/assets/img/og-image.png",
-      "description": "Clinical verification infrastructure for healthcare AI. Licensed clinician review of AI-generated clinical output, with evidence linking and a signed audit record.",
+      "description": "Agentic AI evaluation for healthcare. Specialised agents assess AI-generated clinical output against a seven-dimension rubric, with evidence linked to every finding and a signed audit record.",
       "slogan": "Trust cannot be the optional part.",
       "founder": {
         "@type": "Person",
@@ -103,7 +103,7 @@
       "name": "Clinical verification for healthcare AI",
       "serviceType": "AI output verification and clinical review",
       "provider": { "@id": "https://harmonyverify.org/#organization" },
-      "description": "Licensed clinicians review AI-generated clinical output for accuracy, hallucination, missing information, safety and clinical reasoning, and return a signed, auditable record.",
+      "description": "Agentic evaluation of AI-generated clinical output across seven rubric dimensions \u2014 accuracy, clinical relevance, consistency, safety, evidence quality, calibration and robustness \u2014 with evidence cited for every finding.",
       "areaServed": "Worldwide",
       "audience": {
         "@type": "BusinessAudience",
@@ -130,7 +130,7 @@
             "itemOffered": {
               "@type": "Service",
               "name": "Deep clinical review",
-              "description": "Two independent reviewers assess the same output without seeing each other's work."
+              "description": "Independent expert review of an evaluated output. In development: reviewer blinding is designed and not yet enforced."
             }
           }
         ]
@@ -236,8 +236,8 @@
           <span class="hv-card-ico hv-t3">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M17 11h4M19 9v4"/></svg>
           </span>
-          <span class="hv-card-body"><span class="hv-card-title">Revisar con expertos</span>
-          <span class="hv-card-sub">La revisión clínica se registra junto a la puntuación.</span></span>
+          <span class="hv-card-body"><span class="hv-card-title">Review with experts</span>
+          <span class="hv-card-sub">Expert review, recorded beside the score — in development.</span></span>
         </div>
         <div class="hv-card" style="cursor:default">
           <span class="hv-card-ico hv-t5">
@@ -291,22 +291,28 @@
   <!-- Commitments band -->
   <section class="band surface surface--slate">
     <div class="wrap">
+      <p class="band-lead">What the platform is built to. Each line is a rule enforced in
+        software; where it depends on something not yet in place, it says so.</p>
       <dl class="band-grid">
         <div class="band-item" data-reveal="0">
           <dt>Revisores</dt>
-          <dd>Clínicos acreditados, con colegiación verificada, asignados a la especialidad del caso</dd>
+          <dd>Credential checks and specialty matching are built. No clinician has completed
+            verification yet, so no review has been returned.</dd>
         </div>
         <div class="band-item" data-reveal="1">
           <dt>Fuentes</dt>
-          <dd>Cada juicio cita la guía, la ficha técnica o la literatura en la que se apoya</dd>
+          <dd>Every judgement cites the material it rests on, or is recorded as unmeasured. An
+            agent cannot return a finding without one.</dd>
         </div>
         <div class="band-item" data-reveal="2">
           <dt>Registro</dt>
-          <dd>Cada resultado revisado devuelve un registro de auditoría con fecha y hora y atribuible</dd>
+          <dd>Every result is timestamped and attributable to the agent and version that produced
+            it, and says whether a model or a rule produced it.</dd>
         </div>
         <div class="band-item" data-reveal="3">
           <dt>Privacidad</dt>
-          <dd>Arquitectura alineada con la HIPAA, BAA disponible, datos de salud minimizados por defecto</dd>
+          <dd>Tenant isolation enforced in the database, PHI minimised by default. No BAA has been
+            executed and no compliance audit has been completed.</dd>
         </div>
       </dl>
     </div>

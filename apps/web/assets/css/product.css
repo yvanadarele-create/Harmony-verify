@@ -832,3 +832,37 @@ body:not(.app) .hv-stage--tall { padding-top: calc(var(--nav-h, 68px) + clamp(1.
   color: var(--hv-ink);
   font-family: var(--font-mono);
 }
+
+/* --- Adam: expandable technical detail ----------------------------------
+   The default result is short. Everything a reader might want to audit sits
+   behind this, so the one line that matters is not buried under a digest. */
+.hv-details {
+  border-top: 1px solid var(--hv-line-light);
+  padding-top: .75rem;
+}
+.hv-details > summary {
+  cursor: pointer;
+  font: 600 .8125rem/1.4 var(--font-sans, system-ui, sans-serif);
+  color: var(--hv-ink-2);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .25rem 0;
+}
+.hv-details > summary::-webkit-details-marker { display: none; }
+.hv-details > summary::before {
+  content: "+";
+  font-family: var(--font-mono, monospace);
+  color: var(--hv-gold, #C9A227);
+  font-size: 1rem;
+  line-height: 1;
+}
+.hv-details[open] > summary::before { content: "\2212"; }
+.hv-details > summary:hover { color: var(--hv-ink); }
+.hv-details > summary:focus-visible { outline: 2px solid var(--hv-gold, #C9A227); outline-offset: 2px; }
+.hv-details h4 { color: var(--hv-ink); }
+
+/* The statement inputs sit in the same field chrome as the file picker. */
+#adam-claim, #adam-url { color: var(--hv-ink); background: var(--hv-paper); }
+#adam-claim::placeholder, #adam-url::placeholder { color: var(--hv-ink-3); }

@@ -24,9 +24,18 @@
   var go = document.getElementById("adam-go");
   var out = document.getElementById("adam-out");
   var history = document.getElementById("adam-history");
+  var claimBox = document.getElementById("adam-claim");
+  var urlBox = document.getElementById("adam-url");
+  var whyDisabled = document.getElementById("adam-why-disabled");
+  var inputPanes = document.querySelectorAll("[data-input]");
   if (!API || !cats) return;
 
   var picked = "image";
+
+  /** The typed statement, trimmed. Empty string when there is nothing to check. */
+  function claimText() {
+    return claimBox ? claimBox.value.trim() : "";
+  }
   var chosenFile = null;
 
   function esc(s) {
@@ -64,31 +73,70 @@
       var on = m.supported;
       return '<button class="hv-cat" type="button" data-kind="' + esc(m.kind) + '"' +
         ' aria-pressed="' + (on && m.kind === picked ? "true" : "false") + '"' +
-        (on ? "" : " disabled") +
         ' title="' + esc(m.note) + '">' +
         (ICONS[m.kind] || "") +
         "<span>" + esc(LABELS[m.kind] || m.kind) + "</span>" +
         "<small>" + (on ? "Available" : "Not built yet") + "</small></button>";
     }).join("");
 
-    cats.querySelectorAll("[data-kind]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        picked = b.getAttribute("data-kind");
-        cats.querySelectorAll("[data-kind]").forEach(function (o) {
-          o.setAttribute("aria-pressed", o === b ? "true" : "false");
-        });
+    var byKind = {};
+    (c.modalities || []).forEach(function (m) { byKind[m.kind] = m; });
+
+    /**
+     * Shows the input the chosen category actually takes, and decides whether
+     * Verify can do anything.
+     *
+     * A category with no detector keeps its own input visible and its button
+     * off, with the backend's reason printed underneath. The alternative —
+     * letting the button run and returning something — is the one thing this
+     * product must never do.
+     */
+    function selectKind(kind) {
+      picked = kind;
+      cats.querySelectorAll("[data-kind]").forEach(function (o) {
+        o.setAttribute("aria-pressed", o.getAttribute("data-kind") === kind ? "true" : "false");
       });
+
+      var wantsText = kind === "statement";
+      inputPanes.forEach(function (pane) {
+        pane.hidden = pane.getAttribute("data-input") !== (wantsText ? "text" : "file");
+      });
+
+      var m = byKind[kind] || {};
+      var supported = !!m.supported;
+
+      if (!supported) {
+        go.disabled = true;
+        whyDisabled.style.display = "";
+        whyDisabled.innerHTML = "<strong>" + esc(LABELS[kind] || kind) +
+          " verification is not available yet.</strong> " + esc(m.note || "") +
+          " Adam will not return a result it cannot support.";
+      } else {
+        whyDisabled.style.display = "none";
+        whyDisabled.textContent = "";
+        go.disabled = wantsText ? !claimText() : !chosenFile;
+      }
+      out.innerHTML = "";
+    }
+
+    cats.querySelectorAll("[data-kind]").forEach(function (b) {
+      // Every category is selectable, including the unavailable ones: a
+      // visitor should be able to see what Adam will and will not do without
+      // having to read a paragraph first.
+      b.disabled = false;
+      b.addEventListener("click", function () { selectKind(b.getAttribute("data-kind")); });
     });
 
-    // The backend's own reason for each unavailable modality, verbatim.
-    var missing = (c.modalities || []).filter(function (m) { return !m.supported; });
-    if (missing.length) {
-      cats.insertAdjacentHTML("afterend",
-        '<div class="hv-note" style="margin-top:.8rem"><strong>Not built yet, and why.</strong><br>' +
-        missing.map(function (m) {
-          return "<strong>" + esc(LABELS[m.kind] || m.kind) + ":</strong> " + esc(m.note);
-        }).join("<br>") + "</div>");
+    if (claimBox) {
+      claimBox.addEventListener("input", function () {
+        if (picked === "statement" && byKind.statement && byKind.statement.supported) {
+          go.disabled = !claimText();
+        }
+      });
     }
+
+    selectKind(picked);
+
   }, function (err) {
     // "Unreachable" was wrong for a 401 and alarming on a public page. The
     // two cases are different and now say so.
@@ -152,48 +200,106 @@
     "insufficient-evidence": "Insufficient evidence",
   };
 
+  var CONF_WORD = { high: "High", moderate: "Moderate", low: "Low", none: "None" };
+
+  /**
+   * The result, kept short on purpose.
+   *
+   * A verdict, how much weight it carries, at most three findings, what it
+   * does not establish — and everything else folded into a details element
+   * for whoever wants it. The previous version printed the whole technical
+   * record at once, which buried the one line most readers need.
+   *
+   * The confidence shown is the backend's, and it is a word rather than a
+   * percentage. There is no measured accuracy rate for this detector, so a
+   * number here would be invented, and it would be the number a reader
+   * trusted most.
+   */
   function render(v) {
     var sigs = v.signals || [];
+    var conf = v.confidence || null;
+
+    // Most informative first: a conclusive marker outranks a weak one, and a
+    // finding pointing toward generation outranks one pointing away.
+    var rank = { conclusive: 0, strong: 1, weak: 2, informational: 3 };
+    var key = sigs.slice().sort(function (a, b) {
+      if (a.direction !== b.direction) return a.direction === "toward" ? -1 : 1;
+      return (rank[a.strength] === undefined ? 9 : rank[a.strength]) -
+             (rank[b.strength] === undefined ? 9 : rank[b.strength]);
+    }).slice(0, 3);
+
     out.innerHTML =
       '<div class="hv-panel hv-panel--quiet hv-enter" style="margin-top:1rem">' +
+
         '<span class="hv-status hv-status--' + (BAND[v.outcome] || "none") + '">' +
           esc(HEADLINE[v.outcome] || v.outcome) + "</span>" +
-        '<p style="margin:.7rem 0 0;font-size:.9375rem;line-height:1.55">' + esc(v.summary) + "</p>" +
 
-        (sigs.length
-          ? '<h3 style="margin:1.1rem 0 .5rem;font-size:.9375rem">What was found, and where</h3>' +
-            '<ul class="hv-rows">' + sigs.map(function (s) {
-              var band = s.direction === "toward" ? (s.strength === "conclusive" ? "fail" : "warn")
-                : s.direction === "away" ? "pass" : "none";
+        (conf
+          ? '<p style="margin:.75rem 0 0;font-size:.875rem">' +
+              "<strong>Confidence: " + esc(CONF_WORD[conf.level] || conf.level) + "</strong> " +
+              '<span style="color:var(--hv-ink-2)">' + esc(conf.basis) + "</span></p>" +
+            '<p style="margin:.35rem 0 0;font-size:.75rem;color:var(--hv-ink-3)">' +
+              "Confidence is how much weight this verdict carries. It is not an accuracy rate: " +
+              "this detector has no measured accuracy, so none is quoted.</p>"
+          : "") +
+
+        '<p style="margin:.8rem 0 0;font-size:.9375rem;line-height:1.55">' + esc(v.summary) + "</p>" +
+
+        (key.length
+          ? '<h3 style="margin:1.1rem 0 .5rem;font-size:.9375rem">Key findings</h3>' +
+            '<ul class="hv-rows">' + key.map(function (sig) {
+              var band = sig.direction === "toward" ? (sig.strength === "conclusive" ? "fail" : "warn")
+                : sig.direction === "away" ? "pass" : "none";
               return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
-                '<span class="hv-status hv-status--' + band + '">' + esc(s.strength) + "</span>" +
-                "<span><strong>" + esc(s.summary) + "</strong><br>" +
-                '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + esc(s.locator) +
-                (s.observed ? " · <code>" + esc(s.observed) + "</code>" : "") + "</span></span></li>";
-            }).join("") + "</ul>"
+                '<span class="hv-status hv-status--' + band + '">' + esc(sig.strength) + "</span>" +
+                "<span><strong>" + esc(sig.summary) + "</strong><br>" +
+                '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + esc(sig.locator) +
+                (sig.observed ? " · <code>" + esc(sig.observed) + "</code>" : "") + "</span></span></li>";
+            }).join("") + "</ul>" +
+            (sigs.length > key.length
+              ? '<p style="margin:.5rem 0 0;font-size:.8125rem;color:var(--hv-ink-3)">' +
+                (sigs.length - key.length) + " further signal(s) in the technical detail below.</p>"
+              : "")
           : '<p style="margin:.9rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">No signals were found in the checks performed.</p>') +
 
-        (v.notChecked && v.notChecked.length
-          ? '<h3 style="margin:1.1rem 0 .5rem;font-size:.9375rem">What was not checked</h3>' +
-            '<ul style="margin:0;padding-left:1.1rem;font-size:.875rem;color:var(--hv-ink-2)">' +
-            v.notChecked.map(function (n) {
-              return "<li><strong>" + esc(n.check) + ":</strong> " + esc(n.reason) + "</li>";
-            }).join("") + "</ul>" : "") +
-
         (v.limits && v.limits.length
-          ? '<div class="hv-note" style="margin-top:1rem"><strong>What this does not establish.</strong><ul style="margin:.4rem 0 0;padding-left:1.1rem">' +
-            v.limits.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></div>" : "") +
+          ? '<div class="hv-note" style="margin-top:1rem"><strong>What this does not establish.</strong>' +
+            '<ul style="margin:.4rem 0 0;padding-left:1.1rem">' +
+            v.limits.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></div>"
+          : "") +
 
-        '<dl class="hv-dl" style="margin-top:1rem">' +
-          "<dt>File</dt><dd>" + esc(v.submission.filename || "(unnamed)") + " · " +
-            esc(String(v.submission.byteSize)) + " bytes" +
-            (v.submission.pixelWidth ? " · " + v.submission.pixelWidth + "×" + v.submission.pixelHeight : "") + "</dd>" +
-          "<dt>Digest</dt><dd><code style=\"font-size:.75rem;word-break:break-all\">" + esc(v.submission.sha256 || "—") + "</code></dd>" +
-          "<dt>Stored</dt><dd>" + (v.submission.stored ? "Yes" : "No — the file was read and dropped; only this description was kept.") + "</dd>" +
-          "<dt>Detector</dt><dd>" + esc(v.detectorVersion || "—") + "</dd>" +
-          "<dt>Price recorded</dt><dd>" + (v.price.cents === 0 ? "$0.00 — no check ran, so nothing is chargeable"
-            : "$" + (v.price.cents / 100).toFixed(2)) + " · payment " + esc(v.price.paymentState) + "</dd>" +
-        "</dl>" +
+        '<details class="hv-details" style="margin-top:1rem">' +
+          "<summary>Technical detail</summary>" +
+
+          (sigs.length > key.length
+            ? '<h4 style="margin:.9rem 0 .4rem;font-size:.875rem">All signals</h4><ul class="hv-rows">' +
+              sigs.slice(key.length).map(function (sig) {
+                return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
+                  '<span class="hv-status hv-status--none">' + esc(sig.strength) + "</span>" +
+                  "<span><strong>" + esc(sig.summary) + "</strong><br>" +
+                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + esc(sig.locator) +
+                  (sig.observed ? " · <code>" + esc(sig.observed) + "</code>" : "") + "</span></span></li>";
+              }).join("") + "</ul>"
+            : "") +
+
+          (v.notChecked && v.notChecked.length
+            ? '<h4 style="margin:.9rem 0 .4rem;font-size:.875rem">What was not checked</h4>' +
+              '<ul style="margin:0;padding-left:1.1rem;font-size:.875rem;color:var(--hv-ink-2)">' +
+              v.notChecked.map(function (n) {
+                return "<li><strong>" + esc(n.check) + ":</strong> " + esc(n.reason) + "</li>";
+              }).join("") + "</ul>" : "") +
+
+          '<dl class="hv-dl" style="margin-top:.9rem">' +
+            "<dt>File</dt><dd>" + esc(v.submission.filename || "(unnamed)") + " · " +
+              esc(String(v.submission.byteSize)) + " bytes" +
+              (v.submission.pixelWidth ? " · " + v.submission.pixelWidth + "×" + v.submission.pixelHeight : "") + "</dd>" +
+            "<dt>Digest</dt><dd><code style=\"font-size:.75rem;word-break:break-all\">" + esc(v.submission.sha256 || "—") + "</code></dd>" +
+            "<dt>Stored</dt><dd>" + (v.submission.stored ? "Yes" : "No — the file was read and dropped; only this description was kept.") + "</dd>" +
+            "<dt>Detector</dt><dd>" + esc(v.detectorVersion || "—") + "</dd>" +
+            "<dt>Price recorded</dt><dd>" + (v.price.cents === 0 ? "$0.00 — no check ran, so nothing is chargeable"
+              : "$" + (v.price.cents / 100).toFixed(2)) + " · payment " + esc(v.price.paymentState) + "</dd>" +
+          "</dl>" +
+        "</details>" +
       "</div>";
   }
 

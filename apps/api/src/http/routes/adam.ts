@@ -15,7 +15,7 @@ import {
 } from "../../db/adam.ts";
 import { auditFromPrincipal } from "../../db/repositories.ts";
 import { detectFormat, readDimensions } from "../../adam/parse/containers.ts";
-import { MODALITY_STATUS, verifyImage } from "../../adam/verify.ts";
+import { MODALITY_STATUS, confidenceFor, verifyImage } from "../../adam/verify.ts";
 import { DETECTOR_VERSION, type ContentKind } from "../../adam/types.ts";
 import { FRAMEWORKS, coverageOf } from "../../adam/framework/index.ts";
 import { assessImage } from "../../adam/framework/from-image.ts";
@@ -419,6 +419,13 @@ function shape(row: VerificationRow, signals: readonly SignalRow[] | null) {
     kind: row.kind,
     status: row.status,
     outcome: row.outcome,
+    // Derived from the stored signals rather than stored itself, so a change
+    // to how confidence is reasoned about applies to past verifications too
+    // instead of leaving a column of figures computed by an older rule.
+    // Null in the list view, where signals are not loaded: a confidence
+    // computed from signals nobody fetched would be a guess.
+    confidence:
+      signals === null || row.outcome === null ? null : confidenceFor(row.outcome, signals),
     summary: row.summary,
     signals,
     signalCount: signals === null ? null : signals.length,

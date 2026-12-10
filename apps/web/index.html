@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
 <title>Harmony Verify — Clinical verification for healthcare AI</title>
-<meta name="description" content="The clinical verification layer for healthcare AI. Licensed clinicians review AI-generated output against source evidence and return a signed, auditable record.">
+<meta name="description" content="Agentic AI evaluation for healthcare. Ten agents assess AI-generated clinical output against a seven-dimension rubric, with evidence behind every finding.">
 <link rel="canonical" href="https://harmonyverify.org/">
 <link rel="alternate" hreflang="en" href="https://harmonyverify.org/">
 <link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/">
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="Harmony Verify">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Harmony Verify — Clinical verification for healthcare AI">
-<meta property="og:description" content="Board-certified clinicians review AI-generated clinical output against source evidence and return a signed, auditable record.">
+<meta property="og:description" content="Ten specialised agents assess AI-generated clinical output against a seven-dimension rubric, and every finding has to cite the evidence it rests on.">
 <meta property="og:url" content="https://harmonyverify.org/">
 <meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -54,7 +54,7 @@
         "caption": "Harmony Verify"
       },
       "image": "https://harmonyverify.org/assets/img/og-image.png",
-      "description": "Clinical verification infrastructure for healthcare AI. Licensed clinician review of AI-generated clinical output, with evidence linking and a signed audit record.",
+      "description": "Agentic AI evaluation for healthcare. Specialised agents assess AI-generated clinical output against a seven-dimension rubric, with evidence linked to every finding and a signed audit record.",
       "slogan": "Trust cannot be the optional part.",
       "founder": {
         "@type": "Person",
@@ -103,7 +103,7 @@
       "name": "Clinical verification for healthcare AI",
       "serviceType": "AI output verification and clinical review",
       "provider": { "@id": "https://harmonyverify.org/#organization" },
-      "description": "Licensed clinicians review AI-generated clinical output for accuracy, hallucination, missing information, safety and clinical reasoning, and return a signed, auditable record.",
+      "description": "Agentic evaluation of AI-generated clinical output across seven rubric dimensions \u2014 accuracy, clinical relevance, consistency, safety, evidence quality, calibration and robustness \u2014 with evidence cited for every finding.",
       "areaServed": "Worldwide",
       "audience": {
         "@type": "BusinessAudience",
@@ -130,7 +130,7 @@
             "itemOffered": {
               "@type": "Service",
               "name": "Deep clinical review",
-              "description": "Two independent reviewers assess the same output without seeing each other's work."
+              "description": "Independent expert review of an evaluated output. In development: reviewer blinding is designed and not yet enforced."
             }
           }
         ]
@@ -241,7 +241,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M17 11h4M19 9v4"/></svg>
           </span>
           <span class="hv-card-body"><span class="hv-card-title">Review with experts</span>
-          <span class="hv-card-sub">Clinician review recorded beside the score.</span></span>
+          <span class="hv-card-sub">Expert review, recorded beside the score — in development.</span></span>
         </div>
         <div class="hv-card" style="cursor:default">
           <span class="hv-card-ico hv-t5">
@@ -301,22 +301,28 @@
   <!-- Commitments band -->
   <section class="band surface surface--slate">
     <div class="wrap">
+      <p class="band-lead">What the platform is built to. Each line is a rule enforced in
+        software; where it depends on something not yet in place, it says so.</p>
       <dl class="band-grid">
         <div class="band-item" data-reveal="0">
           <dt>Reviewers</dt>
-          <dd>Credentialed, licence-verified clinicians matched to the specialty of the case</dd>
+          <dd>Credential checks and specialty matching are built. No clinician has completed
+            verification yet, so no review has been returned.</dd>
         </div>
         <div class="band-item" data-reveal="1">
           <dt>Evidence</dt>
-          <dd>Every judgement cites the guideline, label or literature it rests on</dd>
+          <dd>Every judgement cites the material it rests on, or is recorded as unmeasured. An
+            agent cannot return a finding without one.</dd>
         </div>
         <div class="band-item" data-reveal="2">
           <dt>Record</dt>
-          <dd>Every reviewed output returns a timestamped, attributable audit record</dd>
+          <dd>Every result is timestamped and attributable to the agent and version that produced
+            it, and says whether a model or a rule produced it.</dd>
         </div>
         <div class="band-item" data-reveal="3">
           <dt>Privacy</dt>
-          <dd>HIPAA-aligned architecture, BAA available, PHI minimised by default</dd>
+          <dd>Tenant isolation enforced in the database, PHI minimised by default. No BAA has been
+            executed and no compliance audit has been completed.</dd>
         </div>
       </dl>
     </div>

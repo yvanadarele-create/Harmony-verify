@@ -1282,6 +1282,16 @@ html[data-nav-locked] .nav {
   background: var(--navy-mid);
 }
 
+/* Frames the band as a standard the platform holds itself to, rather than a
+   description of a service already running at scale. */
+.band-lead {
+  max-width: 62ch;
+  margin: 0 0 1.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
 .band-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

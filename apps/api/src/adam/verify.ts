@@ -14,7 +14,15 @@
  */
 
 import { readProvenance } from "./detectors/provenance.ts";
-import { DETECTOR_VERSION, type ContentKind, type Outcome, type Signal, type VerificationResult } from "./types.ts";
+import {
+  DETECTOR_VERSION,
+  type Confidence,
+  type ContentKind,
+  type Outcome,
+  type Signal,
+  type SignalStrength,
+  type VerificationResult,
+} from "./types.ts";
 
 const LIMITS: readonly string[] = [
   "This does not establish who created the content.",
@@ -30,6 +38,75 @@ function decide(signals: readonly Signal[]): Outcome {
   // Something was read, and none of it pointed anywhere.
   if (signals.length > 0) return "no-indicators-found";
   return "insufficient-evidence";
+}
+
+/**
+ * How much weight the verdict can carry, and why.
+ *
+ * Deliberately a word and not a percentage. A percentage would imply a
+ * measured error rate across a labelled corpus, and no such corpus has been
+ * run against this detector — quoting "87% confident" would be inventing the
+ * one number a reader would most rely on.
+ *
+ * It is a function of the signals, so the same file always produces the same
+ * confidence, and `basis` says in one sentence what produced it so a reader
+ * can disagree with the reasoning rather than only with the word.
+ *
+ * Note the asymmetry, which is the point: a conclusive marker gives high
+ * confidence that something WAS generated, but finding nothing never gives
+ * high confidence that it was not. Absence of a marker is not evidence of
+ * authenticity, and the confidence has to reflect that or it would quietly
+ * turn a silence into a reassurance.
+ */
+export function confidenceFor(
+  outcome: Outcome,
+  signals: readonly { readonly direction: Signal["direction"]; readonly strength: SignalStrength }[],
+): Confidence {
+  const toward = signals.filter((s) => s.direction === "toward");
+
+  if (outcome === "evidence-of-generation") {
+    const conclusive = toward.filter((s) => s.strength === "conclusive").length;
+    if (conclusive > 0) {
+      return {
+        level: "high",
+        basis:
+          `${conclusive} marker(s) in the file state outright that a machine produced it. ` +
+          "That is a declaration read from the file, not an inference about the pixels.",
+      };
+    }
+    return {
+      level: "moderate",
+      basis:
+        `${toward.length} indicator(s) point toward generation without any of them being ` +
+        "conclusive on its own.",
+    };
+  }
+
+  if (outcome === "possible-indicators") {
+    return {
+      level: "low",
+      basis:
+        "Only weak indicators were found. They are consistent with generation and also with " +
+        "ordinary editing, so they do not separate the two.",
+    };
+  }
+
+  if (outcome === "no-indicators-found") {
+    return {
+      // Never higher than low. The checks read what the file declares about
+      // itself, and a re-encoded or screenshotted file declares nothing, so
+      // finding nothing is weak evidence of anything at all.
+      level: "low",
+      basis:
+        `${signals.length} check(s) ran and none pointed toward generation — which is weak ` +
+        "evidence, for the reason given above.",
+    };
+  }
+
+  return {
+    level: "none",
+    basis: "Nothing could be read from the file, so there is no basis for any confidence.",
+  };
 }
 
 function describe(outcome: Outcome, signals: readonly Signal[]): string {
@@ -69,6 +146,7 @@ export function verifyImage(bytes: Buffer): VerificationResult {
     return {
       kind: "image",
       outcome: "insufficient-evidence",
+      confidence: confidenceFor("insufficient-evidence", []),
       summary:
         "Adam could not open this file as an image, so none of its checks ran. " +
         "JPEG, PNG and WebP are the formats it can currently read.",
@@ -83,6 +161,7 @@ export function verifyImage(bytes: Buffer): VerificationResult {
   return {
     kind: "image",
     outcome,
+    confidence: confidenceFor(outcome, reading.signals),
     summary: describe(outcome, reading.signals),
     signals: reading.signals,
     notChecked: reading.notChecked,
@@ -103,6 +182,7 @@ export function notYetSupported(kind: ContentKind, reason: string): Verification
   return {
     kind,
     outcome: "insufficient-evidence",
+    confidence: confidenceFor("insufficient-evidence", []),
     summary: `Adam cannot verify ${kind} yet. ${reason}`,
     signals: [],
     notChecked: [{ check: `${kind} analysis`, reason }],

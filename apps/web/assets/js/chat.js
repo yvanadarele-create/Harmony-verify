@@ -81,18 +81,18 @@
     wrap.innerHTML =
       '<div class="chat-head">' +
       BUBBLE +
-      "<div><h2>" + t("chat.title", "Chat with the team") + "</h2>" +
+      "<div><h2>" + t("chat.title", "Message the founder") + "</h2>" +
       '<p class="chat-status" data-state="' +
       (live ? "online" : "offline") +
       '"><i></i>' +
-      (live ? t("chat.online", "Someone is here") : t("chat.offline", "Outside working hours")) +
+      (live ? t("chat.online", "Usually answered the same day") : t("chat.offline", "Outside working hours")) +
       "</p></div>" +
       '<button class="assist-close" type="button" aria-label="' + t("chat.close", "Close chat") + '">&times;</button>' +
       "</div>" +
       '<div class="chat-body">' +
       (live
         ? "<p>" +
-          t("chat.live", "A colleague picks these up during the working day. Tell us what you are trying to do and what is in the way — the more concrete, the faster this goes.") +
+          t("chat.live", "This goes to Yvana directly \u2014 there is no support desk behind it. Tell her what you are trying to do and what is in the way; the more concrete, the faster this goes.") +
           "</p>"
         : "<p>" +
           t("chat.away", "Nobody is at the desk right now. Send it anyway and it will be waiting") +

@@ -118,16 +118,33 @@
         <div class="hv-cats" id="adam-cats" role="group" aria-label="What kind of content"></div>
 
         <div style="margin-top:1rem" id="adam-drop">
-          <label class="hv-field" for="adam-file" style="cursor:pointer">
-            <span aria-hidden="true" style="flex:0 0 auto;display:grid;place-items:center">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.4 11.1 12.3 20a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.4"/></svg>
-            </span>
-            <input type="file" id="adam-file" accept="image/png,image/jpeg,image/webp" class="hv-sr">
-            <span id="adam-filename" style="flex:1 1 auto;color:var(--hv-ink-3);font-size:.9375rem">
-              Choose an image to verify — JPEG, PNG or WebP
-            </span>
-          </label>
+          <!-- File input: images, audio, video -->
+          <div data-input="file">
+            <label class="hv-field" for="adam-file" style="cursor:pointer">
+              <span aria-hidden="true" style="flex:0 0 auto;display:grid;place-items:center">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.4 11.1 12.3 20a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.4"/></svg>
+              </span>
+              <input type="file" id="adam-file" accept="image/png,image/jpeg,image/webp" class="hv-sr">
+              <span id="adam-filename" style="flex:1 1 auto;color:var(--hv-ink-3);font-size:.9375rem">
+                Choose an image to verify — JPEG, PNG or WebP
+              </span>
+            </label>
+          </div>
+
+          <!-- Statement input: the claim, and optionally where it came from -->
+          <div data-input="text" hidden>
+            <label class="hv-sr" for="adam-claim">The statement to check</label>
+            <textarea id="adam-claim" class="hv-field" rows="3"
+                      style="display:block;width:100%;resize:vertical;font:inherit;font-size:.9375rem"
+                      placeholder="Paste the statement you want checked."></textarea>
+            <label class="hv-sr" for="adam-url">Source URL (optional)</label>
+            <input type="url" id="adam-url" class="hv-field" inputmode="url"
+                   style="display:block;width:100%;margin-top:.5rem;font:inherit;font-size:.9375rem"
+                   placeholder="https://… where you saw it (optional)">
+          </div>
+
           <button class="hv-btn hv-btn--gold" id="adam-go" style="margin-top:.75rem" disabled>Vérifier</button>
+          <p id="adam-why-disabled" class="hv-note" style="margin-top:.6rem;display:none"></p>
         </div>
 
         <div id="adam-out" aria-live="polite"></div>
