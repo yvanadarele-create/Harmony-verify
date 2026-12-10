@@ -190,3 +190,34 @@ describe("the site does not promise clinical review it cannot deliver", () => {
     }
   });
 });
+
+describe("the API does not hand a customer a mock result unlabelled", () => {
+  /**
+   * Found in the final validation sweep, not by a test: GET
+   * /v1/evaluations/{id}/result returned an overall score of 77.77 with
+   * nothing in the response saying a simulated provider produced it. The
+   * dashboard knew; a customer calling the API did not, which is the precise
+   * shape of presenting a mock result as a real one.
+   *
+   * This reads the serialiser rather than the live route so it runs without
+   * a database, and fails if the field is dropped again.
+   */
+  const repo = readFileSync(
+    fileURLToPath(new URL("../src/db/repositories.ts", import.meta.url)),
+    "utf8",
+  );
+
+  test("findResult returns the execution mode beside the score", () => {
+    const start = repo.indexOf("export async function findResult");
+    assert.notEqual(start, -1, "findResult not found");
+    const body = repo.slice(start, start + 4000);
+    assert.match(
+      body,
+      /executionMode:\s*r\["execution_mode"\]/,
+      "the result serialiser drops execution_mode, so a caller cannot tell a mock score from a real one",
+    );
+    // The score and the mode must travel together: a response carrying one
+    // without the other is the thing this guards against.
+    assert.match(body, /overallScore:/);
+  });
+});

@@ -717,6 +717,7 @@ export async function findResult(tx: OrgScope, evaluationId: string) {
     overallWithheldReason: (r["overall_withheld_reason"] as string | null) ?? null,
     requiresHumanReview: r["requires_human_review"] as boolean,
     humanReviewReasons: (r["human_review_reasons"] as string[]) ?? [],
+    executionMode: r["execution_mode"] as "mock" | "deterministic" | "real_provider",
     evaluatorProvider: r["evaluator_provider"] as string,
     evaluatorModel: r["evaluator_model"] as string,
     evaluatorModelVersion: (r["evaluator_model_version"] as string | null) ?? null,
