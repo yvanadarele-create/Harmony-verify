@@ -331,6 +331,61 @@ describeDb("Adam API against PostgreSQL", () => {
       assert.equal(res.body.data.verification.outcome, "insufficient-evidence");
     });
 
+    /**
+     * The statement verdict was written to the database and never read back
+     * out, for two weeks. `POST /v1/adam/statements` returned a paragraph of
+     * English and no machine-readable answer, so a customer integrating the
+     * endpoint had to parse prose to learn what Adam concluded — and the
+     * statement endpoint is the one in the cheapest plan, so it is the one
+     * most people will call first.
+     *
+     * The three assertions are the whole contract: a statement carries a
+     * verdict from the fixed set, it carries no media outcome, and it comes
+     * back with a confidence rather than a silent null.
+     */
+    test("a completed statement returns a machine-readable verdict", async () => {
+      const { cookie } = await register();
+      const res = await fetch(`${base}/v1/adam/statements`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ statement: "The Eiffel Tower was completed in 1889." }),
+      });
+      const body = (await res.json()) as any;
+      assert.equal(res.status, 201, JSON.stringify(body));
+      const v = body.data.verification;
+      assert.equal(v.kind, "statement");
+      assert.ok(
+        ["supported", "contradicted", "misleading", "unverified"].includes(v.statementVerdict),
+        `statementVerdict was ${JSON.stringify(v.statementVerdict)}, not one of the four verdicts`,
+      );
+      assert.equal(v.outcome, null, "a statement must not carry a media outcome");
+      assert.ok(v.confidence, "a completed statement reports a confidence");
+      assert.ok(v.confidence.basis.length > 0, "a confidence level without a basis is a number nobody can check");
+      // No source was supplied, so nothing was established and the basis must
+      // not describe a fetch that never happened.
+      assert.equal(v.confidence.level, "none");
+      assert.doesNotMatch(
+        v.confidence.basis,
+        /source was reached/i,
+        "a statement with no source claimed its source had been reached",
+      );
+    });
+
+    test("a statement keeps its verdict when fetched again", async () => {
+      const { cookie } = await register();
+      const created = await fetch(`${base}/v1/adam/statements`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ statement: "Paris is the capital of France." }),
+      });
+      const body = (await created.json()) as any;
+      const id = body.data.verification.id as string;
+      const again = await get(`/v1/adam/verifications/${id}`, cookie);
+      assert.equal(again.status, 200);
+      assert.equal(again.body.data.verification.statementVerdict, body.data.verification.statementVerdict);
+      assert.equal(again.body.data.verification.outcome, null);
+    });
+
     test("an unknown media type is a bad request, not a guess", async () => {
       const { cookie } = await register();
       const res = await upload(cookie, Buffer.from("x"), { type: "application/octet-stream" });

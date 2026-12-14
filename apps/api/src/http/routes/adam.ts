@@ -545,13 +545,16 @@ function shape(row: VerificationRow, signals: readonly SignalRow[] | null) {
     kind: row.kind,
     status: row.status,
     outcome: row.outcome,
+    // A statement gets a verdict, not an outcome; media gets the reverse. The
+    // database refuses a row carrying both, so exactly one of these two fields
+    // is populated and a client can branch on `kind` without guessing.
+    statementVerdict: row.statementVerdict,
     // Derived from the stored signals rather than stored itself, so a change
     // to how confidence is reasoned about applies to past verifications too
     // instead of leaving a column of figures computed by an older rule.
     // Null in the list view, where signals are not loaded: a confidence
     // computed from signals nobody fetched would be a guess.
-    confidence:
-      signals === null || row.outcome === null ? null : confidenceFor(row.outcome, signals),
+    confidence: confidenceOf(row, signals),
     summary: row.summary,
     signals,
     signalCount: signals === null ? null : signals.length,
@@ -579,6 +582,50 @@ function shape(row: VerificationRow, signals: readonly SignalRow[] | null) {
     contentErasedAt: row.contentDeletedAt,
     contentErasedReason: row.contentDeletedReason,
   };
+}
+
+/**
+ * Confidence for either kind of row, from stored signals.
+ *
+ * Statements do not go through `confidenceFor`, which reasons about signals
+ * pointing toward or away from a media outcome. The rule here is the same one
+ * `statementConfidence` applies at verification time, re-derived from what was
+ * stored: a verdict of `misleading` means the page was read and the claim's
+ * terms were largely absent; an unreachable source establishes nothing either
+ * way; anything else was assessed but not read for meaning.
+ */
+function confidenceOf(row: VerificationRow, signals: readonly SignalRow[] | null) {
+  if (signals === null) return null;
+  if (row.kind === "statement") {
+    if (row.statementVerdict === null) return null;
+    if (row.statementVerdict === "misleading") {
+      return {
+        level: "moderate" as const,
+        basis:
+          "The source was fetched and its text measured against the claim's distinctive terms. " +
+          "Most of them do not appear on the page.",
+      };
+    }
+    // `low` is earned, not assumed: it means a source was actually fetched.
+    // Falling through to it unless the source was explicitly unreachable gave
+    // a statement submitted with NO source the basis "the source was reached
+    // and assessed", which described a fetch that never happened.
+    if (!signals.some((s) => s.code === "statement.source.reachable")) {
+      return {
+        level: "none" as const,
+        basis: signals.some((s) => s.code === "statement.source.unreachable")
+          ? "The source could not be read, so nothing was established either way."
+          : "No source was read, so nothing was established either way.",
+      };
+    }
+    return {
+      level: "low" as const,
+      basis:
+        "The source was reached and assessed for date, attribution and topic, but was not read " +
+        "for meaning, so whether it supports the claim is still open.",
+    };
+  }
+  return row.outcome === null ? null : confidenceFor(row.outcome, signals);
 }
 
 function verificationId(raw: string | undefined): string {

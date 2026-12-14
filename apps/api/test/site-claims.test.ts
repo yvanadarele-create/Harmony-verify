@@ -142,11 +142,20 @@ describe("the site does not advertise what Adam cannot do", () => {
           // do" heading, one asking "whether Adam can identify a speaker".
           //
           // The sentence holding the match, and the one before it, are what
-          // decide whether this is an assertion or a denial of one.
-          const head = text.slice(0, m.index ?? 0);
-          const sentences = head.split(/(?<=[.!?])\s+/);
-          const current = sentences[sentences.length - 1] ?? "";
-          const previous = sentences[sentences.length - 2] ?? "";
+          // decide whether this is an assertion or a denial of one. The
+          // sentence is taken whole — both sides of the match, not just the
+          // text leading up to it. Reading backwards only, the guard flagged
+          // a status table whose row heading reads "Identifying who is
+          // speaking" and whose very next cell says Adam never does it: the
+          // denial sat after the match, so the guard could not see it.
+          const at = m.index ?? 0;
+          const before = text.slice(0, at).split(/(?<=[.!?])\s+/);
+          const afterText = text.slice(at);
+          const endsAt = /[.!?](\s|$)/.exec(afterText);
+          const current =
+            (before[before.length - 1] ?? "") +
+            afterText.slice(0, endsAt ? endsAt.index + 1 : afterText.length);
+          const previous = before[before.length - 2] ?? "";
           const context = `${previous} ${current}`.toLowerCase();
           const DENIED = /\b(not|never|cannot|can'?t|without|no|whether|does adam|can adam|refuses?)\b/;
           if (DENIED.test(context)) continue;

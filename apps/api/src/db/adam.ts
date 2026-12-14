@@ -1,5 +1,6 @@
 import type { OrgScope, Queryable } from "./pool.ts";
 import type { ContentKind, NotChecked, Outcome, Signal, VerificationResult } from "../adam/types.ts";
+import type { StatementVerdict } from "../adam/detectors/statement.ts";
 
 /**
  * Every statement Adam runs.
@@ -31,6 +32,16 @@ export interface VerificationRow {
   pixelWidth: number | null;
   pixelHeight: number | null;
   outcome: Outcome | null;
+  /**
+   * A statement's answer. Null on media rows, and `outcome` is null on
+   * statement rows — the database enforces that one of the two is set, never
+   * both (migration 024, `verdict_matches_the_kind`).
+   *
+   * This was written at completion and never read back for two weeks: the
+   * statement endpoint returned prose and no machine-readable answer, so a
+   * customer calling the API could not act on it without parsing English.
+   */
+  statementVerdict: StatementVerdict | null;
   summary: string | null;
   limits: readonly string[];
   notChecked: readonly NotChecked[];
@@ -377,6 +388,7 @@ function toVerificationRow(r: Record<string, unknown>): VerificationRow {
     pixelWidth: (r["pixel_width"] as number | null) ?? null,
     pixelHeight: (r["pixel_height"] as number | null) ?? null,
     outcome: (r["outcome"] as Outcome | null) ?? null,
+    statementVerdict: (r["statement_verdict"] as StatementVerdict | null) ?? null,
     summary: (r["summary"] as string | null) ?? null,
     limits: (r["limits"] as readonly string[] | null) ?? [],
     notChecked: (r["not_checked"] as readonly NotChecked[] | null) ?? [],
