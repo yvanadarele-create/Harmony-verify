@@ -319,8 +319,24 @@ for (const page of pages) {
  * is a sitemap of redirects. Neither fault is visible in a browser, and both
  * present as "your sitemap is wrong" with no indication of why. */
 const sitemapPath = join(webRoot, "sitemap.xml");
-const vercelPath = resolve(webRoot, "../../vercel.json");
-const cleanUrls = existsSync(vercelPath)
+/* Walk up from the site root looking for the vercel.json that governs it.
+   A fixed "../../vercel.json" assumed this repository's layout, so the same
+   checker run against a site that sits at the root of its own repository
+   found no config, read cleanUrls as false, and then failed a sitemap of
+   extensionless URLs that was in fact correct. */
+const findVercelConfig = (from) => {
+  let dir = from;
+  for (let i = 0; i < 5; i++) {
+    const candidate = join(dir, "vercel.json");
+    if (existsSync(candidate)) return candidate;
+    const up = dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return null;
+};
+const vercelPath = findVercelConfig(webRoot);
+const cleanUrls = vercelPath
   ? JSON.parse(readFileSync(vercelPath, "utf8")).cleanUrls === true
   : false;
 

@@ -18,11 +18,31 @@
  *    cannot mistake a thing being built for a thing that is finished.
  */
 
+/**
+ * The site's own address, used for canonical tags, the sitemap and Open Graph.
+ *
+ * Order matters, and the reason is not cosmetic. A canonical tag naming a
+ * domain someone else owns tells a search engine that the real version of
+ * this page lives over there — which would bury her own site rather than
+ * rank it. So the placeholder is the LAST resort, not the first:
+ *
+ *   1. SITE_URL, once a real domain is bought and set.
+ *   2. The Vercel production domain, which Vercel supplies at build time.
+ *   3. The per-deployment Vercel URL, for previews.
+ *   4. The placeholder, which only applies to a local build.
+ *
+ * One command overrides all of it:
+ *   SITE_URL=https://example.com node build.mjs
+ */
+const deployedUrl = () => {
+  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (production) return `https://${production}`;
+  const deployment = process.env.VERCEL_URL;
+  return deployment ? `https://${deployment}` : null;
+};
+
 export const site = {
-  // Placeholder domain, confirmed with Yvana. One command rewrites every
-  // absolute URL when the real one is chosen:
-  //   SITE_URL=https://example.com node apps/yvana/build.mjs
-  url: process.env.SITE_URL || "https://yvana.com",
+  url: process.env.SITE_URL || deployedUrl() || "https://yvana.com",
   name: "Affriee Darele Yvana",
   shortName: "Affriee Darele Yvana",
   role: "Founder. Entrepreneur. Technology Builder.",
