@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
-<title>Pricing — Harmony Verify</title>
-<meta name="description" content="Clinical verification priced per case — specialty, complexity and clinical risk set the price. Model your own case mix with the live pricing simulator.">
+<title>Pricing — Harmony Verify and Adam</title>
+<meta name="description" content="Harmony Verify is priced per case — model it with the live calculator. Adam is a plan: $10 images and statements, $15 adds video, $25 adds audio.">
 <link rel="canonical" href="https://harmonyverify.org/fr/pricing">
 <link rel="alternate" hreflang="en" href="https://harmonyverify.org/fr/pricing">
 <link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/fr/pricing">
@@ -65,6 +65,14 @@
       "acceptedAnswer": {
         "@type": "Answer",
         "text": "Per case, from three inputs: the specialty, how complex the case is, and how much harm a wrong answer could cause. A low-risk general medicine note and a high-risk oncology recommendation are not the same piece of clinical work, so they are not priced the same way. Batches earn a ten per cent volume discount."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What does Adam cost?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Adam has four plans. $10 a month covers image and statement verification. $15 a month adds video. $25 a month adds audio, so all four categories are included. Enterprise is priced on agreement for organisations verifying potentially misleading or manipulated content at volume. Each plan will include a fixed monthly number of verifications; that number is not yet set."
       }
     },
     {
@@ -148,97 +156,18 @@
   <section class="page-head field">
     <div class="wrap">
       <p class="crumbs"><a href="index.html">Home</a> <span aria-hidden="true">/</span> Pricing</p>
-      <h1>Priced per case, because cases are not alike.</h1>
+      <h1>Two products, two ways of paying.</h1>
       <p class="lede">
-        A low-risk general medicine note and a high-risk oncology recommendation are not the same
-        piece of clinical work, and pricing them the same way would mean overcharging for one and
-        under-resourcing the other. Three things set the price: the specialty, how complex the case
-        is, and how much harm a wrong answer could do.
+        <b>Harmony Verify</b> has no price list. Clinical verification is priced per case, because a
+        low-risk general medicine note and a high-risk oncology recommendation are not the same piece
+        of work — the specialty, the complexity and the clinical risk set the number, and the
+        calculator below runs the same engine that writes the invoice.
       </p>
-    </div>
-  </section>
-
-  <!-- Plans -->
-  <section class="section field" id="plans">
-    <div class="wrap">
-      <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Plans</p>
-        <h2>Three ways to buy.</h2>
-        <p>
-          The starting figures below are the real floors from the pricing engine, not rounded
-          marketing numbers. What you actually pay depends on your case mix — model it in the
-          simulator underneath.
-        </p>
-      </div>
-
-      <div class="tiers" data-tiers data-reveal="1">
-        <article class="tier">
-          <h3>Pay per review</h3>
-          <p>
-            For teams that need occasional verification. Final price depends on specialty, case
-            complexity and clinical risk.
-          </p>
-          <p class="tier-price">
-            <b data-tier-price="review">From $10</b>
-            <span>per review</span>
-          </p>
-          <ul class="tier-list">
-            <li>One AI output reviewed by a matched, licensed clinician</li>
-            <li>Assessment across all six rubric dimensions</li>
-            <li>Corrections with their sources cited</li>
-            <li>Signed report as PDF or Word</li>
-            <li>Volume discount on batches</li>
-            <li>No minimum, no seat licence, no annual commitment</li>
-          </ul>
-          <a class="btn btn--ghost" href="request-verification.html">Start now</a>
-        </article>
-
-        <article class="tier">
-          <span class="tier-badge">En développement</span>
-          <h3>Continuous monitoring</h3>
-          <p>
-            Scheduled re-evaluation of a deployed system, so a change in its behaviour shows up
-            without someone remembering to look. We are building this on top of the evaluation
-            engine rather than as a separate service.
-          </p>
-          <p class="tier-price">
-            <b>Not yet available</b>
-            <span>no price set</span>
-          </p>
-          <ul class="tier-list">
-            <li>It is not running today and cannot be bought today</li>
-            <li>Pricing will be set once we have measured what an evaluation actually costs</li>
-            <li>It will re-use evaluations from your plan rather than carry a separate fee</li>
-          </ul>
-          <a class="btn btn--ghost" href="contact.html">Tell us if you need it</a>
-        </article>
-
-        <article class="tier">
-          <h3>Enterprise</h3>
-          <p>
-            For organisations verifying at scale, or with obligations that need a written agreement
-            behind them.
-          </p>
-          <p class="tier-price">
-            <b>Custom</b>
-            <span>talk to us</span>
-          </p>
-          <ul class="tier-list">
-            <li>Custom rubrics for your clinical surface</li>
-            <li>Named reviewer panel</li>
-            <li>SLAs with agreed remedies</li>
-            <li>API integration and dedicated support</li>
-            <li>Evaluation dataset licensing</li>
-            <li>Reviewer jurisdiction restrictions where you need them</li>
-          </ul>
-          <a class="btn btn--ghost" href="contact.html" data-book-demo>Réserver une démo</a>
-        </article>
-      </div>
-
-      <p class="form-note grid-note" data-reveal="2">
-        Every plan runs the full seven-dimension rubric and returns a signed, timestamped record
-        you can hand to a governance committee. Expert clinical review is built and not yet live:
-        no clinician has completed verification, so no plan includes it today.
+      <p class="lede">
+        <b>Adam</b> is a plan. Four of them, and the price is on the page.
+      </p>
+      <p class="form-note">
+        <a href="#adam-plans">Skip to Adam's plans</a>
       </p>
     </div>
   </section>
@@ -389,6 +318,109 @@
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- Adam plans -->
+  <section class="section field" id="adam-plans">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Adam</p>
+        <h2>Four plans, and the price is on the page.</h2>
+        <p>
+          Adam reads four kinds of content — images, written statements, video and audio — and
+          reports what the evidence supports, including when it supports nothing. Each plan adds a
+          category to the one before it. Every plan returns the same kind of answer: named signals,
+          where in the file each was found, and an explicit list of what was not checked.
+        </p>
+      </div>
+
+      <div class="tiers" data-reveal="1">
+        <article class="tier">
+          <h3>Images and statements</h3>
+          <p>
+            For photographs and written claims — the two categories most people actually need
+            checked.
+          </p>
+          <p class="tier-price">
+            <b>$10</b>
+            <span>per month</span>
+          </p>
+          <ul class="tier-list">
+            <li>Image verification: provenance, C2PA, declared generators, container evidence</li>
+            <li>Statement verification: the cited source fetched, assessed and reported on</li>
+            <li>Every signal carries the locator it was read from</li>
+            <li>Every answer lists what Adam did not check, and why</li>
+          </ul>
+          <a class="btn btn--ghost" href="contact.html">Ask about this plan</a>
+        </article>
+
+        <article class="tier">
+          <h3>Adds video</h3>
+          <p>
+            Everything above, plus moving pictures: the container, its streams and any audio track
+            inside it.
+          </p>
+          <p class="tier-price">
+            <b>$15</b>
+            <span>per month</span>
+          </p>
+          <ul class="tier-list">
+            <li>Everything in the $10 plan</li>
+            <li>Video verification: declared generators, provenance markers, stream inconsistencies</li>
+            <li>A missing audio track is reported as a weak signal, with its confounders named</li>
+            <li>Any audio inside the video is measured too</li>
+          </ul>
+          <a class="btn btn--ghost" href="contact.html">Ask about this plan</a>
+        </article>
+
+        <article class="tier">
+          <h3>Everything Adam reads</h3>
+          <p>
+            All four categories. For newsrooms, investigators and anyone whose work depends on
+            knowing what a recording is.
+          </p>
+          <p class="tier-price">
+            <b>$25</b>
+            <span>per month</span>
+          </p>
+          <ul class="tier-list">
+            <li>Everything in the $15 plan</li>
+            <li>Audio verification: spectral ceiling, noise floor, synthesis-shaped containers</li>
+            <li>Adam does not claim to identify a speaker, and says so in every audio result</li>
+            <li>Priority support</li>
+          </ul>
+          <a class="btn btn--ghost" href="contact.html">Ask about this plan</a>
+        </article>
+
+        <article class="tier">
+          <h3>Enterprise</h3>
+          <p>
+            For organisations that verify potentially misleading or manipulated content as part of
+            their work, at volume, under an agreement.
+          </p>
+          <p class="tier-price">
+            <b>Custom</b>
+            <span>talk to us</span>
+          </p>
+          <ul class="tier-list">
+            <li>All four categories, at agreed volume</li>
+            <li>API access with scoped credentials</li>
+            <li>Retention and jurisdiction terms in writing</li>
+            <li>A named contact rather than a queue</li>
+          </ul>
+          <a class="btn btn--ghost" href="contact.html" data-book-demo>Talk to us</a>
+        </article>
+      </div>
+
+      <p class="form-note grid-note" data-reveal="2">
+        <b>Two things these cards do not yet say, because the answers are not decided.</b>
+        Each plan will include a fixed number of verifications per month; that number is not set,
+        and a figure invented here would be the first thing a customer quoted back. And subscription
+        billing is not built — the platform's payment code prices Harmony Verify cases, not Adam
+        plans — so a plan is arranged by writing to us rather than by clicking a button that does
+        nothing.
+      </p>
     </div>
   </section>
 

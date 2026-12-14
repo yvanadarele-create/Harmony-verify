@@ -15,32 +15,6 @@
   if (!window.HarmonyPrices) return;
   var PRICES = window.HarmonyPrices;
 
-  /* --- Plan cards -------------------------------------------------------- */
-
-  /**
-   * The "From $10" headline figure is read out of the same generated table the
-   * simulator uses, rather than typed into the HTML.
-   *
-   * A tier card claiming a floor the engine does not actually charge is the most
-   * embarrassing kind of pricing bug — it is the first number a customer reads
-   * and the last one anybody thinks to check. Deriving it means the card cannot
-   * disagree with the calculator sitting directly underneath it.
-   */
-  var tiers = document.querySelector("[data-tiers]");
-  if (tiers) {
-    var cheapest = Object.keys(PRICES.perReview).reduce(function (min, key) {
-      var price = PRICES.perReview[key].price;
-      return price < min ? price : min;
-    }, Infinity);
-
-    var whole = function (cents) {
-      return "$" + Math.round(cents / 100).toLocaleString("en-US");
-    };
-
-    var reviewEl = tiers.querySelector('[data-tier-price="review"]');
-    if (reviewEl && Number.isFinite(cheapest)) reviewEl.textContent = "From " + whole(cheapest);
-  }
-
   /* --- Simulator --------------------------------------------------------- */
 
   var root = document.querySelector("[data-sim]");
