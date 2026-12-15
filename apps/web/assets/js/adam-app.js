@@ -37,6 +37,10 @@
     return claimBox ? claimBox.value.trim() : "";
   }
   var chosenFile = null;
+  /* Module scope, not inside the capabilities callback: the file-input
+     handler below reads it too, and a `var` in the callback left it
+     undefined there. */
+  var byKind = {};
 
   function esc(s) {
     return String(s === null || s === undefined ? "" : s)
@@ -63,6 +67,32 @@
   };
   var LABELS = { image: "Image", video: "Video", audio: "Audio", statement: "Statement" };
 
+  /* The file prompt is derived from the media types the API says it accepts,
+     so it cannot drift from the backend the way a hardcoded one did: every
+     category used to read "Choose an image to verify", and the picker only
+     offered images, whichever category was selected. */
+  var EXT = {
+    "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP",
+    "video/mp4": "MP4", "video/quicktime": "MOV", "video/webm": "WebM",
+    "video/x-matroska": "MKV",
+    "audio/mpeg": "MP3", "audio/wav": "WAV", "audio/x-wav": "WAV",
+    "audio/mp4": "M4A", "audio/ogg": "OGG", "audio/flac": "FLAC",
+  };
+
+  function filePrompt(kind, types) {
+    var names = [];
+    (types || []).forEach(function (t) {
+      var n = EXT[t];
+      if (n && names.indexOf(n) === -1) names.push(n);
+    });
+    var noun = kind === "audio" ? "audio file" : (LABELS[kind] || kind).toLowerCase();
+    var article = "aeiou".indexOf(noun.charAt(0)) === -1 ? "a " : "an ";
+    if (names.length === 0) return "Choose " + article + noun + " to verify";
+    var last = names.pop();
+    var list = names.length ? names.join(", ") + " or " + last : last;
+    return "Choose " + article + noun + " to verify — " + list;
+  }
+
   /* --------------------------------------------------- what Adam can do */
 
   API.adam.capabilities().then(function (c) {
@@ -79,7 +109,7 @@
         "<small>" + (on ? "Available" : "Not built yet") + "</small></button>";
     }).join("");
 
-    var byKind = {};
+    byKind = {};
     (c.modalities || []).forEach(function (m) { byKind[m.kind] = m; });
 
     /**
@@ -104,6 +134,16 @@
 
       var m = byKind[kind] || {};
       var supported = !!m.supported;
+
+      if (!wantsText) {
+        // A file chosen for one category must not survive a switch to
+        // another: picking an image, then selecting Video, then verifying
+        // would have submitted the image as a video.
+        chosenFile = null;
+        fileInput.value = "";
+        fileInput.accept = (m.acceptedMediaTypes || []).join(",");
+        fileLabel.textContent = filePrompt(kind, m.acceptedMediaTypes);
+      }
 
       if (!supported) {
         go.disabled = true;
@@ -158,7 +198,7 @@
   fileInput.addEventListener("change", function () {
     chosenFile = fileInput.files && fileInput.files[0];
     if (!chosenFile) {
-      fileLabel.textContent = "Choose an image to verify — JPEG, PNG or WebP";
+      fileLabel.textContent = filePrompt(picked, (byKind[picked] || {}).acceptedMediaTypes);
       go.disabled = true;
       return;
     }
