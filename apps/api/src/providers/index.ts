@@ -73,6 +73,59 @@ export class ProviderAttemptsExhausted extends Error {
   }
 }
 
+/**
+ * A provider built from a customer's own credential.
+ *
+ * The key arrives as an argument and is never read from configuration here,
+ * which is the whole point: this function cannot accidentally fall back to
+ * the platform's key if a customer's is missing. A caller with no credential
+ * gets no provider and has to decide what that means.
+ *
+ * The plaintext key goes into the adapter and is not retained by anything
+ * this function returns.
+ */
+export function createProviderForCredential(
+  credential: { provider: "anthropic" | "openai"; model: string; apiKey: string },
+  config: Config,
+): CompletionProvider {
+  switch (credential.provider) {
+    case "anthropic":
+      return createAnthropicProvider({
+        apiKey: credential.apiKey,
+        model: credential.model,
+        baseUrl: config.ai.anthropicBaseUrl,
+      });
+    case "openai":
+      return createOpenAiProvider({
+        apiKey: credential.apiKey,
+        model: credential.model,
+        baseUrl: config.ai.openaiBaseUrl,
+      });
+    default: {
+      const exhaustive: never = credential.provider;
+      throw new Error(`Unhandled provider ${String(exhaustive)}`);
+    }
+  }
+}
+
+/**
+ * Thrown when an organization has no usable credential and the platform has
+ * no key of its own to fall back to.
+ *
+ * A distinct error rather than a generic one because the remedy is a
+ * customer action — add a key — not an operator action, and the interface
+ * needs to be able to tell those apart.
+ */
+export class NoCredentialForOrganization extends Error {
+  constructor() {
+    super(
+      "This organization has no model-provider credential configured, and this deployment has no " +
+        "key of its own. Add one under provider credentials to run evaluations.",
+    );
+    this.name = "NoCredentialForOrganization";
+  }
+}
+
 export interface ResilienceOptions {
   /** Deadline for one attempt. */
   timeoutMs: number;

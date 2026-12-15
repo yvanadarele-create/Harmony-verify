@@ -1,0 +1,123 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+
+import { createKeyRing, seal, open, lastFour, SecretBoxError } from "../src/lib/secret-box.ts";
+
+const k = (n: number) => ({ version: n, base64: randomBytes(32).toString("base64") });
+const ORG_A = "11111111-1111-1111-1111-111111111111";
+const ORG_B = "22222222-2222-2222-2222-222222222222";
+const KEY = "sk-ant-api03-REAL-LOOKING-SECRET-VALUE-xyz9";
+
+describe("sealing a provider credential", () => {
+  test("a sealed secret opens back to itself", () => {
+    const ring = createKeyRing([k(1)]);
+    assert.equal(open(seal(KEY, ORG_A, ring), ORG_A, ring), KEY);
+  });
+
+  test("the ciphertext does not contain the plaintext", () => {
+    const ring = createKeyRing([k(1)]);
+    const sealed = seal(KEY, ORG_A, ring);
+    assert.ok(!sealed.ciphertext.toString("utf8").includes("sk-ant"));
+    assert.ok(!sealed.ciphertext.toString("latin1").includes("SECRET"));
+  });
+
+  test("sealing the same secret twice gives different ciphertext", () => {
+    // A fresh nonce each time. Equal ciphertexts would leak that two
+    // organizations had pasted the same key.
+    const ring = createKeyRing([k(1)]);
+    const a = seal(KEY, ORG_A, ring);
+    const b = seal(KEY, ORG_A, ring);
+    assert.notDeepEqual(a.ciphertext, b.ciphertext);
+    assert.notDeepEqual(a.iv, b.iv);
+  });
+
+  /**
+   * The guard this module exists for. If row-level security is ever
+   * misapplied, a row read in the wrong tenant's context must not decrypt
+   * into a working credential — it must fail.
+   */
+  test("a credential sealed for one organization cannot be opened by another", () => {
+    const ring = createKeyRing([k(1)]);
+    const sealed = seal(KEY, ORG_A, ring);
+    assert.throws(() => open(sealed, ORG_B, ring), SecretBoxError);
+  });
+
+  test("an altered ciphertext fails rather than decrypting to something else", () => {
+    const ring = createKeyRing([k(1)]);
+    const sealed = seal(KEY, ORG_A, ring);
+    const flipped = Buffer.from(sealed.ciphertext);
+    flipped.writeUInt8(flipped.readUInt8(0) ^ 0x01, 0);
+    assert.throws(() => open({ ...sealed, ciphertext: flipped }, ORG_A, ring), SecretBoxError);
+  });
+
+  test("an altered authentication tag fails", () => {
+    const ring = createKeyRing([k(1)]);
+    const sealed = seal(KEY, ORG_A, ring);
+    const flipped = Buffer.from(sealed.authTag);
+    flipped.writeUInt8(flipped.readUInt8(0) ^ 0x01, 0);
+    assert.throws(() => open({ ...sealed, authTag: flipped }, ORG_A, ring), SecretBoxError);
+  });
+
+  test("a different encryption key cannot open it", () => {
+    const sealed = seal(KEY, ORG_A, createKeyRing([k(1)]));
+    assert.throws(() => open(sealed, ORG_A, createKeyRing([k(1)])), SecretBoxError);
+  });
+
+  test("every failure gives the same message, whatever went wrong", () => {
+    // Which of wrong-key, wrong-owner or tampering it was is useful to an
+    // attacker and to nobody else.
+    const ring = createKeyRing([k(1)]);
+    const sealed = seal(KEY, ORG_A, ring);
+    const badBytes = Buffer.from(sealed.ciphertext);
+    badBytes.writeUInt8(badBytes.readUInt8(0) ^ 0xff, 0);
+    const bad = { ...sealed, ciphertext: badBytes };
+    const wrongOwner = (() => { try { open(sealed, ORG_B, ring); } catch (e) { return (e as Error).message; } })();
+    const tampered = (() => { try { open(bad, ORG_A, ring); } catch (e) { return (e as Error).message; } })();
+    assert.equal(wrongOwner, tampered);
+  });
+});
+
+describe("rotating the encryption key", () => {
+  test("a secret sealed with v1 still opens after v2 is added", () => {
+    const one = k(1);
+    const v1 = createKeyRing([one]);
+    const sealed = seal(KEY, ORG_A, v1);
+    const both = createKeyRing([one, k(2)]);
+    assert.equal(open(sealed, ORG_A, both), KEY);
+  });
+
+  test("new secrets seal with the newest version", () => {
+    const ring = createKeyRing([k(1), k(2), k(5)]);
+    assert.equal(seal(KEY, ORG_A, ring).keyVersion, 5);
+  });
+
+  test("a secret whose key has been retired says so plainly", () => {
+    const sealed = seal(KEY, ORG_A, createKeyRing([k(1)]));
+    const without = createKeyRing([{ version: 2, base64: randomBytes(32).toString("base64") }]);
+    assert.throws(() => open(sealed, ORG_A, without), /encryption key v1, which this process does not have/);
+  });
+});
+
+describe("the key ring refuses to start wrong", () => {
+  test("no keys at all", () => {
+    assert.throws(() => createKeyRing([]), /No credential encryption key is configured/);
+  });
+  test("a key of the wrong length", () => {
+    assert.throws(
+      () => createKeyRing([{ version: 1, base64: randomBytes(16).toString("base64") }]),
+      /must be 32 bytes, got 16/,
+    );
+  });
+  test("the same version twice", () => {
+    const b = randomBytes(32).toString("base64");
+    assert.throws(() => createKeyRing([{ version: 1, base64: b }, { version: 1, base64: b }]), /defined twice/);
+  });
+});
+
+describe("displaying a key without revealing it", () => {
+  test("lastFour returns four characters", () => {
+    assert.equal(lastFour(KEY), "xyz9");
+    assert.equal(lastFour(KEY).length, 4);
+  });
+});

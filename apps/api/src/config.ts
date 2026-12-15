@@ -49,6 +49,27 @@ function providerName(): ProviderName {
   throw new Error(`AI_PROVIDER must be one of ${PROVIDERS.join(", ")}, got ${JSON.stringify(raw)}`);
 }
 
+/**
+ * Reads "1:base64,2:base64" into the key ring's entries.
+ *
+ * A malformed entry throws at startup. The alternative — skipping it — gives
+ * a service that boots fine and cannot open half its customers' credentials,
+ * discovered one failed evaluation at a time.
+ */
+function encryptionKeys(raw: string | undefined): ReadonlyArray<{ version: number; base64: string }> {
+  if (!raw || raw.trim() === "") return [];
+  return raw.split(",").map((entry, i) => {
+    const [v, b64] = entry.trim().split(":");
+    const version = Number(v);
+    if (!Number.isInteger(version) || version < 1 || !b64) {
+      throw new Error(
+        `CREDENTIAL_ENCRYPTION_KEYS entry ${i + 1} is not "version:base64" with a version of 1 or more.`,
+      );
+    }
+    return { version, base64: b64 };
+  });
+}
+
 export interface Config {
   nodeEnv: string;
   isProduction: boolean;
@@ -83,6 +104,16 @@ export interface Config {
     anthropicBaseUrl: string;
     openaiApiKey: string | null;
     openaiBaseUrl: string;
+    /**
+     * Keys that seal customers' own provider credentials, newest last.
+     *
+     * `CREDENTIAL_ENCRYPTION_KEYS` is "version:base64,version:base64" — a list
+     * so the encryption key can be rotated without a flag day: new credentials
+     * seal with the highest version while older ones still open. Empty means
+     * bring-your-own-key is off, and the routes say so rather than storing a
+     * customer's API key in a column anyone with database access can read.
+     */
+    credentialEncryptionKeys: ReadonlyArray<{ version: number; base64: string }>;
   };
   rateLimit: {
     /** Requests per window, per principal or address, on protected public routes. */
@@ -159,6 +190,7 @@ export function loadConfig(): Config {
       anthropicBaseUrl: str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
       openaiApiKey: process.env["OPENAI_API_KEY"] || null,
       openaiBaseUrl: str("OPENAI_BASE_URL", "https://api.openai.com"),
+      credentialEncryptionKeys: encryptionKeys(process.env["CREDENTIAL_ENCRYPTION_KEYS"]),
     },
     rateLimit: {
       max: int("RATE_LIMIT_MAX", 30),
@@ -191,6 +223,7 @@ export function describeConfig(c: Config): Record<string, string | number | bool
     aiModel: c.ai.model || "(unset)",
     anthropicKey: c.ai.anthropicApiKey ? "configured" : "absent",
     openaiKey: c.ai.openaiApiKey ? "configured" : "absent",
+    bringYourOwnKey: c.ai.credentialEncryptionKeys.length > 0 ? "available" : "off",
     workerEnabled: c.worker.enabled,
   };
 }

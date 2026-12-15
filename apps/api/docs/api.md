@@ -861,6 +861,105 @@ window passes, by the same path.
 
 ---
 
+## Your own model-provider key
+
+Harmony Verify's agents need a language model, and a language model needs a
+credential somebody pays for. You supply your own.
+
+**Why it works this way.** Your evaluations run on your Anthropic or OpenAI
+account, billed to you, visible in your own usage console, and revocable by
+you without asking us. Your prompts go to a vendor you already have an
+agreement with. It is also the reason the agents can run at all today rather
+than waiting on someone else's funding.
+
+**Two different keys.** The `hv_live_…` key above is the one *you* use to call
+*this* API. The key below is the one *we* use to call *your model vendor*. They
+are not interchangeable and neither can be used in the other's place.
+
+### The three routes
+
+```
+PUT    /v1/provider-credentials            { provider, model, apiKey }
+GET    /v1/provider-credentials            → metadata only; never the key
+DELETE /v1/provider-credentials/:provider  → stops evaluations immediately
+```
+
+### Storing your key
+
+```bash
+curl -X PUT https://<host>/v1/provider-credentials \
+  -H "Authorization: Bearer $HARMONY_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{
+        "provider": "anthropic",
+        "model": "claude-opus-5",
+        "apiKey": "<your-anthropic-key>"
+      }'
+```
+
+```json
+{ "data": { "credential": {
+    "provider": "anthropic", "model": "claude-opus-5", "lastFour": "a3f9",
+    "createdAt": "2026-12-15T01:20:00.000Z", "lastUsedAt": null
+}}}
+```
+
+`provider` is `anthropic` or `openai`. Setting a key for a provider you have
+already configured replaces it; there is only ever one key per provider.
+
+### What we do with it
+
+It is sealed with AES-256-GCM before it reaches the database, and the sealing
+is **bound to your organization**: a ciphertext moved to another tenant's row
+fails to open rather than decrypting. Row-level security should make that
+impossible anyway — this is the mechanism that holds if a policy is ever
+misapplied.
+
+**The key is never returned by this API.** Not to you, not to an
+administrator, not in an error, not in an audit record. If you lose it, issue
+a new one from your vendor and store that. A product that can show you your
+key is a product that can leak it.
+
+### Seeing what is configured
+
+```bash
+curl https://<host>/v1/provider-credentials -H "Authorization: Bearer $HARMONY_API_KEY"
+```
+
+Returns the provider, the model, the last four characters and when it was last
+used. `lastUsedAt: null` on a key you set days ago means no evaluation has run
+on it yet.
+
+### Removing it
+
+```bash
+curl -X DELETE https://<host>/v1/provider-credentials/anthropic \
+  -H "Authorization: Bearer $HARMONY_API_KEY"
+```
+
+Evaluations stop until a credential is configured again. This is immediate.
+
+### Permissions
+
+| Permission | Owner | Admin | Member | Viewer |
+| ---------- | :---: | :---: | :----: | :----: |
+| `provider:read` | ✓ | ✓ | ✓ | |
+| `provider:manage` | ✓ | ✓ | | |
+
+Reading tells you a provider and four characters, which anyone running
+evaluations needs so they know whose account pays. Setting a key commits you
+to a bill with a third party and removing one stops all evaluation, so both
+stay with owners and admins.
+
+### If it is unavailable
+
+A deployment with no credential encryption key configured answers `PUT` with
+`503 byok_unavailable` rather than storing your key somewhere it could be read.
+`GET /v1/provider-credentials` reports `bringYourOwnKey: "unavailable"`, so an
+interface can say so instead of showing a form that will fail.
+
+---
+
 ## A complete integration
 
 ```bash

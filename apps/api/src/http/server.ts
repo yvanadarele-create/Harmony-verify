@@ -8,6 +8,7 @@ import { registerAgentRoutes } from "./routes/agents.ts";
 import { registerDashboardRoutes } from "./routes/dashboard.ts";
 import { registerMemberRoutes } from "./routes/members.ts";
 import { registerApiKeyRoutes } from "./routes/api-keys.ts";
+import { registerProviderCredentialRoutes } from "./routes/provider-credentials.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
 import { registerEvaluationRoutes } from "./routes/evaluations.ts";
 import { registerHealthRoutes } from "./routes/health.ts";
@@ -21,6 +22,7 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerHealthRoutes(router, deps, startedAt);
   registerAuthRoutes(router, deps);
   registerApiKeyRoutes(router, deps);
+  registerProviderCredentialRoutes(router, deps);
   registerEvaluationRoutes(router, deps);
   registerOrganizationRoutes(router, deps);
   registerAgentRoutes(router, deps);
