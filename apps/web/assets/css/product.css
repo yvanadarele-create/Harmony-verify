@@ -866,3 +866,82 @@ body:not(.app) .hv-stage--tall { padding-top: calc(var(--nav-h, 68px) + clamp(1.
 /* The statement inputs sit in the same field chrome as the file picker. */
 #adam-claim, #adam-url { color: var(--hv-ink); background: var(--hv-paper); }
 #adam-claim::placeholder, #adam-url::placeholder { color: var(--hv-ink-3); }
+
+/* === Adam in conversation =================================================
+   Violet, because this is Adam speaking rather than Harmony Verify: the gold
+   stays the company's accent everywhere else on the page. --adam-ink is the
+   variant measured for light grounds (7.61:1 on warm, 6.93:1 on cool), so
+   the text here clears AA without a second check.
+
+   The panel is deliberately plain. A chat that animates, bounces and types
+   character by character reads as a toy, and this one is reporting evidence. */
+
+.hv-btn--adam { background: var(--adam-ink); color: #fff; border-color: var(--adam-ink); }
+.hv-btn--adam:hover { background: #4C3380; }
+.hv-btn--adam:focus-visible { outline-color: var(--adam); }
+
+.adam-chat { border-left: 3px solid var(--adam-rule); }
+.adam-chat__title { color: var(--adam-ink); margin: 0 0 .6rem; }
+
+.adam-chat__status { margin: 0; font-size: .8125rem; color: var(--hv-ink-2); }
+.adam-chat__status--off {
+  padding: .7rem .85rem;
+  background: var(--adam-wash);
+  border-radius: 10px;
+  color: var(--hv-ink-2);
+}
+
+.adam-chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  max-height: 20rem;
+  overflow-y: auto;
+  margin-bottom: .7rem;
+}
+.adam-chat__log:empty { display: none; }
+
+.adam-chat__msg {
+  padding: .6rem .8rem;
+  border-radius: 12px;
+  font-size: .875rem;
+  line-height: 1.5;
+  max-width: 46ch;
+  /* A model's reply can contain a very long unbroken token; without this it
+     widens the panel and pushes the page sideways on a phone. */
+  overflow-wrap: anywhere;
+}
+.adam-chat__msg--you {
+  align-self: flex-end;
+  background: var(--hv-paper-3);
+  color: var(--hv-ink);
+}
+.adam-chat__msg--adam {
+  align-self: flex-start;
+  background: var(--adam-wash);
+  border: 1px solid var(--adam-rule);
+  color: var(--hv-ink);
+}
+.adam-chat__msg--pending { color: var(--hv-ink-3); font-style: italic; }
+.adam-chat__msg--failed { border-color: var(--hv-line); color: var(--hv-ink-2); }
+
+.adam-chat__form { display: flex; gap: .5rem; flex-wrap: wrap; }
+.adam-chat__input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 .9rem;
+  border: 1px solid var(--hv-line-light);
+  border-radius: 999px;
+  background: var(--hv-paper);
+  color: var(--hv-ink);
+  font: 400 .9375rem/1 var(--font-sans, system-ui, sans-serif);
+}
+.adam-chat__input:focus-visible { outline: 2px solid var(--adam); outline-offset: 2px; }
+.adam-chat__input[disabled] { opacity: .6; }
+
+.adam-chat__foot {
+  margin: .6rem 0 0;
+  font-size: .75rem;
+  color: var(--hv-ink-3);
+}

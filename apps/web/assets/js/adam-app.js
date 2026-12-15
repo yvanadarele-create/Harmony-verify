@@ -358,6 +358,8 @@
           "</dl>" +
         "</details>" +
       "</div>";
+
+    mountChat(v.id);
   }
 
   var VERDICT_BAND = {
@@ -454,6 +456,120 @@
             : "") +
         "</details>" +
       "</div>";
+
+    if (verification && verification.id) mountChat(verification.id);
+  }
+
+  /* -------------------------------------------------------------- chat */
+
+  /**
+   * Adam, in conversation about the result just shown.
+   *
+   * Grounded in one verification on purpose. A free-floating chat box would
+   * have nothing behind it, and the backend refuses to answer without
+   * findings — so an ungrounded panel could only ever produce an apology.
+   *
+   * It asks the backend whether a model is connected BEFORE drawing an input.
+   * A box that accepts a question and then refuses it is worse than no box:
+   * it teaches a reader the product is broken rather than that a key is
+   * missing. The three states it can be in are the three the API reports.
+   */
+  function mountChat(verificationId) {
+    if (!verificationId) return;
+
+    var wrap = document.createElement("div");
+    wrap.className = "hv-panel hv-panel--quiet adam-chat";
+    wrap.style.marginTop = ".75rem";
+    out.appendChild(wrap);
+
+    wrap.innerHTML =
+      '<p class="hv-eyebrow adam-chat__title">Ask Adam about this</p>' +
+      '<p class="adam-chat__status">Checking whether a model is connected\u2026</p>';
+
+    var status = wrap.querySelector(".adam-chat__status");
+
+    API.adam.explainAvailability().then(function (a) {
+      if (!a.available) {
+        // Says which of the two reasons it is, in the backend's own words,
+        // rather than a generic "unavailable".
+        status.className = "adam-chat__status adam-chat__status--off";
+        status.textContent = a.reason ||
+          "Adam cannot talk about this result yet.";
+        return;
+      }
+      draw(a.usingOwnKey);
+    }, function () {
+      status.className = "adam-chat__status adam-chat__status--off";
+      status.textContent =
+        "Adam could not be reached to check whether a model is connected.";
+    });
+
+    function draw(usingOwnKey) {
+      var history = [];
+      wrap.innerHTML =
+        '<p class="hv-eyebrow adam-chat__title">Ask Adam about this</p>' +
+        '<div class="adam-chat__log" role="log" aria-live="polite"></div>' +
+        '<form class="adam-chat__form">' +
+          '<label class="hv-sr" for="adam-ask">Your question about this result</label>' +
+          '<input id="adam-ask" class="adam-chat__input" type="text" autocomplete="off"' +
+            ' placeholder="Ask in your own words — \u201cwhat does this actually mean?\u201d">' +
+          '<button class="hv-btn hv-btn--adam" type="submit">Ask</button>' +
+        "</form>" +
+        '<p class="adam-chat__foot">' +
+          (usingOwnKey
+            ? "Answers run on your organization\u2019s own provider key, billed to your account."
+            : "Answers run on this deployment\u2019s model provider.") +
+          " Adam can only describe what this verification found." +
+        "</p>";
+
+      var log = wrap.querySelector(".adam-chat__log");
+      var form = wrap.querySelector(".adam-chat__form");
+      var input = wrap.querySelector(".adam-chat__input");
+      var send = wrap.querySelector("button[type=submit]");
+
+      function bubble(role, text, pending) {
+        var el = document.createElement("div");
+        el.className = "adam-chat__msg adam-chat__msg--" + role +
+          (pending ? " adam-chat__msg--pending" : "");
+        el.textContent = text;
+        log.appendChild(el);
+        log.scrollTop = log.scrollHeight;
+        return el;
+      }
+
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var question = (input.value || "").trim();
+        if (!question) return;
+
+        bubble("you", question, false);
+        input.value = "";
+        input.disabled = true;
+        send.disabled = true;
+        var waiting = bubble("adam", "Adam is reading the findings\u2026", true);
+
+        API.adam.explain(verificationId, question, history).then(function (d) {
+          waiting.classList.remove("adam-chat__msg--pending");
+          waiting.textContent = d.reply;
+          history.push({ role: "user", text: question });
+          history.push({ role: "adam", text: d.reply });
+          if (history.length > 20) history = history.slice(-20);
+          input.disabled = false;
+          send.disabled = false;
+          input.focus();
+        }, function (err) {
+          waiting.classList.remove("adam-chat__msg--pending");
+          waiting.classList.add("adam-chat__msg--failed");
+          // The backend's own words: it distinguishes "no model connected"
+          // from "your stored key will not open", and a reader can act on
+          // the difference.
+          waiting.textContent = (err && err.message) ||
+            "Adam could not answer. Nothing was concluded from this.";
+          input.disabled = false;
+          send.disabled = false;
+        });
+      });
+    }
   }
 
   /* ----------------------------------------------------------- history */

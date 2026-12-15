@@ -209,6 +209,22 @@
       erase: function (id) {
         return request("/v1/adam/verifications/" + encodeURIComponent(id), { method: "DELETE" });
       },
+      /**
+       * Ask Adam about a verification it has already done.
+       *
+       * Scoped to one verification rather than free-floating: an answer has
+       * to be grounded in findings that exist, and a chat with nothing
+       * behind it is the one thing this product must not ship.
+       */
+      explain: function (id, question, history) {
+        return request("/v1/adam/verifications/" + encodeURIComponent(id) + "/explain", {
+          body: { question: question, history: history || [] },
+        });
+      },
+      /** Whether a model is connected, so the panel can say so up front. */
+      explainAvailability: function () {
+        return request("/v1/adam/explain/availability");
+      },
     },
   };
 

@@ -24,17 +24,11 @@ import {
   type ClaimedJob,
 } from "../db/repositories.ts";
 import { recordAgentExecutions } from "../db/agent-cost.ts";
-import {
-  listProviderCredentials,
-  touchProviderCredential,
-  usableCredential,
-} from "../db/provider-credentials.ts";
-import { createKeyRing, type KeyRing } from "../lib/secret-box.ts";
+import { createProviderResolver } from "../providers/for-organization.ts";
 import type { Logger } from "../lib/log.ts";
 import { buildReportDocument, renderReportText } from "../reports/build.ts";
 import {
   costMillicents,
-  createProviderForCredential,
   ProviderAttemptsExhausted,
   withResilience,
   type CompletionProvider,
@@ -90,74 +84,17 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
   });
 
   /**
-   * The customer's own key, if they have stored one.
-   *
-   * Absent means the platform's provider, which is exactly what ran before
-   * this existed — an organization that has stored nothing sees no change.
-   *
-   * Resolved per job rather than cached. Deleting a credential is documented
-   * as stopping evaluations immediately, and a cache would mean it did not;
-   * it would also keep spending a key the customer had already revoked.
-   * Decryption is a few microseconds against an evaluation that takes
-   * seconds, so there is nothing to buy by holding it.
+   * The customer's own key, if they have stored one. Shared with the
+   * conversational route rather than written twice: see
+   * src/providers/for-organization.ts for why.
    */
-  const ring: KeyRing | null =
-    deps.config.ai.credentialEncryptionKeys.length > 0
-      ? createKeyRing(deps.config.ai.credentialEncryptionKeys)
-      : null;
-
-  type Resolved =
-    | { kind: "platform"; provider: CompletionProvider }
-    | { kind: "byok"; provider: CompletionProvider }
-    | { kind: "unusable"; provider: string };
-
-  async function providerFor(organizationId: string): Promise<Resolved> {
-    if (ring === null) return { kind: "platform", provider: platform };
-
-    const found = await deps.db.withOrg(organizationId, async (tx) => {
-      const stored = await listProviderCredentials(tx);
-      if (stored.length === 0) return null;
-
-      // If they have a key for the provider this deployment is configured
-      // for, that is the one they meant. Otherwise take the only one they
-      // have — `stored` is ordered by provider, so two keys resolve the same
-      // way on every job rather than alternating between them.
-      const preferred =
-        stored.find((c) => c.provider === deps.config.ai.provider) ?? stored[0];
-      if (!preferred) return null;
-
-      // A stored credential that will not open is NOT the same as no
-      // credential, and must never be treated as one. The customer asked for
-      // their key to be used; quietly running the evaluation on the
-      // platform's would spend the wrong account's money and hide the fault.
-      // It happens for real reasons — an encryption key rotated out of the
-      // ring, a database restored from a backup taken under another one — and
-      // it has to fail this job loudly rather than take down the loop.
-      let usable;
-      try {
-        usable = await usableCredential(tx, organizationId, preferred.provider, ring);
-      } catch {
-        return { unusable: preferred.provider };
-      }
-      if (!usable) return null;
-
-      await touchProviderCredential(tx, preferred.provider);
-      return usable;
-    });
-
-    if (!found) return { kind: "platform", provider: platform };
-    if ("unusable" in found) return { kind: "unusable", provider: found.unusable };
-
-    return {
-      kind: "byok",
-      provider: withResilience(createProviderForCredential(found, deps.config), {
-        timeoutMs: deps.config.ai.timeoutMs,
-        maxAttempts: deps.config.ai.maxAttempts,
-        log,
-        overallTimeoutMs: Math.floor(deps.config.worker.staleAfterSeconds * 1000 * 0.75),
-      }),
-    };
-  }
+  const providerFor = createProviderResolver({
+    db: deps.db,
+    config: deps.config,
+    log,
+    platform,
+    overallTimeoutMs: Math.floor(deps.config.worker.staleAfterSeconds * 1000 * 0.75),
+  });
 
   let stopped = false;
   let running: Promise<void> | null = null;
@@ -177,27 +114,32 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     if (resolved.kind === "unusable") {
       log.error("stored provider credential could not be opened", {
         jobId: job.id,
-        provider: resolved.provider,
+        provider: resolved.providerName,
       });
-      await handleFailure(job, new CredentialUnusable(resolved.provider), deps, platform, log);
+      await handleFailure(job, new CredentialUnusable(resolved.providerName), deps, platform, log);
       return "worked";
     }
+
+    // The resolver allows a deployment with no provider of its own, because
+    // the conversational route has to cope with one. The worker is only ever
+    // built with a provider, so this narrows rather than handles.
+    const running = resolved.provider ?? platform;
 
     if (resolved.kind === "byok") {
       log.info("running on the organization's own provider key", {
         jobId: job.id,
-        provider: resolved.provider.name,
-        model: resolved.provider.model,
+        provider: running.name,
+        model: running.model,
       });
     }
 
     try {
       // processJob marks the job complete inside the same transaction that
       // writes the result, so there is no window between the two.
-      const outcome = await processJob(job, deps, resolved.provider, resolved.kind === "byok", log);
+      const outcome = await processJob(job, deps, running, resolved.kind === "byok", log);
       log.info("job completed", { jobId: job.id, outcome });
     } catch (err) {
-      await handleFailure(job, err, deps, resolved.provider, log);
+      await handleFailure(job, err, deps, running, log);
     }
     return "worked";
   }

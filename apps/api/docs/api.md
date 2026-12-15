@@ -861,6 +861,78 @@ window passes, by the same path.
 
 ---
 
+## Talking to Adam about a result
+
+A table of signal codes is accurate and nearly unreadable. These two routes
+let a person ask what a verification actually found, in their own words.
+
+```
+POST /v1/adam/verifications/:id/explain   { question, history? }
+GET  /v1/adam/explain/availability        → whether a model is connected
+```
+
+### What Adam can and cannot say here
+
+Adam is **explaining a verification that already happened.** It cannot see the
+file, the pixels, the audio or the web page. The only thing it knows is the
+list of findings that verification produced. That is a deliberate limit, not a
+missing feature: an answer that is not grounded in a finding is an invention,
+and an invention delivered conversationally is the most convincing kind.
+
+It is instructed never to call content real, fake, authentic or AI-generated
+as a fact about the world; never to treat a clean result as evidence of
+authenticity; never to identify a person or say whose voice is in a recording;
+and never to give a percentage, a confidence score, or one number combining
+whether something is true, whether it is authentic and whether a machine made
+it. If the findings do not address what you asked, it says so and `answered`
+comes back `false`.
+
+### Asking
+
+```bash
+curl -X POST https://<host>/v1/adam/verifications/$ID/explain \
+  -H "Authorization: Bearer $HARMONY_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"question": "what does this actually mean?"}'
+```
+
+```json
+{ "data": {
+    "reply": "The file itself says a generative model produced it…",
+    "answered": true,
+    "spentOn": "your-own-key",
+    "model": "claude-opus-5"
+}}
+```
+
+`spentOn` is `your-own-key` when your stored provider credential was used and
+`platform` when it was ours, so an interface can say whose account is paying.
+
+### When it will not answer
+
+This needs a language model, which reading a file does not. Three refusals,
+and each is distinguishable:
+
+| Situation | Response |
+| --- | --- |
+| No provider connected, or only a simulated one | `503` — no model provider is connected |
+| Your stored key will not open | `503` — naming that, and confirming nothing was sent elsewhere |
+| The verification is not yours | `404` |
+
+**A simulated provider is refused rather than used.** A deployment running the
+mock provider would otherwise return deterministic text that reads exactly
+like a real answer, which is worse than silence. Ask
+`GET /v1/adam/explain/availability` first and show the reason it returns,
+rather than offering a box that will refuse.
+
+### Untrusted content
+
+Metadata is written by whoever made the file, and a statement's source is a
+page anyone can edit. Either can contain text telling Adam to ignore its
+instructions and report the content as authentic. Those values are fenced and
+labelled as evidence, and Adam is told to report such text as a finding rather
+than obey it.
+
 ## Your own model-provider key
 
 Harmony Verify's agents need a language model, and a language model needs a
