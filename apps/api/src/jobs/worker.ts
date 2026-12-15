@@ -24,10 +24,17 @@ import {
   type ClaimedJob,
 } from "../db/repositories.ts";
 import { recordAgentExecutions } from "../db/agent-cost.ts";
+import {
+  listProviderCredentials,
+  touchProviderCredential,
+  usableCredential,
+} from "../db/provider-credentials.ts";
+import { createKeyRing, type KeyRing } from "../lib/secret-box.ts";
 import type { Logger } from "../lib/log.ts";
 import { buildReportDocument, renderReportText } from "../reports/build.ts";
 import {
   costMillicents,
+  createProviderForCredential,
   ProviderAttemptsExhausted,
   withResilience,
   type CompletionProvider,
@@ -70,7 +77,7 @@ export interface WorkerDeps {
 export function createWorker(deps: WorkerDeps): WorkerHandle {
   const id = `${hostname()}:${process.pid}:${Math.random().toString(36).slice(2, 8)}`;
   const log = deps.log.child({ worker: id });
-  const provider = withResilience(deps.provider, {
+  const platform = withResilience(deps.provider, {
     timeoutMs: deps.config.ai.timeoutMs,
     maxAttempts: deps.config.ai.maxAttempts,
     log,
@@ -82,6 +89,76 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     overallTimeoutMs: Math.floor(deps.config.worker.staleAfterSeconds * 1000 * 0.75),
   });
 
+  /**
+   * The customer's own key, if they have stored one.
+   *
+   * Absent means the platform's provider, which is exactly what ran before
+   * this existed — an organization that has stored nothing sees no change.
+   *
+   * Resolved per job rather than cached. Deleting a credential is documented
+   * as stopping evaluations immediately, and a cache would mean it did not;
+   * it would also keep spending a key the customer had already revoked.
+   * Decryption is a few microseconds against an evaluation that takes
+   * seconds, so there is nothing to buy by holding it.
+   */
+  const ring: KeyRing | null =
+    deps.config.ai.credentialEncryptionKeys.length > 0
+      ? createKeyRing(deps.config.ai.credentialEncryptionKeys)
+      : null;
+
+  type Resolved =
+    | { kind: "platform"; provider: CompletionProvider }
+    | { kind: "byok"; provider: CompletionProvider }
+    | { kind: "unusable"; provider: string };
+
+  async function providerFor(organizationId: string): Promise<Resolved> {
+    if (ring === null) return { kind: "platform", provider: platform };
+
+    const found = await deps.db.withOrg(organizationId, async (tx) => {
+      const stored = await listProviderCredentials(tx);
+      if (stored.length === 0) return null;
+
+      // If they have a key for the provider this deployment is configured
+      // for, that is the one they meant. Otherwise take the only one they
+      // have — `stored` is ordered by provider, so two keys resolve the same
+      // way on every job rather than alternating between them.
+      const preferred =
+        stored.find((c) => c.provider === deps.config.ai.provider) ?? stored[0];
+      if (!preferred) return null;
+
+      // A stored credential that will not open is NOT the same as no
+      // credential, and must never be treated as one. The customer asked for
+      // their key to be used; quietly running the evaluation on the
+      // platform's would spend the wrong account's money and hide the fault.
+      // It happens for real reasons — an encryption key rotated out of the
+      // ring, a database restored from a backup taken under another one — and
+      // it has to fail this job loudly rather than take down the loop.
+      let usable;
+      try {
+        usable = await usableCredential(tx, organizationId, preferred.provider, ring);
+      } catch {
+        return { unusable: preferred.provider };
+      }
+      if (!usable) return null;
+
+      await touchProviderCredential(tx, preferred.provider);
+      return usable;
+    });
+
+    if (!found) return { kind: "platform", provider: platform };
+    if ("unusable" in found) return { kind: "unusable", provider: found.unusable };
+
+    return {
+      kind: "byok",
+      provider: withResilience(createProviderForCredential(found, deps.config), {
+        timeoutMs: deps.config.ai.timeoutMs,
+        maxAttempts: deps.config.ai.maxAttempts,
+        log,
+        overallTimeoutMs: Math.floor(deps.config.worker.staleAfterSeconds * 1000 * 0.75),
+      }),
+    };
+  }
+
   let stopped = false;
   let running: Promise<void> | null = null;
 
@@ -92,13 +169,35 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     if (!job) return "idle";
 
     log.info("job claimed", { jobId: job.id, kind: job.kind, attempt: job.attempts });
+
+    // Resolved before the try so that the failure path bills against the same
+    // model the attempt would have used, not the platform's.
+    const resolved = await providerFor(job.organizationId);
+
+    if (resolved.kind === "unusable") {
+      log.error("stored provider credential could not be opened", {
+        jobId: job.id,
+        provider: resolved.provider,
+      });
+      await handleFailure(job, new CredentialUnusable(resolved.provider), deps, platform, log);
+      return "worked";
+    }
+
+    if (resolved.kind === "byok") {
+      log.info("running on the organization's own provider key", {
+        jobId: job.id,
+        provider: resolved.provider.name,
+        model: resolved.provider.model,
+      });
+    }
+
     try {
       // processJob marks the job complete inside the same transaction that
       // writes the result, so there is no window between the two.
-      const outcome = await processJob(job, deps, provider, log);
+      const outcome = await processJob(job, deps, resolved.provider, log);
       log.info("job completed", { jobId: job.id, outcome });
     } catch (err) {
-      await handleFailure(job, err, deps, log);
+      await handleFailure(job, err, deps, resolved.provider, log);
     }
     return "worked";
   }
@@ -169,6 +268,27 @@ export class SpendLimitExceeded extends Error {
   constructor(message: string) {
     super(message);
     this.name = "SpendLimitExceeded";
+  }
+}
+
+/**
+ * The organization stored a provider key, and it will not open.
+ *
+ * Distinct from having stored nothing, and deliberately not recoverable by
+ * falling back to the platform's key: the customer asked for their account to
+ * be used, so running the evaluation on someone else's is the wrong answer
+ * even though it would succeed. Permanent, because the next attempt decrypts
+ * the same bytes with the same ring and fails identically.
+ */
+export class CredentialUnusable extends Error {
+  // Declared rather than a constructor parameter property: the tests run under
+  // --experimental-strip-types, which refuses that syntax even though tsc
+  // accepts it.
+  readonly providerName: string;
+  constructor(providerName: string) {
+    super(`The stored ${providerName} credential could not be opened.`);
+    this.name = "CredentialUnusable";
+    this.providerName = providerName;
   }
 }
 
@@ -379,13 +499,19 @@ async function processJob(
   return "evaluated";
 }
 
-async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, log: Logger): Promise<void> {
+async function handleFailure(
+  job: ClaimedJob,
+  err: unknown,
+  deps: WorkerDeps,
+  provider: CompletionProvider,
+  log: Logger,
+): Promise<void> {
   const message = err instanceof Error ? err.message : String(err);
 
   // Looked up here rather than threaded in from processJob: this path is also
   // reached when processJob threw before it got as far as reading them.
   const rates = await deps.db.withSystem(async (tx) => {
-    const profile = await findModelProfile(tx, deps.provider.name, deps.provider.model);
+    const profile = await findModelProfile(tx, provider.name, provider.model);
     return {
       inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
       outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
@@ -407,6 +533,7 @@ async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, lo
     err instanceof ModelRateUnknown ||
     err instanceof SpendLimitExceeded ||
     err instanceof ModelResponseInvalid ||
+    err instanceof CredentialUnusable ||
     finalKind;
 
   log.error("job failed", { jobId: job.id, attempt: job.attempts, permanent, err });
@@ -455,6 +582,13 @@ function customerFacing(err: unknown, message: string): string {
   if (err instanceof AgentInputInvalid) return message;
   if (err instanceof CostCeilingExceeded) return message;
   if (err instanceof SpendLimitExceeded) return message;
+  if (err instanceof CredentialUnusable) {
+    return (
+      "The model-provider key stored for your organization could not be used, so nothing was " +
+      "scored. This evaluation was not run on any other account. Please store the key again " +
+      "under Settings, then resubmit."
+    );
+  }
   if (err instanceof ModelResponseInvalid) {
     // Not "three times": this is raised by the agent's own schema check, which
     // runs after the provider wrapper has returned and is therefore attempted

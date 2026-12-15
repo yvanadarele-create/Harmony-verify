@@ -939,6 +939,34 @@ curl -X DELETE https://<host>/v1/provider-credentials/anthropic \
 
 Evaluations stop until a credential is configured again. This is immediate.
 
+### What happens when an evaluation runs
+
+Every job resolves a provider before it runs, in this order:
+
+1. If your organization has stored a key, the evaluation runs on it, and
+   `lastUsedAt` is updated. Where you have stored keys for more than one
+   provider, the one matching the deployment's configured provider is used,
+   and otherwise the first in alphabetical order — the same one on every job,
+   not alternating.
+2. If you have stored nothing, it runs on the platform's provider, which is
+   exactly what happened before this feature existed.
+3. If you have stored a key **and it cannot be opened**, the evaluation fails
+   and says so. It is not quietly run on the platform's key instead. You asked
+   for your account to be used, so charging a different one is the wrong
+   answer even though it would have produced a result. This is permanent
+   rather than retried: the next attempt would decrypt the same bytes and
+   fail identically. Store the key again.
+
+The credential is resolved per job rather than cached, which is why removing
+one stops evaluations immediately rather than at the end of some window.
+
+**One caveat worth knowing.** The pre-flight spend ceiling (`AI_MAX_COST_CENTS`)
+refuses to run a model it has no price for, deliberately — a ceiling that
+disappears when it cannot be computed is not a ceiling. That rule does not yet
+distinguish money we spend from money you spend, so a model with no row in
+`model_profiles` is refused even when the bill is yours. Until that is
+resolved, bring a key for a model that is priced, or run with the ceiling off.
+
 ### Permissions
 
 | Permission | Owner | Admin | Member | Viewer |

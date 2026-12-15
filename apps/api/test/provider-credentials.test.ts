@@ -12,6 +12,8 @@ import { createRateLimiter } from "../src/http/rate-limit.ts";
 import { silentLogger } from "../src/lib/log.ts";
 import { createKeyRing } from "../src/lib/secret-box.ts";
 import { usableCredential } from "../src/db/provider-credentials.ts";
+import { createWorker } from "../src/jobs/worker.ts";
+import { createMockProvider } from "../src/providers/mock.ts";
 
 /**
  * Bring-your-own-key, against a real PostgreSQL.
@@ -87,6 +89,118 @@ describeDb("Bring your own key", () => {
 
   const get = (cookie: string) =>
     fetch(`${base}/v1/provider-credentials`, { headers: { cookie } });
+
+  /** The smallest evaluation the API accepts, so a job exists to run. */
+  const EXAMPLE = {
+    title: "Follow-up note summariser",
+    systemUnderTest: "Fictional CDS assistant v3",
+    taskContext: "Summarise the documentation requirements for a routine follow-up note.",
+    outputs: [
+      {
+        prompt: "What belongs in a routine follow-up note?",
+        output:
+          "Record the reason for review, current medications, any change in symptoms and the agreed plan. " +
+          "Escalate early if red flags appear, and consult the responsible clinician before changing therapy.",
+        selfReportedConfidence: null,
+        expectedReference: null,
+      },
+    ],
+    references: [],
+  };
+
+  /* --- the key is actually used ----------------------------------------- */
+
+  /**
+   * Storing a key is only half the promise. This proves the other half: that
+   * an evaluation runs on the key the customer stored, against a stand-in for
+   * the vendor that records what it was sent.
+   *
+   * The worker is built with a mock platform provider on purpose. The mock
+   * never makes an HTTP request, so a request arriving at the stand-in at all
+   * can only have come from the customer's credential — there is no way for
+   * this to pass by accident.
+   */
+  test("the worker runs an evaluation on the organization's own key", async () => {
+    const seen: Array<{ auth: string; model: string }> = [];
+    const vendor = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        seen.push({
+          auth: String(req.headers["x-api-key"] ?? req.headers["authorization"] ?? ""),
+          model: String((JSON.parse(body || "{}") as { model?: string }).model ?? ""),
+        });
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          content: [{ type: "text", text: "{}" }],
+          usage: { input_tokens: 10, output_tokens: 10 },
+        }));
+      });
+    });
+    await new Promise<void>((r) => vendor.listen(0, "127.0.0.1", r));
+    const vendorBase = `http://127.0.0.1:${(vendor.address() as AddressInfo).port}`;
+
+    try {
+      const { cookie } = await register();
+      const stored = await put(cookie, {
+        provider: "anthropic",
+        model: "claude-opus-5",
+        apiKey: CUSTOMER_KEY,
+      });
+      assert.equal(stored.status, 200);
+
+      const created = await fetch(`${base}/v1/evaluations`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify(EXAMPLE),
+      });
+      const createdBody = (await created.json()) as any;
+      assert.equal(created.status, 202, JSON.stringify(createdBody));
+      const evaluationId = createdBody.data.evaluation.id as string;
+
+      const handle = createWorker({
+        db,
+        config: {
+          ...config,
+          // maxCostCents 0 switches the pre-flight spend ceiling off. It is
+          // not what this test is about, and leaving it on would need a
+          // model_profiles price row for claude-opus-5 — a number nobody here
+          // is in a position to make up. See the note in the commit about what
+          // that ceiling means once a customer is paying their own vendor.
+          ai: { ...config.ai, anthropicBaseUrl: vendorBase, maxAttempts: 1, maxCostCents: 0 },
+          worker: { ...config.worker, enabled: false, pollIntervalMs: 10 },
+        },
+        log: silentLogger,
+        provider: createMockProvider(),
+      });
+      try {
+        // createWorker starts its own polling loop regardless of
+        // `worker.enabled` — that flag is read in src/index.ts, not here — so
+        // driving it with tick() would race the loop for the same job. Watch
+        // the evaluation instead and let the loop do the work.
+        let status = "queued";
+        for (let i = 0; i < 100 && (status === "queued" || status === "running"); i += 1) {
+          await new Promise((r) => setTimeout(r, 50));
+          const res = await fetch(`${base}/v1/evaluations/${evaluationId}`, { headers: { cookie } });
+          status = ((await res.json()) as any).data.evaluation.status;
+        }
+        assert.notEqual(status, "queued", "the worker never ran this evaluation");
+      } finally {
+        await handle.stop();
+      }
+
+      assert.ok(seen.length > 0, "the customer's provider was never called — the platform's was used instead");
+      for (const call of seen) {
+        assert.ok(
+          call.auth.includes(CUSTOMER_KEY),
+          "the vendor was called with a key that is not the customer's",
+        );
+        assert.equal(call.model, "claude-opus-5", "the vendor was called with the wrong model");
+      }
+    } finally {
+      await new Promise<void>((r) => vendor.close(() => r()));
+    }
+  });
 
   /* --- the promise the product makes ------------------------------------ */
 
