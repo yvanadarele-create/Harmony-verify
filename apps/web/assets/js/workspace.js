@@ -67,7 +67,7 @@
 
   /* --------------------------------------------------------- the rail -- */
 
-  var RAIL = ["workspace", "evaluations", "reports", "agents", "api", "usage", "settings"];
+  var RAIL = ["workspace", "evaluations", "reports", "agents", "api", "provider", "usage", "settings"];
 
   function current() {
     var h = (location.hash || "#workspace").slice(1);
@@ -129,6 +129,7 @@
     if (where === "agents") return renderAgents();
     if (where === "api") return renderApi();
     if (where === "usage") return renderUsage();
+    if (where === "provider") return renderProvider();
     if (where === "settings") return renderSettings();
   }
 
@@ -615,6 +616,182 @@
         API.signOut().then(function () { state.principal = null; location.hash = "#workspace"; route(); });
       });
     }, function (err) { show('<div class="hv-panel">' + failure(err, "Could not read the organization.") + "</div>"); });
+  }
+
+  /* --------------------------------------------- the customer's own key */
+
+  /**
+   * Connecting a model-provider key.
+   *
+   * Its own screen rather than a section of "API & integration", because the
+   * two keys there are the opposite of this one and the documentation has to
+   * spend a paragraph saying so. A key a customer uses to call US, and a key
+   * WE use to call their model vendor, are not interchangeable, and putting
+   * them side by side is how someone pastes the wrong one.
+   *
+   * The key is never read back from the server — no route returns it — so
+   * this screen cannot show it either, and does not try. It is cleared from
+   * the input the moment it is sent, so it does not sit in the DOM of a
+   * logged-in browser waiting for someone to walk past.
+   */
+  /* Display names and model hints only. WHICH providers exist comes from the
+     server's `supportedProviders`, so a provider added there appears here
+     without a second edit — a hardcoded copy is exactly what went stale in
+     the Adam file picker. */
+  var PROVIDER_LABEL = { anthropic: "Anthropic", openai: "OpenAI" };
+  var PROVIDER_HINT = { anthropic: "claude-opus-5", openai: "gpt-5" };
+
+  function renderProvider() {
+    show('<div class="hv-panel"><p class="hv-eyebrow">Model provider</p><p>Loading…</p></div>');
+
+    API.providerCredentials().then(function (d) {
+      draw(d.credentials || [], d.bringYourOwnKey, d.supportedProviders || ["anthropic", "openai"]);
+    }, function (err) {
+      // 503 means this deployment has no credential encryption key. That is a
+      // state worth explaining rather than a failure: nothing the customer
+      // did is wrong, and there is nothing for them to retry.
+      if (err && err.status === 503) return draw([], "unavailable", []);
+      show('<div class="hv-panel">' + failure(err, "Could not read the provider key.") + "</div>");
+    });
+
+    function draw(creds, availability, supported) {
+      var off = availability === "unavailable";
+
+      show('<div class="hv-panel">' +
+        '<p class="hv-eyebrow">Model provider</p>' +
+        '<h1 style="margin:0 0 .3rem;font-size:1.35rem">Run on your own account</h1>' +
+        '<p style="margin:0 0 1rem;color:var(--hv-ink-2);font-size:.9375rem">' +
+          "Harmony Verify\u2019s agents and Adam\u2019s explanations need a language model. " +
+          "Connect your own Anthropic or OpenAI key and they run on your account, billed to " +
+          "you, visible in your own console, and revocable by you without asking us.</p>" +
+
+        '<div class="hv-note" style="margin-bottom:1rem">' +
+          "<strong>This is not your Harmony Verify API key.</strong> That one is under " +
+          '<a href="#api">API &amp; integration</a> and is how your systems call us. ' +
+          "This one is how we call your model vendor. They are not interchangeable.</div>" +
+
+        (off
+          ? '<div class="hv-note hv-note--fail">' +
+              "<strong>Not available on this deployment.</strong> No credential encryption key " +
+              "is configured, so a key stored here could not be sealed. Rather than write it " +
+              "somewhere readable, this is switched off. Nothing is wrong with your account.</div>"
+          : "") +
+
+        (creds.length
+          ? '<ul class="hv-rows" style="margin-top:.5rem">' + creds.map(function (c) {
+              return '<li class="hv-row"><strong>' + esc(labelFor(c.provider)) + "</strong> " +
+                '<span style="color:var(--hv-ink-2)">' + esc(c.model) + "</span>" +
+                '<span class="hv-row-end">' +
+                  "\u2022\u2022\u2022\u2022" + esc(c.lastFour || "") + " \u00b7 " +
+                  (c.lastUsedAt ? "last used " + esc(shortDate(c.lastUsedAt)) : "never used") +
+                  ' <button class="hv-btn hv-btn--quiet" type="button" data-drop="' +
+                    esc(c.provider) + '" style="min-height:2rem;padding:0 .8rem;margin-left:.6rem">Remove</button>' +
+                "</span></li>";
+            }).join("") + "</ul>"
+          : (off ? "" : '<p style="margin:.5rem 0 0;color:var(--hv-ink-2)">No provider key connected yet.</p>')) +
+
+        (off ? "" :
+          '<div id="pc-out"></div>' +
+          '<form id="pc-form" style="margin-top:1.1rem;display:grid;gap:.6rem;max-width:30rem">' +
+            '<label class="hv-eyebrow" for="pc-provider">Provider</label>' +
+            '<select id="pc-provider" class="adam-chat__input" style="border-radius:12px">' +
+              supported.map(function (id) {
+                return '<option value="' + esc(id) + '">' + esc(labelFor(id)) + "</option>";
+              }).join("") +
+            "</select>" +
+            '<label class="hv-eyebrow" for="pc-model">Model</label>' +
+            '<input id="pc-model" class="adam-chat__input" style="border-radius:12px" type="text"' +
+              ' autocomplete="off" placeholder="claude-opus-5">' +
+            '<label class="hv-eyebrow" for="pc-key">Key</label>' +
+            '<input id="pc-key" class="adam-chat__input" style="border-radius:12px" type="password"' +
+              ' autocomplete="off" spellcheck="false" placeholder="Paste your provider key">' +
+            '<button class="hv-btn hv-btn--gold" type="submit" id="pc-go" style="justify-self:start">Connect</button>' +
+          "</form>" +
+
+          '<div class="hv-note" style="margin-top:1rem">' +
+            "<strong>Your vendor console is your spending cap.</strong> Our own spend limits " +
+            "exist to cap what we pay, so they do not apply to evaluations running on your " +
+            "key. Set a limit with your provider.</div>" +
+
+          '<p style="margin:.8rem 0 0;font-size:.8125rem;color:var(--hv-ink-3)">' +
+            "The key is sealed before it reaches the database and is never returned by this " +
+            "API \u2014 not to you, not to an administrator, not in an error. If you lose it, " +
+            "issue a new one from your vendor and connect that.</p>") +
+        "</div>");
+
+      if (off) return;
+
+      var form = document.getElementById("pc-form");
+      var out = document.getElementById("pc-out");
+      var keyInput = document.getElementById("pc-key");
+      var modelInput = document.getElementById("pc-model");
+      var providerSelect = document.getElementById("pc-provider");
+
+      var goBtn = document.getElementById("pc-go");
+
+      /* There is only ever one key per provider: storing a second REPLACES
+         the first. The button has to say so, or someone with a key already
+         connected reasonably reads "Connect" as "add another". */
+      function hintFor() {
+        var id = providerSelect.value;
+        modelInput.placeholder = PROVIDER_HINT[id] || "model name";
+        var existing = creds.filter(function (c) { return c.provider === id; })[0];
+        goBtn.textContent = existing ? "Replace key" : "Connect";
+        if (existing && !modelInput.value) modelInput.value = existing.model;
+      }
+      providerSelect.addEventListener("change", hintFor);
+      hintFor();
+
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var provider = providerSelect.value;
+        var model = (modelInput.value || "").trim();
+        var key = keyInput.value || "";
+
+        if (!model) { out.innerHTML = note("Name the model this key should use."); return; }
+        if (!key.trim()) { out.innerHTML = note("Paste the key from your provider."); return; }
+
+        // Cleared before the request, not after it: if the call hangs or the
+        // tab is left open, the secret should already be gone from the DOM.
+        keyInput.value = "";
+        out.innerHTML = '<p class="hv-eyebrow" style="margin-top:.8rem">Sealing and storing\u2026</p>';
+
+        API.setProviderCredential(provider, model, key).then(function () {
+          renderProvider();
+        }, function (err) {
+          // The server never echoes the submitted value, and neither does this.
+          out.innerHTML = failure(err, "That key could not be stored.");
+        });
+      });
+
+      Array.prototype.forEach.call(document.querySelectorAll("[data-drop]"), function (b) {
+        b.addEventListener("click", function () {
+          var provider = b.getAttribute("data-drop");
+          if (!window.confirm(
+            "Remove the " + labelFor(provider) + " key?\n\n" +
+            "Evaluations and Adam's explanations stop immediately until a key is connected again."
+          )) return;
+          b.disabled = true;
+          API.removeProviderCredential(provider).then(function () {
+            renderProvider();
+          }, function (err) {
+            b.disabled = false;
+            var out2 = document.getElementById("pc-out");
+            if (out2) out2.innerHTML = failure(err, "That key could not be removed.");
+          });
+        });
+      });
+    }
+
+    function labelFor(id) {
+      return PROVIDER_LABEL[id] || id;
+    }
+    function shortDate(iso) {
+      try { return new Date(iso).toLocaleDateString(); } catch (e) { return iso; }
+    }
+    function note(text) {
+      return '<div class="hv-note" style="margin-top:.8rem">' + esc(text) + "</div>";
+    }
   }
 
   /* ----------------------------------------------------------- api keys */

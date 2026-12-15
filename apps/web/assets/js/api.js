@@ -170,6 +170,24 @@
     apiKeys: function () {
       return request("/v1/api-keys");
     },
+
+    /* --- the customer's own model-provider key -------------------------
+       Not to be confused with the keys above. Those are the keys a customer
+       uses to call THIS API; this is the key we use to call THEIR model
+       vendor. The two are never interchangeable, which is why they live on
+       separate screens. */
+    providerCredentials: function () {
+      return request("/v1/provider-credentials");
+    },
+    setProviderCredential: function (provider, model, apiKey) {
+      return request("/v1/provider-credentials", {
+        method: "PUT",
+        body: { provider: provider, model: model, apiKey: apiKey },
+      });
+    },
+    removeProviderCredential: function (provider) {
+      return request("/v1/provider-credentials/" + encodeURIComponent(provider), { method: "DELETE" });
+    },
     createApiKey: function (name) {
       return request("/v1/api-keys", { body: { name: name } });
     },
