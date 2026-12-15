@@ -194,7 +194,7 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     try {
       // processJob marks the job complete inside the same transaction that
       // writes the result, so there is no window between the two.
-      const outcome = await processJob(job, deps, resolved.provider, log);
+      const outcome = await processJob(job, deps, resolved.provider, resolved.kind === "byok", log);
       log.info("job completed", { jobId: job.id, outcome });
     } catch (err) {
       await handleFailure(job, err, deps, resolved.provider, log);
@@ -314,6 +314,16 @@ async function processJob(
   job: ClaimedJob,
   deps: WorkerDeps,
   provider: CompletionProvider,
+  /**
+   * True when this evaluation runs on the organization's own provider key.
+   *
+   * Both spend ceilings below exist to cap what HARMONY VERIFY pays. When the
+   * customer is paying their vendor directly there is no bill here to cap, so
+   * applying them means refusing to run an evaluation on the strength of a
+   * number about someone else's money. The customer's own cap is the one in
+   * their vendor console, which they set and we cannot see.
+   */
+  ownKey: boolean,
   log: Logger,
 ): Promise<JobOutcome> {
   const loaded = await deps.db.withOrg(job.organizationId, async (tx) => {
@@ -392,7 +402,7 @@ async function processJob(
     return { limit, spent: spend.spentMillicents, remaining: limit - spend.spentMillicents };
   });
 
-  if (budget.remaining <= 0) {
+  if (!ownKey && budget.remaining <= 0) {
     throw new SpendLimitExceeded(
       `This organization has reached its daily evaluation spend limit of ` +
         `${formatMillicents(budget.limit)} (${formatMillicents(budget.spent)} used). ` +
@@ -418,7 +428,15 @@ async function processJob(
       provider,
       rates,
       log,
-      maxCostMillicents: Math.min(deps.config.ai.maxCostCents * 1000, budget.remaining),
+      // undefined, not a number: runOrchestratedEvaluation skips the
+      // pre-flight estimate entirely rather than being handed a ceiling it
+      // cannot compute. That estimate is what refuses a model with no
+      // model_profiles row, and refusing to spend the customer's own money on
+      // their own model because we have not priced it is not a safety
+      // property. Cost is still recorded below where a rate is known.
+      maxCostMillicents: ownKey
+        ? undefined
+        : Math.min(deps.config.ai.maxCostCents * 1000, budget.remaining),
       // So the pre-flight ceiling forecasts what the retry loop can actually
       // spend, rather than one attempt of it.
       maxAttempts: deps.config.ai.maxAttempts,

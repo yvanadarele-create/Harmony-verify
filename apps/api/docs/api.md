@@ -960,12 +960,29 @@ Every job resolves a provider before it runs, in this order:
 The credential is resolved per job rather than cached, which is why removing
 one stops evaluations immediately rather than at the end of some window.
 
-**One caveat worth knowing.** The pre-flight spend ceiling (`AI_MAX_COST_CENTS`)
-refuses to run a model it has no price for, deliberately — a ceiling that
-disappears when it cannot be computed is not a ceiling. That rule does not yet
-distinguish money we spend from money you spend, so a model with no row in
-`model_profiles` is refused even when the bill is yours. Until that is
-resolved, bring a key for a model that is priced, or run with the ceiling off.
+### Spend limits do not apply to your own key
+
+Harmony Verify has two spend ceilings — a per-evaluation estimate
+(`AI_MAX_COST_CENTS`) and a daily organization limit
+(`ORG_DAILY_SPEND_LIMIT_CENTS`). Both exist to cap what **we** pay our model
+vendor. When you bring your own key there is no bill here to cap, so neither
+applies to your evaluations.
+
+This matters most for the per-evaluation ceiling, which refuses outright to run
+a model it has no price for. That is correct when we are paying — a ceiling
+that disappears when it cannot be computed is not a ceiling — but it would
+otherwise mean refusing to spend your money on your model because we had not
+priced it. Bring any model your vendor offers; it does not need a row in our
+price table.
+
+**What this means for you.** Your spending cap is the one in your vendor's
+console, which you set and we cannot see. Set it there. Nothing in Harmony
+Verify will stop an evaluation on the grounds of cost once you are paying
+directly, and cost figures we report for those runs are blank where we have no
+rate for the model.
+
+Organizations that have not stored a key are unaffected: both ceilings apply
+exactly as before.
 
 ### Permissions
 

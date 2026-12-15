@@ -162,12 +162,11 @@ describeDb("Bring your own key", () => {
         db,
         config: {
           ...config,
-          // maxCostCents 0 switches the pre-flight spend ceiling off. It is
-          // not what this test is about, and leaving it on would need a
-          // model_profiles price row for claude-opus-5 — a number nobody here
-          // is in a position to make up. See the note in the commit about what
-          // that ceiling means once a customer is paying their own vendor.
-          ai: { ...config.ai, anthropicBaseUrl: vendorBase, maxAttempts: 1, maxCostCents: 0 },
+          // The spend ceiling is left ON, and claude-opus-5 deliberately has
+          // no model_profiles price row. Before the ceiling was lifted for a
+          // customer's own key this combination refused to run at all, so the
+          // test passing is the evidence that it no longer does.
+          ai: { ...config.ai, anthropicBaseUrl: vendorBase, maxAttempts: 1, maxCostCents: 100 },
           worker: { ...config.worker, enabled: false, pollIntervalMs: 10 },
         },
         log: silentLogger,
