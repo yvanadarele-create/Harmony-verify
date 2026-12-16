@@ -16,6 +16,7 @@
 import { readProvenance } from "./detectors/provenance.ts";
 import { readVideo } from "./detectors/video.ts";
 import { readAudio } from "./detectors/audio.ts";
+import { discoverSources } from "./detectors/discover.ts";
 import { readStatement, type StatementVerdict } from "./detectors/statement.ts";
 import { fetchSource } from "./parse/source.ts";
 import { audioStats, mediaToolsAvailable, meanVolumeDb, probe, withTempFile } from "./parse/media.ts";
@@ -440,8 +441,9 @@ function describeStatement(
       return hadSource
         ? "Adam could not establish whether this is true, because the source given could not be read. " +
           "That is not evidence the claim is false; it means nothing backed it up here."
-        : "No source was given, so there was nothing to check this against. Adam does not search for " +
-          "sources on its own, and it is not going to judge a claim it has no evidence about.";
+        : "No source was given, so Adam looked for documents discussing the claim. Any it found are " +
+          "listed as places to read, not as evidence the claim is true — deciding that needs a " +
+          "reading of their meaning Adam does not yet perform.";
   }
 }
 
@@ -483,9 +485,22 @@ function statementConfidence(
  * The source fetch is a server-side request to a URL a stranger supplied; see
  * parse/source.ts for the containment rules it goes through.
  */
+export interface StatementOptions {
+  /**
+   * Whether to look for sources when the customer supplied none.
+   *
+   * On by default: asking someone to paste a source asks them to do the work
+   * they came here to have done. Off in tests that must not touch a network.
+   */
+  readonly discover?: boolean;
+  /** Injected so tests can drive discovery without a network. */
+  readonly discoverImpl?: typeof discoverSources;
+}
+
 export async function verifyStatement(
   statement: string,
   sourceUrl: string | null,
+  opts: StatementOptions = {},
 ): Promise<StatementResult> {
   const trimmed = statement.trim();
   if (trimmed.length === 0) {
@@ -503,7 +518,23 @@ export async function verifyStatement(
   }
 
   const fetched = sourceUrl ? await fetchSource(sourceUrl) : null;
-  const reading = readStatement(trimmed, sourceUrl, fetched);
+
+  // Only when nothing was cited. A supplied source is the thing the customer
+  // asked about, and going looking for others would answer a different
+  // question than the one put.
+  let discovered = null;
+  if (!sourceUrl && opts.discover !== false) {
+    const look = opts.discoverImpl ?? discoverSources;
+    try {
+      discovered = await look(trimmed, { limit: 3 });
+    } catch {
+      // Discovery is an addition, never a reason the check fails. A reader
+      // still gets the assessment they would have had before it existed.
+      discovered = { kind: "unavailable" as const, reason: "Source discovery failed." };
+    }
+  }
+
+  const reading = readStatement(trimmed, sourceUrl, fetched, discovered);
 
   return {
     kind: "statement",
@@ -529,7 +560,8 @@ export async function verifyStatement(
 }
 
 const STATEMENT_LIMITS: readonly string[] = [
-  "This does not establish whether the statement is true in the world — only what the cited source does and does not do for it.",
-  "Adam did not search for other sources. A claim with no support here may be well supported elsewhere.",
+  "This does not establish whether the statement is true in the world — only what the sources Adam reached do and do not do for it.",
+  "Where Adam found documents itself, it located them; it did not read them for whether they support the claim. A page discussing a claim is not evidence that the claim is true.",
+  "Only one index is searched, and it covers a fraction of what is published. Finding nothing is not evidence against a claim.",
   "A source being reachable, dated and attributed does not make it correct.",
 ];

@@ -23,6 +23,7 @@
  * never pretends it is.
  */
 
+import type { DiscoveryOutcome } from "./discover.ts";
 import type { FetchedSource } from "../parse/source.ts";
 import type { NotChecked, Signal } from "../types.ts";
 
@@ -144,6 +145,12 @@ export function readStatement(
   statement: string,
   sourceUrl: string | null,
   fetched: FetchedSource | null,
+  /**
+   * Documents found by looking for the claim, when the customer supplied no
+   * source. Reported as what they are — places the claim is discussed — and
+   * never as support for it.
+   */
+  discovered: DiscoveryOutcome | null = null,
 ): StatementReading {
   const signals: Signal[] = [];
   const notChecked: NotChecked[] = [];
@@ -160,14 +167,58 @@ export function readStatement(
   if (!sourceUrl) {
     notChecked.push({
       check: "Source verification",
-      reason: "No source URL was supplied, so there was nothing to check the statement against.",
-    });
-    notChecked.push({
-      check: "Independent corroboration",
       reason:
-        "Adam does not search the web for corroborating sources. That needs a search provider, " +
-        "which is not connected.",
+        "No source URL was supplied, so there was no cited source to assess. Adam looked for " +
+        "documents discussing the claim instead; those are listed, not treated as evidence for it.",
     });
+
+    if (discovered === null || discovered.kind === "unavailable") {
+      notChecked.push({
+        check: "Source discovery",
+        reason:
+          discovered?.kind === "unavailable"
+            ? discovered.reason
+            : "No source index is configured, so Adam did not look for sources.",
+      });
+    } else if (discovered.kind === "none") {
+      // Not a negative finding. Most true claims are nowhere in any index,
+      // and saying nothing was found would be read as saying it is false.
+      signals.push({
+        code: "discovery.no-match",
+        strength: "informational",
+        summary: "No document discussing this claim was found in the index searched.",
+        locator: `search: ${discovered.query}`,
+        direction: "neutral",
+      });
+      notChecked.push({
+        check: "Corroboration",
+        reason:
+          "Nothing was found to read, which is not evidence either way: the index covers a " +
+          "fraction of what is published.",
+      });
+    } else {
+      for (const src of discovered.sources) {
+        signals.push({
+          code: "discovery.source-found",
+          strength: "informational",
+          summary: `A page discussing this claim exists: "${src.title}".`,
+          locator: src.url,
+          observed: src.extract ? src.extract.slice(0, 400) : undefined,
+          // NEVER "toward". A page existing says nothing about whether the
+          // claim in it is true, and a direction here would be read as a
+          // verdict by everything downstream.
+          direction: "neutral",
+        });
+      }
+      notChecked.push({
+        check: "Whether these sources support the claim",
+        reason:
+          "Adam located these documents; deciding whether their text supports, contradicts or " +
+          "merely mentions the claim is a semantic judgement that needs a language model, which " +
+          "this verification did not use. Read them yourself.",
+      });
+    }
+
     return { verdict: "unverified", signals, notChecked, assessment };
   }
 
