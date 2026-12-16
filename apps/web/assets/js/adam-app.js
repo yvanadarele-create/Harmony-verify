@@ -257,6 +257,29 @@
    * Green is now reserved for a statement being SUPPORTED by evidence, which
    * is a claim about evidence rather than about a file.
    */
+  /**
+   * A locator rendered as a link when, and only when, it is an http(s) URL.
+   *
+   * Source discovery puts the page's address in `locator`, and an address
+   * printed as grey text is an address nobody visits — which defeats the
+   * point of finding it. Everything else (byte offsets, segment names) stays
+   * plain text.
+   *
+   * Only http and https: a locator is content-derived, and rendering an
+   * arbitrary scheme as a href is how javascript: gets into an anchor.
+   * noopener/noreferrer because these pages are, by definition, not ours.
+   */
+  function locatorHtml(locator) {
+    var raw = String(locator == null ? "" : locator);
+    var url = null;
+    try {
+      var u = new URL(raw);
+      if (u.protocol === "http:" || u.protocol === "https:") url = u.href;
+    } catch (e) { url = null; }
+    if (!url) return esc(raw);
+    return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(raw) + "</a>";
+  }
+
   var BAND = {
     "evidence-of-generation": "fail",
     "possible-indicators": "warn",
@@ -337,7 +360,7 @@
               return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
                 '<span class="hv-status hv-status--' + band + '">' + esc(sig.strength) + "</span>" +
                 "<span><strong>" + esc(sig.summary) + "</strong><br>" +
-                '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + esc(sig.locator) +
+                '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + locatorHtml(sig.locator) +
                 (sig.observed ? " · <code>" + esc(sig.observed) + "</code>" : "") + "</span></span></li>";
             }).join("") + "</ul>" +
             (sigs.length > key.length
@@ -361,7 +384,7 @@
                 return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
                   '<span class="hv-status hv-status--none">' + esc(sig.strength) + "</span>" +
                   "<span><strong>" + esc(sig.summary) + "</strong><br>" +
-                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + esc(sig.locator) +
+                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + locatorHtml(sig.locator) +
                   (sig.observed ? " · <code>" + esc(sig.observed) + "</code>" : "") + "</span></span></li>";
               }).join("") + "</ul>"
             : "") +
@@ -471,7 +494,7 @@
                 return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
                   '<span class="hv-status hv-status--none">' + esc(sig.strength) + "</span>" +
                   "<span><strong>" + esc(sig.summary) + "</strong><br>" +
-                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">' + esc(sig.locator) + "</span></span></li>";
+                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">' + locatorHtml(sig.locator) + "</span></span></li>";
               }).join("") + "</ul>"
             : "") +
           ((verification && verification.notChecked && verification.notChecked.length)
