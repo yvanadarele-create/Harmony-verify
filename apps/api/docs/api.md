@@ -198,9 +198,39 @@ registered.
 
 ```http
 GET    /v1/api-keys          → list (metadata only; never the secret)
-POST   /v1/api-keys          { "name": "ci-pipeline" }
+POST   /v1/api-keys          { "name": "ci-pipeline", "agents": ["safety-risk"] }
 DELETE /v1/api-keys/:id      → revoke, effective immediately
 ```
+
+#### Scoping a key to particular agents
+
+`agents` is optional. Omitted, the key runs the full panel, which is what
+every key does by default.
+
+Given a list, submissions made with that key run **only those agents**. The
+ten agents share one provider call, so a key "for" an agent is only meaningful
+as a restriction — it is what stops an integration you gave one job to quietly
+running, and being billed for, the other nine.
+
+```json
+{ "data": { "apiKey": {
+    "id": "…", "name": "safety-only", "prefix": "hv_live_…",
+    "agentScope": ["safety-risk"]
+}, "secret": "shown once, never again" }}
+```
+
+An agent id that does not exist is refused with `400` rather than stored. A
+scope that matches nothing would be a key that looks configured, is accepted
+at submission, and produces an empty report hours later with nothing to point
+at.
+
+**The scope is fixed at submission, not at run time.** It is copied onto the
+evaluation when the request is accepted, because the worker runs later with no
+credential in hand — and because revoking or re-scoping a key afterwards
+should not retroactively change what an already accepted submission does.
+
+A key can be generated per agent from the AI Agents page in the workspace,
+which is the same call with `agents` pre-filled.
 
 ### Submit an evaluation
 

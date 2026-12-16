@@ -165,6 +165,9 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
         modelProfileId: (prepared.profile as { id: string }).id,
         idempotencyKey,
         retentionDefaultDays: deps.config.retention.defaultDays,
+        // From the key that authorized this submission. A signed-in person
+        // carries no scope, so this is null and every agent runs.
+        agentScope: p.agentScope ?? null,
         items: body.outputs.map((o, i) => ({
           ordinal: i,
           prompt: o.prompt,

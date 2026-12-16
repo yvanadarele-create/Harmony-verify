@@ -357,6 +357,19 @@ async function processJob(
   // its own, and the deterministic ones call no model at all. See
   // src/agents/types.ts for why an agent is a unit of responsibility rather
   // than a unit of provider call.
+  /*
+   * The agents this submission is allowed to run, decided when it was
+   * accepted and stored on the row. Null means all of them, which is every
+   * submission made by a signed-in person and every key without a scope.
+   *
+   * Read from the evaluation rather than from the key: the key is long gone
+   * by the time this runs, and re-reading it would let a later revocation
+   * change what an already accepted submission does.
+   */
+  const plan = loaded.evaluation.agentScope
+    ? loaded.evaluation.agentScope.map((id) => ({ id }))
+    : undefined;
+
   const outcome = await runOrchestratedEvaluation(
     {
       title: loaded.evaluation.title,
@@ -370,6 +383,7 @@ async function processJob(
       provider,
       rates,
       log,
+      plan,
       // undefined, not a number: runOrchestratedEvaluation skips the
       // pre-flight estimate entirely rather than being handed a ceiling it
       // cannot compute. That estimate is what refuses a model with no

@@ -654,6 +654,75 @@ describeDb("API and worker against PostgreSQL", () => {
       assert.match(after.body.data.result.agentVersion, /^harmony\.orchestrator@\d+\.\d+\.\d+ \(\d+ agents\)$/);
     });
 
+    /**
+     * A key generated from one agent's card runs that agent and no other.
+     *
+     * The ten agents run together, in one provider call, so a key "for" an
+     * agent is only meaningful if it RESTRICTS what the key can run — ten
+     * keys that each do the same thing would be decoration. This asserts the
+     * restriction reaches the trace: the scoped agent is there, and the ones
+     * the key was not granted are absent.
+     */
+    test("an agent-scoped key runs only its own agent", async () => {
+      const a = await register();
+      const made = await api("/v1/api-keys", {
+        cookie: a.cookie,
+        body: { name: "safety-only", agents: ["safety-risk"] },
+      });
+      assert.equal(made.status, 201, JSON.stringify(made.body));
+      assert.deepEqual(made.body.data.apiKey.agentScope, ["safety-risk"]);
+      const secret = made.body.data.secret ?? made.body.data.key ?? made.body.data.token;
+      assert.ok(secret, "the created key did not return a secret to use");
+
+      const created = await api("/v1/evaluations", { bearer: secret, body: EXAMPLE });
+      assert.equal(created.status, 202, JSON.stringify(created.body));
+      await drainOne();
+
+      const runs = await db.withOrg(a.organizationId, (tx) =>
+        agentRunsFor(tx, created.body.data.evaluation.id),
+      );
+      assert.equal(runs.length, 1, "the scoped submission did not run");
+      const names = (runs[0] as (typeof runs)[number]).steps.map((st) => st.step);
+
+      assert.ok(names.includes("agent:safety-risk"), "the agent the key was scoped to did not run");
+      for (const other of ["clinical-accuracy", "clinical-relevance", "consistency", "robustness"]) {
+        assert.ok(
+          !names.includes(`agent:${other}`),
+          `${other} ran under a key scoped to safety-risk only`,
+        );
+      }
+    });
+
+    test("a key cannot be scoped to an agent that does not exist", async () => {
+      const a = await register();
+      const made = await api("/v1/api-keys", {
+        cookie: a.cookie,
+        body: { name: "nonsense", agents: ["no-such-agent"] },
+      });
+      assert.equal(made.status, 400, "an unknown agent id was accepted into a scope");
+      assert.match(made.body.error.message, /no such agent/i);
+    });
+
+    test("a key with no scope still runs every agent", async () => {
+      const a = await register();
+      const made = await api("/v1/api-keys", { cookie: a.cookie, body: { name: "unscoped" } });
+      assert.equal(made.status, 201);
+      assert.equal(made.body.data.apiKey.agentScope, null);
+      const secret = made.body.data.secret ?? made.body.data.key ?? made.body.data.token;
+
+      const created = await api("/v1/evaluations", { bearer: secret, body: EXAMPLE });
+      assert.equal(created.status, 202);
+      await drainOne();
+
+      const runs = await db.withOrg(a.organizationId, (tx) =>
+        agentRunsFor(tx, created.body.data.evaluation.id),
+      );
+      const names = (runs[0] as (typeof runs)[number]).steps.map((st) => st.step);
+      for (const agentId of ["clinical-accuracy", "safety-risk", "reporting"]) {
+        assert.ok(names.includes(`agent:${agentId}`), `${agentId} did not run under an unscoped key`);
+      }
+    });
+
     test("the orchestration is recorded in agent_runs and agent_steps", async () => {
       // These two tables existed from the expert-infrastructure migration and
       // had never been written to. Schema with no writer is not an audit

@@ -882,7 +882,22 @@
           '<span class="hv-card-sub">' + esc(a.purpose || "") + "</span></span>" +
           '<span class="hv-card-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>' +
           "</button>" +
-          '<div class="hv-detail" hidden id="ad' + n + '">' + agentDetail(a) + "</div></div>";
+          '<div class="hv-detail" hidden id="ad' + n + '">' + agentDetail(a) +
+            /* A key generated here runs this agent and nothing else. That
+               restriction is the whole point: the ten agents share one
+               provider call, so ten keys that all ran everything would be
+               decoration with a different name on each. */
+            '<div class="hv-keygen" style="margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--hv-line-light)">' +
+              '<p class="hv-eyebrow" style="margin:0 0 .4rem">API key for this agent</p>' +
+              '<p style="margin:0 0 .6rem;font-size:.8125rem;color:var(--hv-ink-2)">' +
+                "Submissions made with it run <strong>" + esc(a.title) +
+                "</strong> and no other agent, so an integration cannot quietly " +
+                "run — or be billed for — the other nine.</p>" +
+              '<button class="hv-btn hv-btn--quiet" type="button" data-keyfor="' + esc(a.id) +
+                '" data-keyname="' + esc(a.title) + '">Generate a key for this agent</button>' +
+              '<div data-keyout="' + esc(a.id) + '"></div>' +
+            "</div>" +
+          "</div></div>";
       }).join("") + "</div></div>");
 
     panels.querySelectorAll("[data-agent]").forEach(function (b) {
@@ -891,6 +906,37 @@
         var open = b.getAttribute("aria-expanded") === "true";
         b.setAttribute("aria-expanded", open ? "false" : "true");
         box.hidden = open;
+      });
+    });
+
+    panels.querySelectorAll("[data-keyfor]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var agentId = b.getAttribute("data-keyfor");
+        var out = panels.querySelector('[data-keyout="' + agentId + '"]');
+        b.disabled = true;
+        out.innerHTML = '<p class="hv-eyebrow" style="margin-top:.6rem">Generating\u2026</p>';
+
+        API.request("/v1/api-keys", {
+          body: { name: b.getAttribute("data-keyname") + " (scoped)", agents: [agentId] },
+        }).then(function (d) {
+          b.disabled = false;
+          // Shown once, because only a hash is stored. Said plainly rather
+          // than implied, and never re-rendered from a cached copy.
+          out.innerHTML =
+            '<div class="hv-note" style="margin-top:.6rem">' +
+              "<strong>Copy this now \u2014 it is shown once.</strong> Only a hash is stored, " +
+              "so it cannot be shown again. Lose it and revoke it, then make another." +
+              '<pre style="margin:.6rem 0 0;overflow:auto;font-size:.8125rem;' +
+                'white-space:pre-wrap;word-break:break-all"><code>' +
+                esc(d.secret || d.key || d.token || "") + "</code></pre>" +
+              '<p style="margin:.5rem 0 0;font-size:.75rem;color:var(--hv-ink-3)">' +
+                "Scoped to " + esc(agentId) + ". Manage and revoke it under " +
+                '<a href="#api">API &amp; integration</a>.</p>' +
+            "</div>";
+        }, function (err) {
+          b.disabled = false;
+          out.innerHTML = failure(err, "Could not generate a key for this agent.");
+        });
       });
     });
   }
@@ -902,9 +948,13 @@
     if (a.rubric) {
       rows += "<dt>Rubric dimension</dt><dd>" + esc(a.rubric.label) + " · weight " + esc(String(a.rubric.weight)) + "</dd>";
       if (a.rubric.definition) rows += "<dt>What it means</dt><dd>" + esc(a.rubric.definition) + "</dd>";
-      if (a.rubric.anchors) {
-        rows += "<dt>Score anchors</dt><dd>" + Object.keys(a.rubric.anchors).map(function (k) {
-          return "<strong>" + esc(k) + "</strong> — " + esc(a.rubric.anchors[k]);
+      if (a.rubric.anchors && a.rubric.anchors.length) {
+        /* anchors is an ARRAY of { at, means }, not an object map. Reading it
+           with Object.keys gave the array indices and printed each value as
+           "[object Object]", so every scoring agent's detail showed
+           "0 — [object Object]" where the score anchors should be. */
+        rows += "<dt>Score anchors</dt><dd>" + [].concat(a.rubric.anchors).map(function (an) {
+          return "<strong>" + esc(String(an.at)) + "</strong> — " + esc(an.means || "");
         }).join("<br>") + "</dd>";
       }
     } else {
