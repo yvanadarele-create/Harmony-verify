@@ -5,6 +5,7 @@ import { sendError, sendJson } from "./respond.ts";
 import { Router, type Method, type RequestContext } from "./router.ts";
 import { registerAdamRoutes } from "./routes/adam.ts";
 import { registerAdamExplainRoutes } from "./routes/adam-explain.ts";
+import { registerDocumentRoutes } from "./routes/documents.ts";
 import { registerAgentRoutes } from "./routes/agents.ts";
 import { registerDashboardRoutes } from "./routes/dashboard.ts";
 import { registerMemberRoutes } from "./routes/members.ts";
@@ -31,6 +32,7 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerExpertRoutes(router, deps);
   registerAdamRoutes(router, deps);
   registerAdamExplainRoutes(router, deps);
+  registerDocumentRoutes(router, deps);
   registerDashboardRoutes(router, deps);
   return router;
 }

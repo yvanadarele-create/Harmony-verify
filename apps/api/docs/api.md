@@ -232,6 +232,54 @@ should not retroactively change what an already accepted submission does.
 A key can be generated per agent from the AI Agents page in the workspace,
 which is the same call with `agents` pre-filled.
 
+### Submitting outputs from a document
+
+Your outputs are probably in a Word file or a PDF, not in a textarea. Send the
+document and get its text back:
+
+```
+POST /v1/documents/extract      (the file as the body)
+X-Document-Filename: discharge-summaries.docx
+```
+
+```json
+{ "data": {
+    "kind": "docx",
+    "paragraphs": ["First output…", "Second output…"],
+    "text": "First output…\n\nSecond output…",
+    "truncated": false,
+    "stored": false
+}}
+```
+
+**Extraction is a separate step from submitting, on purpose.** Reading a
+document is lossy — tables become prose, two-column PDFs interleave, headers
+arrive as paragraphs. You get the text back, check it, and submit what you
+meant. If the upload created the evaluation directly you would discover the
+mangling in the report, having paid for it.
+
+Each paragraph comes back as a candidate output. Send the ones you want as the
+`outputs` of a normal evaluation.
+
+**Nothing is stored.** The bytes are read, the text is returned, the file is
+gone. A clinical document should not accumulate on a server with no reason to
+keep it.
+
+| Format | How it is read |
+| --- | --- |
+| `.docx` | Unpacked directly. Works on every deployment. |
+| PDF | `pdftotext`. A deployment without it answers `503` and says so. |
+| `.txt`, `.md` | Read as-is. |
+
+The format is decided by the file's **bytes**, not its extension, so a PDF
+renamed `.docx` is still read as a PDF. A `.doc` in the old binary format is
+not a `.docx`; re-save it. A scanned PDF is a picture of text and there is no
+OCR, which the error says rather than returning an empty document.
+
+Limits: 10 MB per file, 200,000 characters extracted. An unsupported or
+unreadable file is a `400`; a missing tool on our side is a `503`, because
+those are your problem and ours respectively.
+
 ### Submit an evaluation
 
 ```http

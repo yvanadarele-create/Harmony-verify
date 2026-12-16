@@ -16,6 +16,7 @@ import {
 } from "../../db/adam.ts";
 import { auditFromPrincipal } from "../../db/repositories.ts";
 import { detectFormat, readDimensions } from "../../adam/parse/containers.ts";
+import { mediaToolsAvailable } from "../../adam/parse/media.ts";
 import {
   MODALITY_STATUS,
   confidenceFor,
@@ -113,13 +114,35 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
    * that makes a product look broken. It carries no tenant data, so there is
    * nothing here for a credential to protect.
    */
-  router.get("/v1/adam/capabilities", (ctx) => {
+  router.get("/v1/adam/capabilities", async (ctx) => {
+    /*
+     * Whether this MACHINE can do it, not whether the code exists.
+     *
+     * Video and audio are read with ffprobe and ffmpeg. The code for both is
+     * written and tested — but a deployment without those binaries runs no
+     * check at all, and this endpoint was reporting `supported: true` from a
+     * static table regardless. An interface that trusts it then invites an
+     * upload it cannot act on, which is the precise failure this product
+     * cannot afford: advertising a capability the server does not have.
+     *
+     * Probed once per request rather than cached. It is two `-version` calls
+     * against a local binary, and a cache would keep claiming a capability
+     * through the deploy that removed it.
+     */
+    const mediaTools = await mediaToolsAvailable();
+    const needsMediaTools = new Set(["video", "audio"]);
+
     sendData(ctx.res, 200, {
       detectorVersion: DETECTOR_VERSION,
+      mediaToolsAvailable: mediaTools,
       modalities: Object.entries(MODALITY_STATUS).map(([kind, status]) => ({
         kind,
-        supported: status.supported,
-        note: status.note,
+        supported: status.supported && (!needsMediaTools.has(kind) || mediaTools),
+        note:
+          status.supported && needsMediaTools.has(kind) && !mediaTools
+            ? "The code for this is built, but this server has no ffprobe or ffmpeg, so no check " +
+              "would run. This is an operational fault on our side, not a limit of the method."
+            : status.note,
         acceptedMediaTypes: status.acceptedMediaTypes,
       })),
       maxUploadBytes: deps.config.adam.maxUploadBytes,
