@@ -143,6 +143,7 @@
         '<p style="margin:0 0 1.2rem;color:var(--hv-ink-2);font-size:.9375rem">' +
           "Evaluations belong to an organization, and the API keeps one organization's work " +
           "invisible to every other. " + (where === "workspace" ? "" : "This section needs an account too.") +
+          " <strong>Coming back? Sign in on the left.</strong>" +
         "</p>" +
         '<div class="hv-grid hv-grid--2">' +
           '<form id="signin" class="hv-panel hv-panel--quiet">' +
@@ -155,7 +156,11 @@
             '<div id="si-err"></div>' +
           "</form>" +
           '<form id="signup" class="hv-panel hv-panel--quiet">' +
-            "<h2 style=\"margin:0 0 .75rem;font-size:1rem\">Create an organization</h2>" +
+            "<h2 style=\"margin:0 0 .75rem;font-size:1rem\">First time here? Create an organization</h2>" +
+            '<p style="margin:-.4rem 0 .7rem;font-size:.8125rem;color:var(--hv-ink-3)">' +
+              "Only if you have never signed up. If you already have an account, use " +
+              "<strong>Sign in</strong> \u2014 creating a second organization would give you an " +
+              "empty workspace and leave your existing work in the first one.</p>" +
             '<label class="hv-eyebrow" for="su-org">Organization name</label>' +
             '<input class="hv-in" id="su-org" required>' +
             '<label class="hv-eyebrow" for="su-email" style="margin-top:.6rem;display:block">Work email</label>' +
@@ -192,7 +197,17 @@
         password: document.getElementById("su-pass").value,
       }).then(function () { return API.me(); })
         .then(function (d) { state.principal = d; route(); },
-              function (err) { box.innerHTML = failure(err, "Could not create the account."); });
+              function (err) {
+                if (err && err.status === 409 && /already has an account/i.test(err.message || "")) {
+                  box.innerHTML = '<div class="hv-note" style="margin-top:.8rem">' +
+                    "<strong>You already have an account.</strong> Use the Sign in form on the left " +
+                    "with this email \u2014 your organization and all its work are still there.</div>";
+                  var si = document.getElementById("si-email");
+                  if (si) { si.value = document.getElementById("su-email").value; si.focus(); }
+                  return;
+                }
+                box.innerHTML = failure(err, "Could not create the account.");
+              });
     });
   }
 

@@ -181,6 +181,49 @@ describeDb("API and worker against PostgreSQL", () => {
       assert.ok(me.body.data.permissions.includes("evaluation:create"));
     });
 
+    /**
+     * The bug that made the product look like it kept no data at all.
+     *
+     * `register_organization` upserts the user, so registering twice with one
+     * address reused the account and built a NEW, EMPTY organization around
+     * it — while signing in still returned to the first. A founder coming
+     * back to the site, using the form that asks for an organization name,
+     * landed in a workspace with none of her work in it and concluded the
+     * database was not keeping anything. It was; she was in another tenant,
+     * and each repeat left one more orphan organization nothing would reopen.
+     */
+    test("registering again with the same email is refused, not given a second empty organization", async () => {
+      const id = randomUUID().slice(0, 8);
+      const email = `returning-${id}@example.test`;
+      const credentials = {
+        email,
+        fullName: "Returning Founder",
+        password: "a-sufficiently-long-password",
+      };
+
+      const first = await api("/v1/auth/register", {
+        body: { organizationName: `First ${id}`, organizationSlug: `first-${id}`, ...credentials },
+      });
+      assert.equal(first.status, 201);
+      const realOrg = first.body.data.organizationId;
+
+      const second = await api("/v1/auth/register", {
+        body: { organizationName: `Second ${id}`, organizationSlug: `second-${id}`, ...credentials },
+      });
+      assert.equal(second.status, 409, "a second registration silently created another organization");
+      assert.match(second.body.error.message, /already has an account/i);
+      assert.match(second.body.error.message, /sign in/i, "the refusal does not say what to do instead");
+
+      // And the account still opens the organization that holds the work.
+      const signedIn = await api("/v1/auth/session", {
+        body: { email, password: credentials.password },
+      });
+      assert.equal(signedIn.status, 200);
+      const cookie = (signedIn.headers.getSetCookie?.()[0] ?? signedIn.headers.get("set-cookie") ?? "").split(";")[0];
+      const me = await api("/v1/auth/me", { cookie });
+      assert.equal(me.body.data.organizationId, realOrg, "signing in did not return to the original organization");
+    });
+
     test("the session cookie is HttpOnly and SameSite=Lax", async () => {
       const id = randomUUID().slice(0, 8);
       const res = await api("/v1/auth/register", {
