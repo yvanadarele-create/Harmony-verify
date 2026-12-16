@@ -244,16 +244,29 @@
 
   /* ------------------------------------------------------------ result */
 
+  /*
+   * NONE of Adam's four outcomes is a pass, and "no-indicators-found" least
+   * of all. It used to render green, and a green chip is read as "this is
+   * fine" however carefully the sentence underneath is worded — colour is
+   * read first and it overrides prose. A founder testing the product with
+   * images she had generated herself was told, in effect, that they were
+   * genuine. They carried no markers because everything that passes through a
+   * platform is stripped of metadata, which is the commonest case and not a
+   * clean bill of health.
+   *
+   * Green is now reserved for a statement being SUPPORTED by evidence, which
+   * is a claim about evidence rather than about a file.
+   */
   var BAND = {
     "evidence-of-generation": "fail",
     "possible-indicators": "warn",
-    "no-indicators-found": "pass",
+    "no-indicators-found": "none",
     "insufficient-evidence": "none",
   };
   var HEADLINE = {
     "evidence-of-generation": "Evidence of generation",
     "possible-indicators": "Possible indicators",
-    "no-indicators-found": "No indicators found",
+    "no-indicators-found": "Nothing found \u2014 not a clean result",
     "insufficient-evidence": "Insufficient evidence",
   };
 
@@ -290,6 +303,20 @@
 
         '<span class="hv-status hv-status--' + (BAND[v.outcome] || "none") + '">' +
           esc(HEADLINE[v.outcome] || v.outcome) + "</span>" +
+
+        /* Immediately under the verdict, not below the fold, and not folded
+           into a details element. This is the sentence that stops the result
+           being misread, so it has to be the next thing the eye reaches. */
+        (v.outcome === "no-indicators-found"
+          ? '<div class="hv-note hv-note--fail" style="margin-top:.75rem">' +
+              "<strong>This does not mean the content is genuine.</strong> Adam reads what a file " +
+              "declares about itself. It found no such declaration here, which is the normal " +
+              "result for anything that has been screenshotted, re-saved, or posted to a " +
+              "platform \u2014 all of them strip that information out. Generated content that " +
+              "has been through any of those will look exactly like this. No pixel-level model " +
+              "runs yet, so Adam cannot tell the two apart." +
+            "</div>"
+          : "") +
 
         (conf
           ? '<p style="margin:.75rem 0 0;font-size:.875rem">' +
