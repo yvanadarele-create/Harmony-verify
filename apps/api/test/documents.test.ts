@@ -7,6 +7,7 @@ import {
   MAX_DOCUMENT_BYTES,
   extractDocument,
   sniffDocument,
+  pdfToolAvailable,
 } from "../src/documents/extract.ts";
 
 /**
@@ -215,3 +216,28 @@ function zipFrom(files: ReadonlyArray<{ name: string; content: Buffer; stored?: 
 
   return Buffer.concat([localAll, centralAll, eocd]);
 }
+
+/* ------------------------------------------------ tool availability -- */
+
+test("the PDF tool is probed on this machine, not assumed", async () => {
+  // This container has poppler. The value is what the probe found, and the
+  // point of the test is that it ran a probe at all rather than returning a
+  // constant: a deployment without the binary must report false so the
+  // interface can stop offering PDF upload before a file is chosen.
+  const available = await pdfToolAvailable();
+  assert.equal(typeof available, "boolean");
+  assert.equal(available, true, "poppler is installed in this container");
+});
+
+test("probing does not throw when the tool is missing", async () => {
+  // Resolved by looking for a binary that certainly does not exist, through
+  // the same code path, so a server without poppler answers rather than
+  // crashing the request.
+  const original = process.env["PATH"];
+  process.env["PATH"] = "/nonexistent";
+  try {
+    assert.equal(await pdfToolAvailable(), false);
+  } finally {
+    process.env["PATH"] = original;
+  }
+});

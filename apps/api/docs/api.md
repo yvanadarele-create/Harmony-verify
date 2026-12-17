@@ -271,6 +271,24 @@ keep it.
 | PDF | `pdftotext`. A deployment without it answers `503` and says so. |
 | `.txt`, `.md` | Read as-is. |
 
+Ask first, so you offer what works rather than what is implemented:
+
+```
+GET /v1/documents/availability
+```
+
+```json
+{ "data": {
+    "formats": { "word": true, "pdf": true, "text": true },
+    "maxBytes": 10485760,
+    "reason": null
+}}
+```
+
+PDF depends on a binary the server may not have; Word depends on nothing. It
+is reported per format so a missing `pdftotext` does not disable an upload
+path that works perfectly.
+
 The format is decided by the file's **bytes**, not its extension, so a PDF
 renamed `.docx` is still read as a PDF. A `.doc` in the old binary format is
 not a `.docx`; re-save it. A scanned PDF is a picture of text and there is no

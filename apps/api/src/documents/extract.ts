@@ -299,3 +299,23 @@ export async function extractDocument(bytes: Buffer, filename: string): Promise<
       };
   }
 }
+
+/**
+ * Whether `pdftotext` is actually on this machine.
+ *
+ * Probed rather than assumed, for the same reason the media tools are: the
+ * code existing says nothing about the deployment having the binary, and a
+ * product that advertises PDF upload on a server that cannot read PDFs sends
+ * the customer to a 503 after they have already chosen the file.
+ *
+ * Word files do not appear here because they need nothing: a .docx is a ZIP
+ * and Node opens it unaided, so that path works on every deployment.
+ */
+export async function pdfToolAvailable(): Promise<boolean> {
+  try {
+    await run("pdftotext", ["-v"], { timeout: 5_000, maxBuffer: 1024 * 64 });
+    return true;
+  } catch {
+    return false;
+  }
+}

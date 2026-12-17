@@ -13,7 +13,7 @@
  * accumulate on a server that has no reason to keep it.
  */
 
-import { extractDocument, MAX_DOCUMENT_BYTES } from "../../documents/extract.ts";
+import { extractDocument, MAX_DOCUMENT_BYTES, pdfToolAvailable } from "../../documents/extract.ts";
 import { auditFromPrincipal } from "../../db/repositories.ts";
 import { BadRequest, PayloadTooLarge, ServiceUnavailable } from "../../lib/errors.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
@@ -96,4 +96,31 @@ export function registerDocumentRoutes(router: Router, deps: Deps): void {
         "tables, columns and headers do not always survive extraction.",
     });
   });
+
+  /**
+   * Which document formats this server can actually read.
+   *
+   * So an interface can offer what works instead of what is implemented. PDF
+   * depends on a binary that a deployment may not have; Word does not depend
+   * on anything. Reported per format rather than as one flag, because
+   * disabling Word upload when poppler is missing would withhold a path that
+   * works perfectly.
+   */
+  router.get("/v1/documents/availability", async (ctx) => {
+    requirePermission(requirePrincipal(ctx.principal as never), "evaluation:create");
+    const pdf = await pdfToolAvailable();
+
+    sendData(ctx.res, 200, {
+      formats: {
+        word: true,
+        pdf,
+        text: true,
+      },
+      maxBytes: MAX_DOCUMENT_BYTES,
+      reason: pdf
+        ? null
+        : "This server cannot read PDFs: the pdftotext tool is not installed on it. Word and plain text are unaffected.",
+    });
+  });
+
 }
