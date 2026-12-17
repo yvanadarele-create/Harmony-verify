@@ -12,38 +12,50 @@ about a missing binary, so they are recorded rather than remembered.
 | Service | `harmony-api` |
 | URL | `https://harmony-api-staging.up.railway.app` |
 | Builder | RAILPACK, configured by `railway.json` |
-| Branch | `claude/harmony-website-build-opmt4n` |
+| Branch Railway tracks | `main` — **wrong, and not fixable from the API** |
 
 The project is named *staging* and serves the live site. Nothing is merged to
 `main`, and `main` holds no backend at all.
 
-## Trap 1 — the deploy branch was never set
+## Trap 1 — Railway tracks `main`, and the API cannot change it
 
-Until 17 December the service had a repo and **no branch**, so Railway fell
-back to the repository's default branch, `main`. Every push to the working
-branch was ignored, which looked like "auto-deploy is broken" and was in fact
-auto-deploy working correctly on a branch that never changes.
+The service has a repo and **no branch**, so Railway falls back to the
+repository's default branch, `main` — which holds no backend at all. Pushes to
+the working branch are therefore ignored. This presented as "auto-deploy is
+broken" and is auto-deploy working correctly on a branch that never changes.
 
-It is now set to the working branch. Note for anyone checking it:
-`get-service-config` and `describe-service` both still report
-`source: { repo }` with **no `branch` field** even when a branch is set. The
-field is not reported back. Confirm it the only way that means anything — look
-at which commit a build actually picked:
+**`connect-service-source` with a branch does not fix it.** It accepts the
+branch, returns it in its response, triggers one build of that branch — and
+stores nothing. Afterwards `get-service-config` and `describe-service` both
+still report `source: { repo }` with no `branch` field, and the next
+Railway-initiated build goes back to `main`. This was attempted twice, weeks
+apart, with the same outcome both times.
 
-```
-list-deployments → meta.commitHash, meta.branch
-```
+Measured, not inferred: after setting the branch and getting it echoed back,
+`redeploy latestCommit: true` built `5e37823` on `main` — a commit from nine
+days earlier — putting the stale build live. The deploy that proved the point
+caused the rollback it was looking for.
 
-## Trap 2 — changing a variable can roll the API backwards
+**This needs the Railway dashboard**: Service → Settings → Source → Branch.
+Until it is set there, treat the tracked branch as `main`.
 
-Setting any service variable triggers a redeploy, and that redeploy builds
-**the tracked branch's head**, not whatever is currently running. While the
-branch was wrong this silently rebuilt a commit from nine days earlier; it was
-caught mid-build and would have reverted document upload, source discovery,
-scoped keys and the registration fix.
+## Trap 2 — anything Railway starts by itself rolls the API backwards
 
-With the branch set correctly this is now safe. Before changing a variable in
-the dashboard, still check that the branch head is what you want running.
+Because the tracked branch is `main`, every build Railway initiates on its own
+builds a commit from 8 December. That includes:
+
+* **setting any service variable** — it triggers a redeploy, and the redeploy
+  builds the tracked branch's head, not what is running;
+* **`redeploy latestCommit: true`** — "latest commit" means latest on `main`;
+* pressing Deploy in the dashboard.
+
+Installing the media packages triggered exactly this and was caught mid-build;
+it would have reverted document upload, source discovery, scoped keys and the
+registration fix. The `latestCommit` probe above was not caught in time and did
+revert them, for about half an hour, until it was redeployed by SHA.
+
+**So: never change a variable or press Deploy without redeploying by SHA
+immediately afterwards**, until the branch is set in the dashboard.
 
 ## Trap 3 — system packages must be asked for
 
@@ -69,10 +81,9 @@ GET /v1/adam/capabilities       → mediaToolsAvailable, per-modality supported
 GET /v1/documents/availability  → formats.pdf   (needs auth)
 ```
 
-## Deploying a specific commit
+## Deploying — the only reliable way
 
-Pushing to the working branch now deploys on its own. To deploy a chosen
-commit without pinning the service:
+Pushing does **not** deploy. Deploy the exact commit:
 
 ```
 redeploy → commitSha: <full 40-character SHA>
@@ -81,6 +92,14 @@ redeploy → commitSha: <full 40-character SHA>
 It must be the full SHA; a short one is refused. Take it from
 `git rev-parse HEAD` rather than from memory — a plausible-looking SHA that
 does not exist fails with "No commit found".
+
+Then check that the deployment that went live is the one you asked for, by
+`meta.commitHash` and not by its status. Note that `meta.branch` reads `main`
+for these deploys regardless, because that is the stored source; it does not
+mean the wrong code was built.
+
+A cheap check that the running build is current: a route added in the newest
+commit answers `401` rather than `404`.
 
 ## The staged patch from 8 December
 
