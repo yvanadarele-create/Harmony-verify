@@ -11,6 +11,8 @@
  * short read rather than an exception or a hang.
  */
 
+import zlib from "node:zlib";
+
 export type ImageFormat = "jpeg" | "png" | "webp";
 
 export interface Chunk {
@@ -261,3 +263,108 @@ function webpDimensions(buf: Buffer): Dimensions | null {
 /** A zero or absurd dimension is a malformed header, not a fact to record. */
 const sane = (width: number, height: number): Dimensions | null =>
   width > 0 && height > 0 && width <= 1_000_000 && height <= 1_000_000 ? { width, height } : null;
+
+/* ====================================================== text records == */
+
+/**
+ * A named text record pulled out of a container's metadata.
+ *
+ * `keyword` is PNG's text-chunk keyword — "parameters", "prompt", "Software"
+ * — and is empty for JPEG and WebP, whose segments are not keyed. The keyword
+ * carries real information: which generator wrote a record is often decided
+ * by the name of the slot it was written into, not by anything in the value.
+ */
+export interface TextRecord {
+  readonly tag: string;
+  readonly offset: number;
+  readonly keyword: string;
+  readonly value: string;
+}
+
+/**
+ * PNG text chunks come in three flavours and TWO OF THEM ARE COMPRESSED.
+ *
+ * `tEXt` is plain, `zTXt` is always deflated, and `iTXt` is deflated whenever
+ * its compression flag is set. Reading the raw bytes of a deflated chunk
+ * yields noise, so a scanner that only does that is blind to every record an
+ * exporter chose to compress — which includes most long ones, because that is
+ * exactly when an encoder compresses. Decoding them is therefore not a
+ * refinement; without it the metadata simply is not being read.
+ *
+ * Inflation is bounded. A text chunk is attacker-controlled and deflate
+ * reaches roughly 1000:1 on repetitive input, so an unbounded inflate here is
+ * a memory bomb reachable from an upload. Output is capped per record and a
+ * record that exceeds the cap, or that fails to inflate at all, is skipped
+ * rather than throwing: a corrupt chunk in a file is a short read, never a
+ * failed verification.
+ */
+const MAX_RECORD_BYTES = 128 * 1024;
+const MAX_RECORDS = 64;
+
+function inflateBounded(body: Buffer): Buffer | null {
+  try {
+    return zlib.inflateSync(body, { maxOutputLength: MAX_RECORD_BYTES });
+  } catch {
+    return null;
+  }
+}
+
+function pngTextRecord(tag: string, offset: number, body: Buffer): TextRecord | null {
+  const nul = body.indexOf(0);
+  if (nul < 0) return null;
+  const keyword = body.subarray(0, Math.min(nul, 79)).toString("latin1");
+
+  if (tag === "tEXt") {
+    return { tag, offset, keyword, value: readableText(body.subarray(nul + 1), MAX_RECORD_BYTES) };
+  }
+
+  if (tag === "zTXt") {
+    // keyword \0 compressionMethod(1) compressedData
+    if (body.length < nul + 2) return null;
+    const out = inflateBounded(body.subarray(nul + 2));
+    return out ? { tag, offset, keyword, value: readableText(out, MAX_RECORD_BYTES) } : null;
+  }
+
+  if (tag === "iTXt") {
+    // keyword \0 compressionFlag(1) compressionMethod(1) language \0 translated \0 text
+    if (body.length < nul + 3) return null;
+    const compressed = body[nul + 1] === 1;
+    const langEnd = body.indexOf(0, nul + 3);
+    if (langEnd < 0) return null;
+    const transEnd = body.indexOf(0, langEnd + 1);
+    if (transEnd < 0) return null;
+    const text = body.subarray(transEnd + 1);
+    const out = compressed ? inflateBounded(text) : text;
+    return out ? { tag, offset, keyword, value: readableText(out, MAX_RECORD_BYTES) } : null;
+  }
+
+  return null;
+}
+
+/**
+ * Every readable text record in a parsed container.
+ *
+ * PNG text chunks are decoded properly, including the compressed kinds. Other
+ * chunks — and every JPEG and WebP segment — are read as raw printable text,
+ * which is what XMP packets, EXIF blocks and JUMBF boxes need, since their
+ * payloads are not PNG-style keyed records.
+ *
+ * IDAT and the WebP pixel chunks are skipped: they are compressed pixels and
+ * never carry metadata, so scanning them would cost megabytes to find nothing.
+ */
+export function textRecords(parsed: Parsed): readonly TextRecord[] {
+  const out: TextRecord[] = [];
+  for (const c of parsed.chunks) {
+    if (out.length >= MAX_RECORDS) break;
+    if (c.tag === "IDAT" || c.tag === "VP8" || c.tag === "VP8L") continue;
+
+    if (c.tag === "tEXt" || c.tag === "zTXt" || c.tag === "iTXt") {
+      const rec = pngTextRecord(c.tag, c.offset, c.body);
+      if (rec) out.push(rec);
+      continue;
+    }
+
+    out.push({ tag: c.tag, offset: c.offset, keyword: "", value: readableText(c.body) });
+  }
+  return out;
+}

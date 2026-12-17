@@ -23,7 +23,7 @@
  * clean bill of health — it produces "no indicators in the checks performed".
  */
 
-import { parseImage, readableText, type Chunk } from "../parse/containers.ts";
+import { parseImage, readableText, textRecords, type TextRecord } from "../parse/containers.ts";
 import type { NotChecked, Signal } from "../types.ts";
 
 /** The IPTC vocabulary term, written by generators that label their output. */
@@ -54,11 +54,62 @@ const EDITOR_MARKERS: ReadonlyArray<readonly [string, string]> = [
   ["pixelmator", "Pixelmator"],
 ];
 
-function chunkText(chunks: readonly Chunk[]): { tag: string; offset: number; text: string }[] {
-  return chunks
-    // IDAT is compressed pixels and never carries readable metadata.
-    .filter((c) => c.tag !== "IDAT" && c.tag !== "VP8" && c.tag !== "VP8L")
-    .map((c) => ({ tag: c.tag, offset: c.offset, text: readableText(c.body) }));
+/**
+ * Generation recipes: the operational record a generator leaves behind.
+ *
+ * A vendor NAME in a metadata field is a label, and the list above matches
+ * labels. These match something different and harder to produce by accident:
+ * the parameters of the sampling run that made the image. "Steps", "Sampler"
+ * and "CFG scale" together describe a diffusion schedule. A camera does not
+ * write them, an editor does not write them, and there is no ordinary route
+ * by which a photograph acquires them.
+ *
+ * They are graded strong rather than conclusive because metadata stays
+ * editable. But the asymmetry is worth stating: forging these onto a real
+ * photograph would be an effort to make your own genuine picture look
+ * machine-made, which is a rare thing to want. The common attack runs the
+ * other way — stripping metadata, which no metadata check can survive.
+ *
+ * `keyword` matches PNG's text-chunk keyword, which is frequently the only
+ * thing identifying the writer: ComfyUI's graph is written to a slot called
+ * "prompt" and says nothing about ComfyUI anywhere inside it.
+ */
+interface Recipe {
+  readonly code: string;
+  readonly name: string;
+  readonly keyword?: RegExp;
+  readonly requires: readonly RegExp[];
+}
+
+const RECIPES: readonly Recipe[] = [
+  {
+    code: "recipe.stable-diffusion-webui",
+    name: "a Stable Diffusion web UI (AUTOMATIC1111, Forge or compatible)",
+    keyword: /^parameters$/i,
+    requires: [/\bSteps:\s*\d+/i, /\bSampler:/i, /\bCFG scale:/i],
+  },
+  {
+    code: "recipe.comfyui",
+    name: "ComfyUI",
+    keyword: /^(prompt|workflow)$/i,
+    requires: [/"class_type"\s*:|"widgets_values"\s*:/],
+  },
+  {
+    code: "recipe.invokeai",
+    name: "InvokeAI",
+    keyword: /^(sd-metadata|invokeai_metadata|dream)$/i,
+    requires: [/"\w+"\s*:|\bsteps\b/i],
+  },
+];
+
+function matchRecipe(records: readonly TextRecord[]): { recipe: Recipe; record: TextRecord } | null {
+  for (const recipe of RECIPES) {
+    for (const record of records) {
+      if (recipe.keyword && !recipe.keyword.test(record.keyword)) continue;
+      if (recipe.requires.every((re) => re.test(record.value))) return { recipe, record };
+    }
+  }
+  return null;
 }
 
 export interface ProvenanceReading {
@@ -80,10 +131,10 @@ export function readProvenance(buf: Buffer): ProvenanceReading {
 
   const signals: Signal[] = [];
   const notChecked: NotChecked[] = [];
-  const texts = chunkText(parsed.chunks);
-  const haystack = texts.map((t) => t.text).join(" ").toLowerCase();
+  const records = textRecords(parsed);
+  const haystack = records.map((r) => `${r.keyword} ${r.value}`).join(" ").toLowerCase();
   const where = (needle: string): string => {
-    const hit = texts.find((t) => t.text.toLowerCase().includes(needle));
+    const hit = records.find((r) => `${r.keyword} ${r.value}`.toLowerCase().includes(needle));
     return hit ? `${parsed.format.toUpperCase()} ${hit.tag} segment at offset ${hit.offset}` : "metadata";
   };
 
@@ -144,6 +195,23 @@ export function readProvenance(buf: Buffer): ProvenanceReading {
       observed: name,
     });
     break;
+  }
+
+  /* --- Generation recipes ------------------------------------------------ */
+  const recipe = matchRecipe(records);
+  if (recipe) {
+    signals.push({
+      code: recipe.recipe.code,
+      strength: "strong",
+      direction: "toward",
+      summary:
+        `The file carries the generation parameters written by ${recipe.recipe.name}. ` +
+        "This is the recipe for a sampling run — not a name in a field — and nothing in " +
+        "photography or ordinary editing produces it. Metadata remains editable, so it is " +
+        "strong evidence rather than proof.",
+      locator: `${parsed.format.toUpperCase()} ${recipe.record.tag} record "${recipe.record.keyword}" at offset ${recipe.record.offset}`,
+      observed: recipe.record.value.slice(0, 220).trim(),
+    });
   }
 
   for (const [needle, name] of EDITOR_MARKERS) {
