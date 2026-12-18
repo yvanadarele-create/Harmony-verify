@@ -195,6 +195,26 @@
       return request("/v1/api-keys/" + encodeURIComponent(id), { method: "DELETE" });
     },
 
+    /* --- documents --------------------------------------------------------
+       Reading a Word file or a PDF into text. Deliberately not part of
+       submitting: extraction is lossy, so the customer sees what was read and
+       corrects it before anything is evaluated or charged for. */
+    documents: {
+      /**
+       * Which formats this server can actually read.
+       *
+       * Asked before the picker is drawn, so it offers what works rather than
+       * what is implemented. PDF depends on a binary the deployment may not
+       * have; Word depends on nothing.
+       */
+      availability: function () {
+        return request("/v1/documents/availability");
+      },
+      extract: function (file, filename) {
+        return upload("/v1/documents/extract", file, filename ? { "x-document-filename": filename } : {});
+      },
+    },
+
     /* --- adam ------------------------------------------------------------ */
     adam: {
       /**

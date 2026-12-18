@@ -234,9 +234,9 @@
       kind: "choice", options: SPECIALTIES,
     },
     {
-      key: "output", eve: "Paste one output for me to scope against.",
+      key: "output", eve: "Paste an output, or upload the document it is in.",
       hint: "Fictional or de-identified text only. Never paste real patient data.",
-      kind: "long", placeholder: "Paste the AI-generated text here…",
+      kind: "long", placeholder: "Paste the AI-generated text here…", upload: true,
     },
     {
       key: "complexity", eve: "How complex is the judgement involved?",
@@ -294,6 +294,7 @@
         (q.kind === "long" ? "textarea" : "input") +
         '><button class="hv-send" id="go-' + state.step + '" type="button" aria-label="Continue">' +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></div>';
+      if (q.upload) body += uploaderHtml();
     } else if (q.kind === "choice") {
       body = '<div class="hv-grid hv-grid--3" role="group">' + q.options.map(function (o) {
         return '<button class="hv-card" type="button" data-pick="' + esc(o[0]) + '">' +
@@ -303,7 +304,8 @@
       body =
         '<div class="hv-grid hv-grid--2">' +
           '<label class="hv-panel hv-panel--quiet"><span class="hv-eyebrow">Number of outputs</span>' +
-            '<input class="hv-in" id="count" type="number" min="1" max="50" value="10"></label>' +
+            '<input class="hv-in" id="count" type="number" min="1" max="50" value="' +
+              (state.intake.documentOutputs ? state.intake.documentOutputs.length : 10) + '"></label>' +
           '<label class="hv-panel hv-panel--quiet"><span class="hv-eyebrow">Reviewers</span>' +
             '<select class="hv-in" id="mode"><option value="single">One reviewer</option>' +
             '<option value="double">Two reviewers</option></select></label>' +
@@ -324,6 +326,7 @@
     var go = last.querySelector(".hv-send, .hv-btn");
     var ans = last.querySelector("input[type=text], textarea");
     if (ans) ans.focus();
+    if (q.upload) mountUploader(last, ans);
 
     /**
      * An answered question collapses to the answer.
@@ -339,8 +342,21 @@
       if (!value) return;
       state.intake[q.key] = value;
       last.querySelectorAll(".hv-field, .hv-grid, .hv-btn").forEach(function (n) { n.remove(); });
+      // The uploader is a panel rather than a field, so the line above does
+      // not reach it: without this it stays behind with a live file input and
+      // live-looking checkboxes that no longer change what is submitted,
+      // which is the stale-control trap this function exists to avoid.
+      var up = last.querySelector("#doc-up");
+      if (up) up.remove();
       last.insertAdjacentHTML("beforeend",
         '<p style="margin:.4rem 0 0;font-size:.875rem"><strong>You:</strong> ' + esc(label || value) + "</p>");
+      var kept = state.intake.documentOutputs;
+      if (up && kept && kept.length) {
+        last.insertAdjacentHTML("beforeend",
+          '<p style="margin:.3rem 0 0;font-size:.8125rem;color:var(--hv-ink-2)">' +
+            kept.length + (kept.length === 1 ? " passage" : " passages") + " read from " +
+            esc(state.intake.documentName || "a document") + ", each submitted as its own output.</p>");
+      }
       state.step += 1;
       ask();
     }
@@ -441,7 +457,178 @@
     return value;
   }
 
+
+  /* -------------------------------------------------- document upload - */
+
+  /**
+   * Reading outputs out of a Word file or a PDF.
+   *
+   * Clinical AI outputs live in a discharge summary or an exported report,
+   * not in a textarea, and retyping them is the hour of clerical work that
+   * stops an evaluation happening at all.
+   *
+   * EXTRACTION IS SHOWN BEFORE IT IS USED, which is the whole reason the API
+   * keeps it as a separate call. Reading a document is lossy: a table becomes
+   * prose, a two-column PDF interleaves, a heading arrives as a paragraph. So
+   * what was read is put on screen to be checked and trimmed. Filling the box
+   * silently would mean discovering the mangling in the report.
+   */
+  function uploaderHtml() {
+    return '<div class="hv-panel hv-panel--quiet" id="doc-up" style="margin-top:.6rem">' +
+      '<p class="hv-eyebrow" style="margin:0 0 .35rem">Or read them out of a document</p>' +
+      '<p id="doc-formats" style="margin:0 0 .5rem;color:var(--hv-ink-2);font-size:.8125rem">Checking what this server can read…</p>' +
+      '<input class="hv-in" id="doc-file" type="file" disabled>' +
+      '<div id="doc-out"></div>' +
+    "</div>";
+  }
+
+  function mountUploader(scope, textarea) {
+    var box = scope.querySelector("#doc-up");
+    if (!box) return;
+    var input = box.querySelector("#doc-file");
+    var note = box.querySelector("#doc-formats");
+    var out = box.querySelector("#doc-out");
+
+    // Ask what the server can actually read before offering it. PDF needs a
+    // binary the deployment may not have; Word needs nothing.
+    API.documents.availability().then(function (d) {
+      var f = (d && d.formats) || {};
+      var accept = [".txt", ".md"];
+      var names = [];
+      if (f.word) { accept.push(".docx"); names.push("Word (.docx)"); }
+      if (f.pdf) { accept.push(".pdf"); names.push("PDF"); }
+      names.push("plain text");
+      input.accept = accept.join(",");
+      input.disabled = false;
+      note.textContent = "This server can read " + names.join(", ") + ". Up to " +
+        Math.round((d.maxBytes || 0) / (1024 * 1024)) + " MB. Nothing is stored.";
+      if (!f.pdf && d.reason) {
+        note.textContent += " " + d.reason;
+      }
+    }, function (err) {
+      // Never silently offer a picker whose upload will fail.
+      note.textContent = "Could not check which formats this server reads (" +
+        (err && err.message ? err.message : "the request failed") + "), so upload is not offered. Paste the text instead.";
+    });
+
+    input.addEventListener("change", function () {
+      var file = input.files && input.files[0];
+      if (!file) return;
+      out.innerHTML = '<p class="hv-eyebrow" style="margin:.6rem 0 0">Reading ' + esc(file.name) + "…</p>";
+      input.disabled = true;
+
+      API.documents.extract(file, file.name).then(function (d) {
+        input.disabled = false;
+        renderExtracted(out, textarea, d, file.name);
+      }, function (err) {
+        input.disabled = false;
+        out.innerHTML = '<div class="hv-note hv-note--warn" style="margin-top:.6rem">' +
+          esc(documentError(err)) + "</div>";
+      });
+    });
+  }
+
+  /**
+   * A failure that is the file's fault reads differently from one that is
+   * ours, and conflating them makes someone re-export a perfectly good PDF
+   * because a tool is missing on our side.
+   */
+  function documentError(err) {
+    var status = err && err.status;
+    if (status === 413) return "That file is larger than this server accepts. Split it, or paste the part you need.";
+    if (status === 503) {
+      return "This server cannot read that format right now — that is a fault on our side, not a problem with your file. " +
+        (err.message || "");
+    }
+    if (status === 400) return err.message || "That file could not be read as a document.";
+    return (err && err.message) || "The document could not be read.";
+  }
+
+  function renderExtracted(out, textarea, d, filename) {
+    var paras = (d && d.paragraphs) || [];
+    if (!paras.length) {
+      out.innerHTML = '<div class="hv-note hv-note--warn" style="margin-top:.6rem">' +
+        "No text was found in <strong>" + esc(filename) + "</strong>. A scanned PDF is an image of text, " +
+        "not text, and this reads text — so a scan comes back empty rather than wrong.</div>";
+      return;
+    }
+
+    state.intake.documentOutputs = paras.slice();
+    state.intake.documentName = filename;
+    var kind = d.kind ? String(d.kind).toUpperCase() : "document";
+
+    out.innerHTML =
+      '<div class="hv-note" style="margin:.6rem 0 .5rem"><strong>' + paras.length +
+        (paras.length === 1 ? " passage" : " passages") + "</strong> read from " + esc(filename) +
+        " (" + esc(kind) + ")." + (d.truncated ? " The document was longer than the limit and was cut short." : "") +
+        " <strong>Check them below.</strong> Reading a document is lossy — tables become prose and " +
+        "two-column pages interleave — so remove anything that came out wrong before submitting." +
+      "</div>" +
+      '<div id="doc-paras">' + paras.map(function (t, n) {
+        return '<label class="hv-panel hv-panel--quiet" style="display:block;margin-bottom:.4rem">' +
+          '<input type="checkbox" class="doc-pick" data-n="' + n + '" checked> ' +
+          '<span class="hv-eyebrow">Passage ' + (n + 1) + "</span>" +
+          '<span style="display:block;margin-top:.25rem;font-size:.8125rem;white-space:pre-wrap">' +
+            esc(t.length > 600 ? t.slice(0, 600) + "…" : t) + "</span></label>";
+      }).join("") + "</div>" +
+      '<p id="doc-count" class="hv-eyebrow" style="margin:.4rem 0 .5rem"></p>' +
+      '<button class="hv-btn hv-btn--gold" id="doc-use" type="button">Use the selected passages</button>';
+
+    function selected() {
+      return Array.prototype.slice.call(out.querySelectorAll(".doc-pick"))
+        .filter(function (c) { return c.checked; })
+        .map(function (c) { return paras[Number(c.getAttribute("data-n"))]; });
+    }
+
+    function refresh() {
+      var n = selected().length;
+      out.querySelector("#doc-count").textContent =
+        n + (n === 1 ? " passage selected" : " passages selected") + ", each evaluated as its own output.";
+      out.querySelector("#doc-use").disabled = n === 0;
+    }
+
+    out.addEventListener("change", function (e) {
+      if (e.target && e.target.classList.contains("doc-pick")) refresh();
+    });
+    refresh();
+
+    out.querySelector("#doc-use").addEventListener("click", function () {
+      var chosen = selected();
+      if (!chosen.length) return;
+      state.intake.documentOutputs = chosen;
+      // The textarea is what the scoping question reads, and it stays
+      // editable: the customer can still correct what was extracted.
+      textarea.value = chosen[0];
+      textarea.focus();
+      out.querySelector("#doc-count").textContent =
+        chosen.length + (chosen.length === 1 ? " passage" : " passages") +
+        " ready. Continue, and all of them are submitted as separate outputs.";
+    });
+  }
+
   /* ------------------------------------------------------------ submit - */
+
+  /**
+   * The outputs to submit.
+   *
+   * A document contributes every passage the customer kept, each as its own
+   * output, because that is what reading the document was for. Without one
+   * there is the single pasted output.
+   *
+   * The textarea stays authoritative for the FIRST output even when a
+   * document was used, since it is editable and the customer may have
+   * corrected what was extracted there. Ignoring that edit would quietly
+   * submit text they had already fixed on screen.
+   */
+  function outputsFor(i) {
+    var texts = i.documentOutputs && i.documentOutputs.length ? i.documentOutputs.slice() : [i.output];
+    if (i.documentOutputs && i.documentOutputs.length && i.output) texts[0] = i.output;
+    return texts
+      .filter(function (t) { return typeof t === "string" && t.trim() !== ""; })
+      .map(function (t) {
+        return { prompt: null, output: t, selfReportedConfidence: null, expectedReference: null, groundTruthCorrect: null };
+      });
+  }
 
   function submit() {
     var out = document.getElementById("submit-out");
@@ -456,7 +643,7 @@
       taskContext: "Clinical area: " + label(SPECIALTIES, i.specialty) +
         ". Complexity: " + i.complexity + ". Risk: " + i.risk +
         ". Submitted from the Harmony Verify workspace.",
-      outputs: [{ prompt: null, output: i.output, selfReportedConfidence: null, expectedReference: null, groundTruthCorrect: null }],
+      outputs: outputsFor(i),
       references: [],
       model: null,
       provider: null,
