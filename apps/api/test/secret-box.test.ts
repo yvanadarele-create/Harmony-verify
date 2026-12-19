@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 
 import { createKeyRing, seal, open, lastFour, SecretBoxError } from "../src/lib/secret-box.ts";
+import { encryptionKeys } from "../src/config.ts";
 
 const k = (n: number) => ({ version: n, base64: randomBytes(32).toString("base64") });
 const ORG_A = "11111111-1111-1111-1111-111111111111";
@@ -120,4 +121,52 @@ describe("displaying a key without revealing it", () => {
     assert.equal(lastFour(KEY), "xyz9");
     assert.equal(lastFour(KEY).length, 4);
   });
+});
+
+/* ------------------------------------------------ key ring parsing -- */
+
+
+/**
+ * How the key ring is written in an environment variable.
+ *
+ * These exist because the strict form took production down. The key was
+ * pasted without its "1:" prefix, the service refused to start, and the only
+ * log line said "database command failed" — because config is loaded inside
+ * the migration command, so a config error wears the migration's label.
+ *
+ * Base64 cannot contain a colon, so a key without one is unambiguous. The
+ * strictness is kept exactly where it buys something: an explicit version,
+ * which rotation depends on, and the key's length, which the cipher depends
+ * on.
+ */
+test("a single key with no version prefix is accepted as version 1", () => {
+  const key = Buffer.alloc(32, 7).toString("base64");
+  const ring = encryptionKeys(key);
+  assert.equal(ring.length, 1);
+  assert.equal(ring[0]?.version, 1);
+  assert.equal(ring[0]?.base64, key);
+});
+
+test("an explicit version is still read as given", () => {
+  const key = Buffer.alloc(32, 7).toString("base64");
+  assert.equal(encryptionKeys(`3:${key}`)[0]?.version, 3);
+});
+
+test("several versioned keys still parse for rotation", () => {
+  const a = Buffer.alloc(32, 1).toString("base64");
+  const b = Buffer.alloc(32, 2).toString("base64");
+  assert.deepEqual(encryptionKeys(`1:${a},2:${b}`).map((k) => k.version), [1, 2]);
+});
+
+test("a version of zero or less is still refused", () => {
+  const key = Buffer.alloc(32, 7).toString("base64");
+  assert.throws(() => encryptionKeys(`0:${key}`), /version of 1 or more/);
+});
+
+test("a key of the wrong length is still refused, by the cipher", () => {
+  // The parser does not check length; the key ring does, and must, because a
+  // 31-byte key would otherwise fail at the first encryption rather than at
+  // startup.
+  const ring = encryptionKeys(Buffer.alloc(31, 7).toString("base64"));
+  assert.throws(() => createKeyRing(ring), /must be 32 bytes/);
 });

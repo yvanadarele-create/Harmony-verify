@@ -56,14 +56,31 @@ function providerName(): ProviderName {
  * a service that boots fine and cannot open half its customers' credentials,
  * discovered one failed evaluation at a time.
  */
-function encryptionKeys(raw: string | undefined): ReadonlyArray<{ version: number; base64: string }> {
+export function encryptionKeys(raw: string | undefined): ReadonlyArray<{ version: number; base64: string }> {
   if (!raw || raw.trim() === "") return [];
   return raw.split(",").map((entry, i) => {
-    const [v, b64] = entry.trim().split(":");
+    const trimmed = entry.trim();
+
+    // A single key with no version is the overwhelmingly common case — one
+    // key, typed once, by hand. Demanding "1:" of it bought nothing and cost
+    // a production outage: the key was pasted bare, the service refused to
+    // boot, and the log said "database command failed" because config loads
+    // inside the migration command. Base64 cannot contain a colon, so a key
+    // without one is unambiguous, and version 1 is the only thing it could
+    // mean. Rotation still needs explicit versions, and those stay strict.
+    if (!trimmed.includes(":")) {
+      if (trimmed === "") {
+        throw new Error(`CREDENTIAL_ENCRYPTION_KEYS entry ${i + 1} is empty.`);
+      }
+      return { version: 1, base64: trimmed };
+    }
+
+    const [v, b64] = trimmed.split(":");
     const version = Number(v);
     if (!Number.isInteger(version) || version < 1 || !b64) {
       throw new Error(
-        `CREDENTIAL_ENCRYPTION_KEYS entry ${i + 1} is not "version:base64" with a version of 1 or more.`,
+        `CREDENTIAL_ENCRYPTION_KEYS entry ${i + 1} is not "version:base64" with a version of 1 or more. ` +
+          `A single key may also be given on its own, with no version prefix.`,
       );
     }
     return { version, base64: b64 };
