@@ -49,6 +49,44 @@ function providerName(): ProviderName {
   throw new Error(`AI_PROVIDER must be one of ${PROVIDERS.join(", ")}, got ${JSON.stringify(raw)}`);
 }
 
+/**
+ * Reads "1:base64,2:base64" into the key ring's entries.
+ *
+ * A malformed entry throws at startup. The alternative — skipping it — gives
+ * a service that boots fine and cannot open half its customers' credentials,
+ * discovered one failed evaluation at a time.
+ */
+export function encryptionKeys(raw: string | undefined): ReadonlyArray<{ version: number; base64: string }> {
+  if (!raw || raw.trim() === "") return [];
+  return raw.split(",").map((entry, i) => {
+    const trimmed = entry.trim();
+
+    // A single key with no version is the overwhelmingly common case — one
+    // key, typed once, by hand. Demanding "1:" of it bought nothing and cost
+    // a production outage: the key was pasted bare, the service refused to
+    // boot, and the log said "database command failed" because config loads
+    // inside the migration command. Base64 cannot contain a colon, so a key
+    // without one is unambiguous, and version 1 is the only thing it could
+    // mean. Rotation still needs explicit versions, and those stay strict.
+    if (!trimmed.includes(":")) {
+      if (trimmed === "") {
+        throw new Error(`CREDENTIAL_ENCRYPTION_KEYS entry ${i + 1} is empty.`);
+      }
+      return { version: 1, base64: trimmed };
+    }
+
+    const [v, b64] = trimmed.split(":");
+    const version = Number(v);
+    if (!Number.isInteger(version) || version < 1 || !b64) {
+      throw new Error(
+        `CREDENTIAL_ENCRYPTION_KEYS entry ${i + 1} is not "version:base64" with a version of 1 or more. ` +
+          `A single key may also be given on its own, with no version prefix.`,
+      );
+    }
+    return { version, base64: b64 };
+  });
+}
+
 export interface Config {
   nodeEnv: string;
   isProduction: boolean;
@@ -83,6 +121,16 @@ export interface Config {
     anthropicBaseUrl: string;
     openaiApiKey: string | null;
     openaiBaseUrl: string;
+    /**
+     * Keys that seal customers' own provider credentials, newest last.
+     *
+     * `CREDENTIAL_ENCRYPTION_KEYS` is "version:base64,version:base64" — a list
+     * so the encryption key can be rotated without a flag day: new credentials
+     * seal with the highest version while older ones still open. Empty means
+     * bring-your-own-key is off, and the routes say so rather than storing a
+     * customer's API key in a column anyone with database access can read.
+     */
+    credentialEncryptionKeys: ReadonlyArray<{ version: number; base64: string }>;
   };
   rateLimit: {
     /** Requests per window, per principal or address, on protected public routes. */
@@ -112,6 +160,22 @@ export interface Config {
     /** How many evaluations one sweep erases, so a backlog cannot stall the
      *  worker on its first tick after a long outage. */
     purgeBatch: number;
+  };
+  adam: {
+    /**
+     * What a verification costs, in cents. Recorded on every verification so
+     * the price is measurable before anything is charged; no customer payment
+     * collection exists in this service, and the database refuses to record a
+     * payment (see migration 020).
+     */
+    basicPriceCents: number;
+    multimediaPriceCents: number;
+    /**
+     * The largest file Adam will read. Deliberately modest: the detector only
+     * reads a file's metadata segments, so a larger upload buys nothing and
+     * costs memory. A refusal names this number.
+     */
+    maxUploadBytes: number;
   };
 }
 
@@ -143,6 +207,7 @@ export function loadConfig(): Config {
       anthropicBaseUrl: str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
       openaiApiKey: process.env["OPENAI_API_KEY"] || null,
       openaiBaseUrl: str("OPENAI_BASE_URL", "https://api.openai.com"),
+      credentialEncryptionKeys: encryptionKeys(process.env["CREDENTIAL_ENCRYPTION_KEYS"]),
     },
     rateLimit: {
       max: int("RATE_LIMIT_MAX", 30),
@@ -157,6 +222,11 @@ export function loadConfig(): Config {
       purgeEnabled: bool("RETENTION_PURGE_ENABLED", true),
       purgeBatch: int("RETENTION_PURGE_BATCH", 100),
     },
+    adam: {
+      basicPriceCents: int("ADAM_BASIC_PRICE_CENTS", 1000),
+      multimediaPriceCents: int("ADAM_MULTIMEDIA_PRICE_CENTS", 2000),
+      maxUploadBytes: int("ADAM_MAX_UPLOAD_BYTES", 25 * 1024 * 1024),
+    },
   };
 }
 
@@ -170,6 +240,7 @@ export function describeConfig(c: Config): Record<string, string | number | bool
     aiModel: c.ai.model || "(unset)",
     anthropicKey: c.ai.anthropicApiKey ? "configured" : "absent",
     openaiKey: c.ai.openaiApiKey ? "configured" : "absent",
+    bringYourOwnKey: c.ai.credentialEncryptionKeys.length > 0 ? "available" : "off",
     workerEnabled: c.worker.enabled,
   };
 }

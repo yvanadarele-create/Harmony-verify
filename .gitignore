@@ -26,3 +26,8 @@ coverage/
 
 # i18n: generated report, not source
 apps/web/i18n/missing.*.json
+
+# Contact data. This repository is public and these files hold named
+# individuals' work email addresses and phone numbers.
+contacts/*
+!contacts/README.md

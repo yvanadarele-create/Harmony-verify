@@ -134,6 +134,7 @@ describe("permissions", () => {
     permissions: new Set(perms),
     sessionId: "s1",
     apiKeyId: null,
+    agentScope: null,
   });
 
   test("a held permission is granted and an absent one is not", () => {

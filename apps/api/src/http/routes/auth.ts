@@ -40,6 +40,36 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
     deps.limiter.check(`register:${clientAddress(ctx.req, deps.config.rateLimit)}`);
     const body = parse(registerBody, await readJsonBody(ctx.req));
 
+    /*
+     * An email that already has an account is refused here.
+     *
+     * It used to succeed. `register_organization` upserts the user, so
+     * registering a second time with the same address reused the account and
+     * built a NEW, EMPTY organization around it — while signing in still
+     * returned to the first one. Someone coming back to the site, filling in
+     * the form that asks for an organization name, landed in a workspace with
+     * none of their work in it, and reasonably concluded the product had not
+     * kept their data. It had; they were in the wrong tenant. Every repeat
+     * left another orphan organization behind that nothing would ever open
+     * again.
+     *
+     * This does tell an unauthenticated caller whether an address has an
+     * account, which is a real if minor exposure and the reason registration
+     * endpoints often stay vague. It is the better trade here: the vague
+     * version silently separates a customer from their data, and a product
+     * that appears to lose work is worse than one that confirms an address is
+     * in use. A second organization for an existing account is a deliberate
+     * action from inside the product, not something an anonymous POST should
+     * do by accident.
+     */
+    const existing = await deps.db.withSystem((tx) => findUserByEmail(tx, body.email));
+    if (existing) {
+      throw new Conflict(
+        "That email already has an account. Sign in instead — registering again would create a " +
+          "second, empty organization and leave your existing one behind.",
+      );
+    }
+
     let stored;
     try {
       stored = await hashPassword(body.password);

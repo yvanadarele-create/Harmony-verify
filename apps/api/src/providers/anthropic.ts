@@ -29,6 +29,9 @@ export function createAnthropicProvider(opts: {
   return {
     name: "anthropic",
     model: opts.model,
+    // Sends a request to Anthropic over the network against an API key, and
+    // the account is charged for it.
+    billing: "billable",
 
     async complete(req: CompletionRequest, signal: AbortSignal): Promise<CompletionResponse> {
       const body = (await postForJson({

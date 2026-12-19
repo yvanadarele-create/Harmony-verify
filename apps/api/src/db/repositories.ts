@@ -92,6 +92,8 @@ export async function createSession(
 }
 
 export interface ResolvedPrincipal {
+  /** Agent ids this credential may run. Null means every agent. */
+  agentScope?: string[] | null;
   sessionId: string | null;
   apiKeyId: string | null;
   userId: string | null;
@@ -127,6 +129,7 @@ export async function resolveApiKey(tx: Queryable, prefix: string): Promise<Reso
   const { rows } = await tx.query<{
     api_key_id: string; token_hash: string; organization_id: string;
     organization_slug: string; role_key: string; permissions: string[];
+    agent_scope: string[] | null;
   }>(`SELECT * FROM resolve_api_key($1)`, [prefix]);
   const r = rows[0];
   if (!r) return null;
@@ -140,6 +143,7 @@ export async function resolveApiKey(tx: Queryable, prefix: string): Promise<Reso
     roleKey: r.role_key,
     permissions: r.permissions,
     tokenHash: r.token_hash,
+    agentScope: r.agent_scope,
   };
 }
 
@@ -165,43 +169,52 @@ export interface ApiKeyRow {
   lastUsedAt: string | null;
   revokedAt: string | null;
   expiresAt: string | null;
+  /** Agent ids this key may run. Null means every agent. */
+  agentScope: string[] | null;
 }
 
 export async function listApiKeys(tx: OrgScope): Promise<ApiKeyRow[]> {
-  const { rows } = await tx.query<Record<string, string | null>>(
-    `SELECT id, name, prefix, created_at, last_used_at, revoked_at, expires_at
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `SELECT id, name, prefix, created_at, last_used_at, revoked_at, expires_at, agent_scope
        FROM api_keys ORDER BY created_at DESC`,
   );
   return rows.map((r) => ({
     id: r["id"] as string,
     name: r["name"] as string,
     prefix: r["prefix"] as string,
-    createdAt: iso(r["created_at"]),
-    lastUsedAt: r["last_used_at"] ? iso(r["last_used_at"]) : null,
-    revokedAt: r["revoked_at"] ? iso(r["revoked_at"]) : null,
-    expiresAt: r["expires_at"] ? iso(r["expires_at"]) : null,
+    createdAt: iso(r["created_at"] as string | null),
+    lastUsedAt: r["last_used_at"] ? iso(r["last_used_at"] as string) : null,
+    revokedAt: r["revoked_at"] ? iso(r["revoked_at"] as string) : null,
+    expiresAt: r["expires_at"] ? iso(r["expires_at"] as string) : null,
+    agentScope: (r["agent_scope"] as string[] | null) ?? null,
   }));
 }
 
 export async function createApiKey(
   tx: OrgScope,
-  input: { name: string; prefix: string; tokenHash: string; createdBy: string | null },
+  input: {
+    name: string; prefix: string; tokenHash: string; createdBy: string | null;
+    /** Agent ids this key may run. Null means every agent. */
+    agentScope?: readonly string[] | null;
+  },
 ): Promise<ApiKeyRow> {
-  const { rows } = await tx.query<Record<string, string | null>>(
-    `INSERT INTO api_keys (organization_id, created_by, name, prefix, token_hash)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, name, prefix, created_at, last_used_at, revoked_at, expires_at`,
-    [tx.organizationId, input.createdBy, input.name, input.prefix, input.tokenHash],
+  const scope = input.agentScope && input.agentScope.length > 0 ? [...input.agentScope] : null;
+  const { rows } = await tx.query<Record<string, unknown>>(
+    `INSERT INTO api_keys (organization_id, created_by, name, prefix, token_hash, agent_scope)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, name, prefix, created_at, last_used_at, revoked_at, expires_at, agent_scope`,
+    [tx.organizationId, input.createdBy, input.name, input.prefix, input.tokenHash, scope],
   );
-  const r = rows[0] as Record<string, string | null>;
+  const r = rows[0] as Record<string, unknown>;
   return {
     id: r["id"] as string,
     name: r["name"] as string,
     prefix: r["prefix"] as string,
-    createdAt: iso(r["created_at"]),
+    createdAt: iso(r["created_at"] as string | null),
     lastUsedAt: null,
     revokedAt: null,
     expiresAt: null,
+    agentScope: (r["agent_scope"] as string[] | null) ?? null,
   };
 }
 
@@ -336,6 +349,15 @@ export interface CreateEvaluationInput {
   createdByApiKeyId: string | null;
   /** The deployment default, used when the organization has set no policy. */
   retentionDefaultDays: number;
+  /**
+   * Agents this submission runs, fixed here from the key that made it.
+   *
+   * Written down rather than read from the key at run time: the worker runs
+   * later with no principal, and re-reading the key would mean revoking or
+   * re-scoping it afterwards retroactively changed what an already accepted
+   * submission does.
+   */
+  agentScope?: readonly string[] | null;
 }
 
 export interface EvaluationRow {
@@ -351,6 +373,8 @@ export interface EvaluationRow {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  /** Agents this submission runs. Null means every agent. */
+  agentScope: string[] | null;
 }
 
 /**
@@ -368,15 +392,17 @@ export async function createEvaluation(tx: OrgScope, input: CreateEvaluationInpu
     `INSERT INTO evaluation_requests
        (organization_id, created_by_user_id, created_by_api_key_id, idempotency_key,
         title, system_under_test, task_context, rubric_version_id, model_profile_id, status,
-        retention_until)
+        retention_until, agent_scope)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued',
              now() + make_interval(days => COALESCE(
-               (SELECT o.retention_days FROM organizations o WHERE o.id = $1), $10)))
+               (SELECT o.retention_days FROM organizations o WHERE o.id = $1), $10)),
+             $11)
      RETURNING *`,
     [
       tx.organizationId, input.createdByUserId, input.createdByApiKeyId, input.idempotencyKey,
       input.title, input.systemUnderTest, input.taskContext, input.rubricVersionId, input.modelProfileId,
       input.retentionDefaultDays,
+      input.agentScope && input.agentScope.length > 0 ? [...input.agentScope] : null,
     ],
   );
   const row = rows[0] as Record<string, unknown>;
@@ -631,8 +657,8 @@ export async function saveResult(
        (evaluation_request_id, organization_id, rubric_version_id, overall_score, overall_band,
         overall_calculable, overall_withheld_reason, requires_human_review, human_review_reasons,
         evaluator_provider, evaluator_model, evaluator_model_version, agent_version,
-        input_tokens, output_tokens, cost_millicents)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16)
+        input_tokens, output_tokens, cost_millicents, execution_mode)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,$17)
      RETURNING id`,
     [
       evaluationId, tx.organizationId, rubricVersionId,
@@ -640,6 +666,9 @@ export async function saveResult(
       outcome.escalation.required, JSON.stringify(outcome.escalation.reasons),
       outcome.provider, outcome.model, outcome.modelVersion, outcome.agentVersion,
       outcome.usage.inputTokens, outcome.usage.outputTokens, outcome.costMillicents,
+      // Recorded from the outcome, never from configuration: a row has to say
+      // how it was actually produced.
+      outcome.executionMode,
     ],
   );
   const resultId = (rows[0] as { id: string }).id;
@@ -648,10 +677,13 @@ export async function saveResult(
     await tx.query(
       `INSERT INTO evaluation_dimension_scores
          (evaluation_result_id, organization_id, dimension, measurable, not_measurable_reason,
-          score, weight, confidence, rationale)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          score, weight, confidence, rationale, execution_mode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [resultId, tx.organizationId, d.dimension, d.measurable, d.notMeasurableReason,
-       d.score, d.weight, d.confidence, d.rationale],
+       d.score, d.weight, d.confidence, d.rationale,
+       // Per dimension, because one run mixes the modes: a mock's invented
+       // number and calibration's arithmetic cannot share a label.
+       d.executionMode],
     );
   }
 
@@ -687,7 +719,8 @@ export async function findResult(tx: OrgScope, evaluationId: string) {
   if (!r) return null;
 
   const { rows: dims } = await tx.query<Record<string, unknown>>(
-    `SELECT dimension, measurable, not_measurable_reason, score, weight, confidence, rationale
+    `SELECT dimension, measurable, not_measurable_reason, score, weight, confidence, rationale,
+            execution_mode
        FROM evaluation_dimension_scores WHERE evaluation_result_id = $1 ORDER BY weight DESC, dimension`,
     [r["id"]],
   );
@@ -710,6 +743,7 @@ export async function findResult(tx: OrgScope, evaluationId: string) {
     overallWithheldReason: (r["overall_withheld_reason"] as string | null) ?? null,
     requiresHumanReview: r["requires_human_review"] as boolean,
     humanReviewReasons: (r["human_review_reasons"] as string[]) ?? [],
+    executionMode: r["execution_mode"] as "mock" | "deterministic" | "real_provider",
     evaluatorProvider: r["evaluator_provider"] as string,
     evaluatorModel: r["evaluator_model"] as string,
     evaluatorModelVersion: (r["evaluator_model_version"] as string | null) ?? null,
@@ -860,6 +894,7 @@ function toEvaluationRow(r: Record<string, unknown>): EvaluationRow {
     createdAt: iso(r["created_at"]),
     updatedAt: iso(r["updated_at"]),
     completedAt: r["completed_at"] ? iso(r["completed_at"]) : null,
+    agentScope: (r["agent_scope"] as string[] | null) ?? null,
   };
 }
 

@@ -23,6 +23,8 @@ import {
   spendToday,
   type ClaimedJob,
 } from "../db/repositories.ts";
+import { recordAgentExecutions } from "../db/agent-cost.ts";
+import { createProviderResolver } from "../providers/for-organization.ts";
 import type { Logger } from "../lib/log.ts";
 import { buildReportDocument, renderReportText } from "../reports/build.ts";
 import {
@@ -69,7 +71,7 @@ export interface WorkerDeps {
 export function createWorker(deps: WorkerDeps): WorkerHandle {
   const id = `${hostname()}:${process.pid}:${Math.random().toString(36).slice(2, 8)}`;
   const log = deps.log.child({ worker: id });
-  const provider = withResilience(deps.provider, {
+  const platform = withResilience(deps.provider, {
     timeoutMs: deps.config.ai.timeoutMs,
     maxAttempts: deps.config.ai.maxAttempts,
     log,
@@ -78,6 +80,19 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     // three minutes against a five-minute window — close enough that a slower
     // vendor would have two workers running the same evaluation. Three
     // quarters of the window leaves room for the transaction that follows.
+    overallTimeoutMs: Math.floor(deps.config.worker.staleAfterSeconds * 1000 * 0.75),
+  });
+
+  /**
+   * The customer's own key, if they have stored one. Shared with the
+   * conversational route rather than written twice: see
+   * src/providers/for-organization.ts for why.
+   */
+  const providerFor = createProviderResolver({
+    db: deps.db,
+    config: deps.config,
+    log,
+    platform,
     overallTimeoutMs: Math.floor(deps.config.worker.staleAfterSeconds * 1000 * 0.75),
   });
 
@@ -91,13 +106,40 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     if (!job) return "idle";
 
     log.info("job claimed", { jobId: job.id, kind: job.kind, attempt: job.attempts });
+
+    // Resolved before the try so that the failure path bills against the same
+    // model the attempt would have used, not the platform's.
+    const resolved = await providerFor(job.organizationId);
+
+    if (resolved.kind === "unusable") {
+      log.error("stored provider credential could not be opened", {
+        jobId: job.id,
+        provider: resolved.providerName,
+      });
+      await handleFailure(job, new CredentialUnusable(resolved.providerName), deps, platform, log);
+      return "worked";
+    }
+
+    // The resolver allows a deployment with no provider of its own, because
+    // the conversational route has to cope with one. The worker is only ever
+    // built with a provider, so this narrows rather than handles.
+    const running = resolved.provider ?? platform;
+
+    if (resolved.kind === "byok") {
+      log.info("running on the organization's own provider key", {
+        jobId: job.id,
+        provider: running.name,
+        model: running.model,
+      });
+    }
+
     try {
       // processJob marks the job complete inside the same transaction that
       // writes the result, so there is no window between the two.
-      const outcome = await processJob(job, deps, provider, log);
+      const outcome = await processJob(job, deps, running, resolved.kind === "byok", log);
       log.info("job completed", { jobId: job.id, outcome });
     } catch (err) {
-      await handleFailure(job, err, deps, log);
+      await handleFailure(job, err, deps, running, log);
     }
     return "worked";
   }
@@ -171,6 +213,27 @@ export class SpendLimitExceeded extends Error {
   }
 }
 
+/**
+ * The organization stored a provider key, and it will not open.
+ *
+ * Distinct from having stored nothing, and deliberately not recoverable by
+ * falling back to the platform's key: the customer asked for their account to
+ * be used, so running the evaluation on someone else's is the wrong answer
+ * even though it would succeed. Permanent, because the next attempt decrypts
+ * the same bytes with the same ring and fails identically.
+ */
+export class CredentialUnusable extends Error {
+  // Declared rather than a constructor parameter property: the tests run under
+  // --experimental-strip-types, which refuses that syntax even though tsc
+  // accepts it.
+  readonly providerName: string;
+  constructor(providerName: string) {
+    super(`The stored ${providerName} credential could not be opened.`);
+    this.name = "CredentialUnusable";
+    this.providerName = providerName;
+  }
+}
+
 type JobOutcome = "evaluated" | "already-evaluated" | "orphaned" | "not-runnable";
 
 /**
@@ -193,6 +256,16 @@ async function processJob(
   job: ClaimedJob,
   deps: WorkerDeps,
   provider: CompletionProvider,
+  /**
+   * True when this evaluation runs on the organization's own provider key.
+   *
+   * Both spend ceilings below exist to cap what HARMONY VERIFY pays. When the
+   * customer is paying their vendor directly there is no bill here to cap, so
+   * applying them means refusing to run an evaluation on the strength of a
+   * number about someone else's money. The customer's own cap is the one in
+   * their vendor console, which they set and we cannot see.
+   */
+  ownKey: boolean,
   log: Logger,
 ): Promise<JobOutcome> {
   const loaded = await deps.db.withOrg(job.organizationId, async (tx) => {
@@ -271,7 +344,7 @@ async function processJob(
     return { limit, spent: spend.spentMillicents, remaining: limit - spend.spentMillicents };
   });
 
-  if (budget.remaining <= 0) {
+  if (!ownKey && budget.remaining <= 0) {
     throw new SpendLimitExceeded(
       `This organization has reached its daily evaluation spend limit of ` +
         `${formatMillicents(budget.limit)} (${formatMillicents(budget.spent)} used). ` +
@@ -284,6 +357,19 @@ async function processJob(
   // its own, and the deterministic ones call no model at all. See
   // src/agents/types.ts for why an agent is a unit of responsibility rather
   // than a unit of provider call.
+  /*
+   * The agents this submission is allowed to run, decided when it was
+   * accepted and stored on the row. Null means all of them, which is every
+   * submission made by a signed-in person and every key without a scope.
+   *
+   * Read from the evaluation rather than from the key: the key is long gone
+   * by the time this runs, and re-reading it would let a later revocation
+   * change what an already accepted submission does.
+   */
+  const plan = loaded.evaluation.agentScope
+    ? loaded.evaluation.agentScope.map((id) => ({ id }))
+    : undefined;
+
   const outcome = await runOrchestratedEvaluation(
     {
       title: loaded.evaluation.title,
@@ -297,7 +383,16 @@ async function processJob(
       provider,
       rates,
       log,
-      maxCostMillicents: Math.min(deps.config.ai.maxCostCents * 1000, budget.remaining),
+      plan,
+      // undefined, not a number: runOrchestratedEvaluation skips the
+      // pre-flight estimate entirely rather than being handed a ceiling it
+      // cannot compute. That estimate is what refuses a model with no
+      // model_profiles row, and refusing to spend the customer's own money on
+      // their own model because we have not priced it is not a safety
+      // property. Cost is still recorded below where a rate is known.
+      maxCostMillicents: ownKey
+        ? undefined
+        : Math.min(deps.config.ai.maxCostCents * 1000, budget.remaining),
       // So the pre-flight ceiling forecasts what the retry loop can actually
       // spend, rather than one attempt of it.
       maxAttempts: deps.config.ai.maxAttempts,
@@ -323,6 +418,11 @@ async function processJob(
   await deps.db.withOrg(job.organizationId, async (tx) => {
     const labelToId = new Map(loaded.references.map((r) => [r.label, r.id]));
     await saveResult(tx, loaded.evaluation.id, loaded.evaluation.rubricVersionId, outcome, labelToId);
+
+    /* One cost record per agent, in the same transaction as the result.
+       Separately would let an evaluation exist with no account of what it
+       cost — the exact gap this table was added to close. */
+    await recordAgentExecutions(tx, loaded.evaluation.id, null, outcome.agentExecutions);
 
     // An evaluation that succeeded on its third attempt was billed three
     // times. saveResult records the whole figure as this evaluation's cost, so
@@ -373,13 +473,19 @@ async function processJob(
   return "evaluated";
 }
 
-async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, log: Logger): Promise<void> {
+async function handleFailure(
+  job: ClaimedJob,
+  err: unknown,
+  deps: WorkerDeps,
+  provider: CompletionProvider,
+  log: Logger,
+): Promise<void> {
   const message = err instanceof Error ? err.message : String(err);
 
   // Looked up here rather than threaded in from processJob: this path is also
   // reached when processJob threw before it got as far as reading them.
   const rates = await deps.db.withSystem(async (tx) => {
-    const profile = await findModelProfile(tx, deps.provider.name, deps.provider.model);
+    const profile = await findModelProfile(tx, provider.name, provider.model);
     return {
       inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
       outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
@@ -401,6 +507,7 @@ async function handleFailure(job: ClaimedJob, err: unknown, deps: WorkerDeps, lo
     err instanceof ModelRateUnknown ||
     err instanceof SpendLimitExceeded ||
     err instanceof ModelResponseInvalid ||
+    err instanceof CredentialUnusable ||
     finalKind;
 
   log.error("job failed", { jobId: job.id, attempt: job.attempts, permanent, err });
@@ -449,6 +556,13 @@ function customerFacing(err: unknown, message: string): string {
   if (err instanceof AgentInputInvalid) return message;
   if (err instanceof CostCeilingExceeded) return message;
   if (err instanceof SpendLimitExceeded) return message;
+  if (err instanceof CredentialUnusable) {
+    return (
+      "The model-provider key stored for your organization could not be used, so nothing was " +
+      "scored. This evaluation was not run on any other account. Please store the key again " +
+      "under Settings, then resubmit."
+    );
+  }
   if (err instanceof ModelResponseInvalid) {
     // Not "three times": this is raised by the agent's own schema check, which
     // runs after the provider wrapper has returned and is therefore attempted

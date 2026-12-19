@@ -17,6 +17,7 @@ export function createOpenAiProvider(opts: {
   return {
     name: "openai",
     model: opts.model,
+    billing: "billable",
 
     async complete(req: CompletionRequest, signal: AbortSignal): Promise<CompletionResponse> {
       const body = (await postForJson({

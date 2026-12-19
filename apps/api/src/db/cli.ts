@@ -31,7 +31,8 @@ import { printPreflight, runPreflight } from "./preflight.ts";
 import { createProvider } from "../providers/index.ts";
 import { findModelProfile } from "./repositories.ts";
 import { runDetection, measureAgainstReviews } from "../validation/run.ts";
-import { renderDetectionReport, renderReviewReport } from "../validation/report.ts";
+import { runReliability } from "../validation/reliability.ts";
+import { renderDetectionReport, renderReviewReport, renderReliabilityReport } from "../validation/report.ts";
 import { onboardPilot, pilotStatus } from "./pilot.ts";
 import {
   seedValidationDataset,
@@ -41,6 +42,11 @@ import {
   MIXED_DATASET_VERSION,
   seedMixedDataset,
 } from "./validation-dataset.ts";
+import {
+  seedValidationScenarios,
+  SCENARIO_DATASET_KEY,
+  SCENARIO_DATASET_VERSION,
+} from "./validation-scenarios.ts";
 
 const log = createLogger();
 
@@ -219,6 +225,15 @@ async function main(): Promise<void> {
         break;
       }
 
+      case "datasets:coverage": {
+        // Reads the dataset definitions and the agent registry; touches no
+        // database, so it answers "can this dimension be tested at all"
+        // rather than "was it tested recently", which the dashboard answers.
+        const { coverageReport, renderCoverageReport } = await import("../validation/coverage.ts");
+        process.stdout.write(`${renderCoverageReport(coverageReport())}\n`);
+        break;
+      }
+
       case "datasets:seed-validation": {
         const [, , , byUserId] = process.argv;
         // Both collections. The discharge set is eight prose summaries; the
@@ -228,9 +243,14 @@ async function main(): Promise<void> {
         // nothing to measure.
         const result = await db.withSystem((tx) => seedValidationDataset(tx, byUserId ?? null));
         const mixed = await db.withSystem((tx) => seedMixedDataset(tx, byUserId ?? null));
+        // The scenario collection is the only one that can exercise
+        // consistency, robustness and calibration: those agents refuse a
+        // single output, so no case in the other two collections reaches them.
+        const scenarios = await db.withSystem((tx) => seedValidationScenarios(tx, byUserId ?? null));
         log.info("validation datasets seeded", {
           discharge: { ...result, key: VALIDATION_DATASET_KEY, version: VALIDATION_DATASET_VERSION },
           mixed: { ...mixed, key: MIXED_DATASET_KEY, version: MIXED_DATASET_VERSION },
+          scenarios: { ...scenarios, key: SCENARIO_DATASET_KEY, version: SCENARIO_DATASET_VERSION },
           note: "Every case is synthetic. No patient record, clinical system output or customer material.",
         });
         break;
@@ -313,6 +333,51 @@ async function main(): Promise<void> {
         // A missed planted defect is information, not a command failure: the
         // point of the run is to find out. Only an unmeasurable dataset is.
         if (!run.result.measured) exitCode = 1;
+        break;
+      }
+
+      case "validation:reliability": {
+        /* Does the panel behave the same way twice, and does it call a human
+           when one is needed?
+
+           `validation:detect` answers whether a planted defect is found.
+           This answers the questions that one cannot: run-to-run stability,
+           escalation recall, whether the panel contradicted itself, and
+           whether every version needed to reconstruct a run was recorded.
+
+           It runs each case several times, so against a real provider it
+           costs several times what a detection run costs. --repeats and
+           --limit are there to keep a first run cheap. With AI_PROVIDER=mock
+           it spends nothing and measures nothing about a model, and the
+           report says so in its first paragraph. */
+        const provider = createProvider(config);
+        const rates = await db.withSystem(async (tx) => {
+          const profile = await findModelProfile(tx, provider.name, provider.model);
+          return {
+            inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
+            outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
+          };
+        });
+        const limitArg = process.argv.find((a) => a.startsWith("--limit="));
+        const repeatsArg = process.argv.find((a) => a.startsWith("--repeats="));
+        const setArg = process.argv.find((a) => a.startsWith("--set="))?.slice("--set=".length);
+        if (setArg && !["discharge", "mixed", "both"].includes(setArg)) {
+          throw new Error(`--set must be discharge, mixed or both; got "${setArg}".`);
+        }
+        const run = await runReliability({
+          provider,
+          rates,
+          log,
+          limit: limitArg ? Number.parseInt(limitArg.slice("--limit=".length), 10) : undefined,
+          repeats: repeatsArg ? Number.parseInt(repeatsArg.slice("--repeats=".length), 10) : undefined,
+          dataset: (setArg as "discharge" | "mixed" | "both" | undefined) ?? "both",
+        });
+        renderReliabilityReport(run, (text) => void process.stdout.write(text));
+        /* An unstable case is a finding, not a command failure — reporting it
+           is the job. A run that could not record the versions needed to
+           reconstruct it is a failure, because then nothing it says can be
+           checked later. */
+        if (!run.reproducibility.complete) exitCode = 1;
         break;
       }
 

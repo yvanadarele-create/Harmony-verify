@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
 <title>Harmony Verify — Clinical verification for healthcare AI</title>
-<meta name="description" content="The clinical verification layer for healthcare AI. Licensed clinicians review AI-generated output against source evidence and return a signed, auditable record.">
+<meta name="description" content="Agentic AI evaluation for healthcare. Ten agents assess AI-generated clinical output against a seven-dimension rubric, with evidence behind every finding.">
 <link rel="canonical" href="https://harmonyverify.org/">
 <link rel="alternate" hreflang="en" href="https://harmonyverify.org/">
 <link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/">
@@ -17,7 +17,7 @@
 <meta property="og:site_name" content="Harmony Verify">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Harmony Verify — Clinical verification for healthcare AI">
-<meta property="og:description" content="Board-certified clinicians review AI-generated clinical output against source evidence and return a signed, auditable record.">
+<meta property="og:description" content="Ten specialised agents assess AI-generated clinical output against a seven-dimension rubric, and every finding has to cite the evidence it rests on.">
 <meta property="og:url" content="https://harmonyverify.org/">
 <meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -34,6 +34,7 @@
 <link rel="preload" href="assets/fonts/newsreader-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
 
 <script type="application/ld+json">
 {
@@ -53,7 +54,7 @@
         "caption": "Harmony Verify"
       },
       "image": "https://harmonyverify.org/assets/img/og-image.png",
-      "description": "Clinical verification infrastructure for healthcare AI. Licensed clinician review of AI-generated clinical output, with evidence linking and a signed audit record.",
+      "description": "Agentic AI evaluation for healthcare. Specialised agents assess AI-generated clinical output against a seven-dimension rubric, with evidence linked to every finding and a signed audit record.",
       "slogan": "Trust cannot be the optional part.",
       "founder": {
         "@type": "Person",
@@ -102,7 +103,7 @@
       "name": "Clinical verification for healthcare AI",
       "serviceType": "AI output verification and clinical review",
       "provider": { "@id": "https://harmonyverify.org/#organization" },
-      "description": "Licensed clinicians review AI-generated clinical output for accuracy, hallucination, missing information, safety and clinical reasoning, and return a signed, auditable record.",
+      "description": "Agentic evaluation of AI-generated clinical output across seven rubric dimensions \u2014 accuracy, clinical relevance, consistency, safety, evidence quality, calibration and robustness \u2014 with evidence cited for every finding.",
       "areaServed": "Worldwide",
       "audience": {
         "@type": "BusinessAudience",
@@ -129,7 +130,7 @@
             "itemOffered": {
               "@type": "Service",
               "name": "Deep clinical review",
-              "description": "Two independent reviewers assess the same output without seeing each other's work."
+              "description": "Independent expert review of an evaluated output. In development: reviewer blinding is designed and not yet enforced."
             }
           }
         ]
@@ -155,10 +156,11 @@
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
+<li><a href="workspace.html">Workspace</a></li>
 <li class="nav-group"><a href="platform.html" class="nav-group-label">Products</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Clinical AI evaluation</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Digital content verification</span></a></li>
+<li><a href="platform.html"><span>Harmony Verify<span class="nav-sub-note">Clinical AI evaluation</span></span></a></li>
+<li><a href="adam.html"><img class="nav-sub-mark" src="assets/img/adam-mark.webp" width="20" height="20" alt=""><span>Adam<span class="nav-sub-note">Digital content verification</span></span></a></li>
 </ul></li>
 <li><a href="agents.html">AI Agents</a></li>
 <li><a href="solutions.html">Solutions</a></li>
@@ -166,14 +168,14 @@
 <li><a href="experts.html">Experts</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Company</a>
 <ul class="nav-sub">
-<li><a href="company.html">About</a></li>
-<li><a href="founder.html">Founder</a></li>
-<li><a href="partners.html">Partners</a></li>
-<li><a href="investors.html">Investors</a></li>
-<li><a href="trust.html">Trust</a></li>
-<li><a href="faq.html">FAQ</a></li>
-<li><a href="support.html">Support</a></li>
-<li><a href="contact.html">Contact</a></li>
+<li><a href="company.html"><span>About</span></a></li>
+<li><a href="founder.html"><span>Founder</span></a></li>
+<li><a href="partners.html"><span>Partners</span></a></li>
+<li><a href="investors.html"><span>Investors</span></a></li>
+<li><a href="trust.html"><span>Trust</span></a></li>
+<li><a href="faq.html"><span>FAQ</span></a></li>
+<li><a href="support.html"><span>Support</span></a></li>
+<li><a href="contact.html"><span>Contact</span></a></li>
 </ul></li>
 <li><a class="btn btn--ghost btn--sm" href="request-verification.html">Request verification</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Book a demo</a></li>
@@ -183,95 +185,75 @@
 <main id="main">
 
   <!-- Hero -->
-  <section class="hero field surface surface--ink">
-    <div class="wrap hero-inner">
-      <div data-reveal="0">
-        <a class="hero-globe" href="experts.html">
-          <span class="hero-globe-stage" data-globe="mini" aria-hidden="true"></span>
-          <span class="hero-globe-text">
-            <b>Reviewers on six continents</b>
-            <span>Follow-the-sun clinical review</span>
-          </span>
-        </a>
-        <p class="eyebrow">Clinical verification infrastructure</p>
-        <h1>Ship clinical AI you can <em>defend</em>.</h1>
-        <p class="lede">
-          Harmony Verify is the verification layer between your model and the clinician using it.
-          Board-certified reviewers check AI-generated clinical output against source evidence and
-          return a signed record — so your customers, your regulators and your legal team can all
-          see exactly how a recommendation was reached.
-        </p>
-        <div class="btn-row">
-          <a class="btn btn--gold" href="contact.html" data-book-demo>Book a demo</a>
-          <a class="btn btn--plain" href="platform.html">See how it works</a>
+  <!-- The hero is the product, not a description of it. The assistant card
+       is a real entry point: what is typed here is carried into the
+       workspace and becomes Eve's first answer. -->
+  <section class="hv-stage hv-stage--tall surface surface--ink">
+    <div class="hv-wrap">
+      <div class="hv-hero">
+        <div>
+          <p class="hv-eyebrow">Agentic AI evaluation</p>
+          <h1>Healthcare AI evaluation, <em>made simple</em>.</h1>
+          <p class="hv-lede">
+            Submit an AI output. Ten specialised agents assess it against a structured rubric.
+            You get findings, scores and the evidence behind them.
+          </p>
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+            <a class="hv-btn hv-btn--gold" href="workspace.html">Start an evaluation →</a>
+            <a class="hv-btn hv-btn--ghost" href="agents.html">See the ten agents</a>
+          </div>
         </div>
-        <div class="hero-marks">
-          <span class="tag">Built for CDS vendors</span>
-          <span class="tag">Specialty-matched reviewers</span>
-          <span class="tag tag--ok">Signed audit record</span>
+
+        <div class="hv-panel--glass hv-panel">
+          <div class="hv-eve">
+            <div class="hv-eve-head">
+              <span class="hv-eve-face">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="4" y="7" width="16" height="12" rx="6" fill="rgba(255,255,255,.18)"/>
+                  <circle cx="9.5" cy="13" r="1.9" fill="#BFE0FF"/><circle cx="14.5" cy="13" r="1.9" fill="#BFE0FF"/>
+                  <path d="M12 3v3" stroke="#BFE0FF" stroke-width="1.6" stroke-linecap="round"/>
+                  <circle cx="12" cy="2.5" r="1.3" fill="#BFE0FF"/>
+                </svg>
+              </span>
+              <p class="hv-eve-says">Hello, I&rsquo;m Eve.<br>What would you like to evaluate?</p>
+            </div>
+            <form class="hv-field" id="hero-ask" action="workspace.html" method="get">
+              <label class="hv-sr" for="hero-ask-input">Describe your evaluation</label>
+              <input id="hero-ask-input" name="ask" type="text" placeholder="Describe your evaluation…">
+              <button class="hv-send" type="submit" aria-label="Start">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
 
-      <!-- Signature component: a live verification record -->
-      <div data-reveal="1">
-        <article class="record" aria-label="Example verification record">
-          <div class="record-bar">
-            <span class="dot dot--pulse" aria-hidden="true"></span>
-            <span class="chip chip--review" data-chip>Awaiting review</span>
-            <span class="ref">REC-4471-CARD</span>
-          </div>
-          <div class="record-body">
-            <div class="note" data-note data-corrected="false">
-              <div class="note-head">
-                <span>AI draft · Discharge summary</span>
-                <span>Cardiology</span>
-              </div>
-              <p>
-                72&nbsp;y/o male, post-MI, discharged on dual antiplatelet therapy. Continue
-                <mark>clopidogrel 75&nbsp;mg daily for 3 months</mark>, then reassess bleeding risk.
-              </p>
-              <p>
-                Patient is concurrently prescribed omeprazole for reflux.
-                <ins>Reviewer note: omeprazole reduces clopidogrel activation via CYP2C19 —
-                switch to pantoprazole. DAPT duration should be 12 months per current guidance.</ins>
-              </p>
-            </div>
-
-            <ol class="steps" data-steps>
-              <li data-state="active">
-                <span class="tick" aria-hidden="true">1</span>
-                Output received via API
-                <time>00:00</time>
-              </li>
-              <li>
-                <span class="tick" aria-hidden="true">2</span>
-                Routed — interventional cardiology
-                <time>00:04</time>
-              </li>
-              <li>
-                <span class="tick" aria-hidden="true">3</span>
-                Evidence checked, correction issued
-                <time>01:22</time>
-              </li>
-              <li>
-                <span class="tick" aria-hidden="true">4</span>
-                Signed record returned
-                <time>01:29</time>
-              </li>
-            </ol>
-          </div>
-        </article>
+      <div class="hv-grid hv-grid--3" style="margin-top:clamp(1.5rem,4vw,2.5rem)">
+        <div class="hv-card" style="cursor:default">
+          <span class="hv-card-ico hv-t1">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 6v6c0 4.4 3.4 8.3 8 9 4.6-.7 8-4.6 8-9V6Z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <span class="hv-card-body"><span class="hv-card-title">Evaluate AI outputs</span>
+          <span class="hv-card-sub">Against a published rubric, not a vibe.</span></span>
+        </div>
+        <div class="hv-card" style="cursor:default">
+          <span class="hv-card-ico hv-t3">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M17 11h4M19 9v4"/></svg>
+          </span>
+          <span class="hv-card-body"><span class="hv-card-title">Review with experts</span>
+          <span class="hv-card-sub">Expert review, recorded beside the score — in development.</span></span>
+        </div>
+        <div class="hv-card" style="cursor:default">
+          <span class="hv-card-ico hv-t5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 13h8M8 17h5"/></svg>
+          </span>
+          <span class="hv-card-body"><span class="hv-card-title">Get a clear report</span>
+          <span class="hv-card-sub">PDF and JSON, with the evidence attached.</span></span>
+        </div>
       </div>
     </div>
   </section>
 
-  <!--
-    The mark, assembling. A canvas animation drawn from assets/img/mark.svg
-    itself — the points are sampled off the real logo's alpha, so this follows
-    the brand rather than tracing it. It runs once when it comes into view and
-    then stops: a permanently looping canvas is a real cost for an ornament.
-    Reduced motion gets the settled frame directly. See assets/js/logomark.js.
-  -->
   <section class="film surface surface--ink" id="film">
     <div class="wrap">
       <div class="film-head" data-reveal="0">
@@ -319,22 +301,28 @@
   <!-- Commitments band -->
   <section class="band surface surface--slate">
     <div class="wrap">
+      <p class="band-lead">What the platform is built to. Each line is a rule enforced in
+        software; where it depends on something not yet in place, it says so.</p>
       <dl class="band-grid">
         <div class="band-item" data-reveal="0">
           <dt>Reviewers</dt>
-          <dd>Credentialed, licence-verified clinicians matched to the specialty of the case</dd>
+          <dd>Credential checks and specialty matching are built. No clinician has completed
+            verification yet, so no review has been returned.</dd>
         </div>
         <div class="band-item" data-reveal="1">
           <dt>Evidence</dt>
-          <dd>Every judgement cites the guideline, label or literature it rests on</dd>
+          <dd>Every judgement cites the material it rests on, or is recorded as unmeasured. An
+            agent cannot return a finding without one.</dd>
         </div>
         <div class="band-item" data-reveal="2">
           <dt>Record</dt>
-          <dd>Every reviewed output returns a timestamped, attributable audit record</dd>
+          <dd>Every result is timestamped and attributable to the agent and version that produced
+            it, and says whether a model or a rule produced it.</dd>
         </div>
         <div class="band-item" data-reveal="3">
           <dt>Privacy</dt>
-          <dd>HIPAA-aligned architecture, BAA available, PHI minimised by default</dd>
+          <dd>Tenant isolation enforced in the database, PHI minimised by default. No BAA has been
+            executed and no compliance audit has been completed.</dd>
         </div>
       </dl>
     </div>
@@ -705,12 +693,15 @@
         </div>
         <div class="card">
           <p class="eyebrow">In development</p>
-          <h3>Adam</h3>
+          <h3 class="card-title-mark">
+            <img class="adam-icon" src="assets/img/adam-mark.webp" width="44" height="44" alt="">
+            Adam
+          </h3>
           <p>
-            Digital content verification. Adam examines audio, images, video and claims for
-            signs of manipulation or AI generation, and reports what the evidence supports —
-            including when the honest answer is that there is not enough of it. No confidence
-            percentage, no real-or-fake label. Audio first, and not yet available.
+            Digital content verification. Adam reads what a file declares about its own
+            origin and reports what the evidence supports — including when the honest answer is
+            that there is not enough of it. No confidence percentage, no real-or-fake label.
+            All four categories run. Images and video are read for declared provenance, audio is measured for synthesis indicators, and a statement is checked against the source cited for it.
           </p>
           <p class="btn-row">
             <a class="link-arrow" href="adam.html">About Adam</a>
@@ -857,6 +848,7 @@
       <div>
         <h3>Harmony Verify</h3>
         <ul>
+          <li><a href="workspace.html">Workspace</a></li>
           <li><a href="platform.html">Platform</a></li>
           <li><a href="agents.html">AI agents</a></li>
           <li><a href="agents.html#orchestration">How orchestration works</a></li>

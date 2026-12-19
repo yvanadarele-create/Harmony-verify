@@ -1,0 +1,11 @@
+{
+  "name": "@yvana/site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Yvana — personal site. Static HTML/CSS/JS, no build step, its own visual language.",
+  "scripts": {
+    "dev": "python3 -m http.server 4100",
+    "build": "echo 'static site — nothing to build' && exit 0",
+    "test": "node ../../scripts/check-web.mjs apps/yvana"
+  }
+}

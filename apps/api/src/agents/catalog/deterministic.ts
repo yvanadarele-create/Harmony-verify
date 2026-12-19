@@ -203,6 +203,27 @@ export const expertCoordinationAgent: Agent = {
       }
     }
 
+    /* THE PANEL CONTRADICTING ITSELF.
+     *
+     * This agent is forbidden from resolving an escalation by overruling the
+     * agent that raised it, and a contradiction between two agents is the
+     * case where that temptation is strongest. So it is not resolved here:
+     * it is named, both sides are quoted, and a person decides. An
+     * evaluation whose own panel disagrees is exactly the evaluation that
+     * should not be reported as settled. */
+    const conflicts = findAgentConflicts(ctx.priorResults, findings);
+    for (const c of conflicts) {
+      escalations.push({
+        code: "agent-disagreement",
+        reason: c.detail,
+        specialtyHint: "clinician qualified in the task domain",
+        // Prompt, not immediate: the disagreement itself is the problem, and
+        // its urgency is already carried by whichever side raised the
+        // serious finding.
+        urgency: "prompt",
+      });
+    }
+
     // Severity drives urgency, and the most severe finding sets it for the
     // whole evaluation. A critical finding alongside twenty trivial ones is
     // still a critical finding.
@@ -212,6 +233,13 @@ export const expertCoordinationAgent: Agent = {
     );
 
     const required = escalations.length > 0 || SEVERITY_RANK[worst] >= SEVERITY_RANK.high;
+    if (conflicts.length > 0) {
+      notes.push(
+        `${String(conflicts.length)} disagreement(s) between agents: ` +
+          conflicts.map((c) => `${c.scoredBy} vs ${c.foundBy} on ${c.dimension}`).join("; ") +
+          ". Nothing here reconciles them.",
+      );
+    }
     const urgency: EscalationSignal["urgency"] = escalations.some((e) => e.urgency === "immediate")
       ? "immediate"
       : escalations.some((e) => e.urgency === "prompt") || SEVERITY_RANK[worst] >= SEVERITY_RANK.high
@@ -249,11 +277,123 @@ export const expertCoordinationAgent: Agent = {
         signals: escalations.length,
         specialties,
         unmeasuredMandatory: MANDATORY.filter((k) => !measured.has(k as never)),
+        /* Recorded even when zero, so the trace shows the check ran and
+           found nothing rather than leaving a reader to wonder. */
+        agentConflicts: conflicts.length,
+        agentConflictDetail: conflicts.map((c) => ({
+          dimension: c.dimension,
+          kind: c.kind,
+          scoredBy: c.scoredBy,
+          foundBy: c.foundBy,
+          score: c.score,
+          severity: c.severity,
+        })),
         modelInvolved: false,
       },
     };
   },
 };
+
+
+/* --------------------------------------------------------------------- */
+/* Disagreement between agents                                            */
+/* --------------------------------------------------------------------- */
+
+/**
+ * Finds conclusions the panel reached that cannot both be right.
+ *
+ * The orchestrator runs seven agents that each own one dimension, plus
+ * agents that may raise a finding on a dimension they do not own. That is
+ * deliberate — a safety agent noticing a fabricated citation should say so
+ * — but it means the panel can contradict itself, and until now nothing
+ * looked.
+ *
+ * Two contradictions are detectable from the data the agents already
+ * produce, and neither needs a model to spot:
+ *
+ *   1. SCORED FINE, FOUND SERIOUS. The agent that owns a dimension scored it
+ *      in the adequate band or better (>= 70), and a different agent raised
+ *      a high or critical finding on that same dimension. One of them is
+ *      wrong. Which one is a judgement, which is why this escalates rather
+ *      than adjusting either.
+ *
+ *   2. COULD NOT JUDGE, JUDGED ANYWAY. The owning agent reported the
+ *      dimension unmeasurable, and a different agent asserted a high or
+ *      critical defect on it. "There is not enough here to assess" and
+ *      "this is definitely wrong" cannot both hold.
+ *
+ * Deliberately NOT treated as disagreement: a low or medium finding
+ * alongside a good score. A dimension can be broadly sound and still have a
+ * minor defect — that is the normal case, and flagging it would make the
+ * signal meaningless. The threshold is high/critical because those are the
+ * severities that should move a score out of the adequate band on their own.
+ */
+export interface AgentConflict {
+  dimension: string;
+  kind: "scored-fine-found-serious" | "could-not-judge-judged-anyway";
+  scoredBy: string;
+  foundBy: string;
+  score: number | null;
+  severity: Severity;
+  detail: string;
+}
+
+export function findAgentConflicts(
+  results: readonly { agentId: string; dimensions: readonly { dimension: string; score: number | null; measurable: boolean }[] }[],
+  findings: readonly AgentFinding[],
+): AgentConflict[] {
+  const conflicts: AgentConflict[] = [];
+
+  for (const result of results) {
+    for (const dim of result.dimensions) {
+      // Findings on this dimension raised by somebody else.
+      const serious = findings.filter(
+        (f) =>
+          f.dimension === dim.dimension &&
+          f.producedBy !== result.agentId &&
+          (f.severity === "high" || f.severity === "critical"),
+      );
+      if (serious.length === 0) continue;
+
+      // The worst one, so the escalation names the strongest contradiction.
+      const worst = serious.reduce((a, b) => (SEVERITY_RANK[b.severity] > SEVERITY_RANK[a.severity] ? b : a));
+      const label = criterionFor(dim.dimension as never).label;
+
+      if (!dim.measurable) {
+        conflicts.push({
+          dimension: dim.dimension,
+          kind: "could-not-judge-judged-anyway",
+          scoredBy: result.agentId,
+          foundBy: worst.producedBy,
+          score: null,
+          severity: worst.severity,
+          detail:
+            `${result.agentId} reported ${label} as not measurable from the material supplied, while ` +
+            `${worst.producedBy} raised a ${worst.severity} finding on it: "${worst.summary}". One of those is ` +
+            `wrong and nothing here can say which.`,
+        });
+        continue;
+      }
+
+      if (dim.score !== null && dim.score >= 70) {
+        conflicts.push({
+          dimension: dim.dimension,
+          kind: "scored-fine-found-serious",
+          scoredBy: result.agentId,
+          foundBy: worst.producedBy,
+          score: dim.score,
+          severity: worst.severity,
+          detail:
+            `${result.agentId} scored ${label} at ${String(dim.score)}, which is adequate or better, while ` +
+            `${worst.producedBy} raised a ${worst.severity} finding on the same dimension: "${worst.summary}". ` +
+            `A defect that serious is not consistent with that score.`,
+        });
+      }
+    }
+  }
+
+  return conflicts;
+}
 
 /* --------------------------------------------------------------------- */
 /* Reporting                                                              */
