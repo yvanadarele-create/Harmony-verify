@@ -61,22 +61,48 @@ session cookie stays `HttpOnly`/`SameSite=Lax`. That is a good decision.
 
 ## 3. Partially working
 
-### 3.1 Row-level security covers 6 tables of 35
+### 3.1 Row-level security — ~~6 of 35~~ **23 of 36, all forced**
 
-`ENABLE ROW LEVEL SECURITY` appears on **6** tables, `FORCE` on **3**:
-`adam_verifications`, `agent_executions`, `organization_provider_credentials`
-(all three FORCE), plus `organizations`, `sessions`, `expert_review_findings`.
-Twelve policies exist in total.
+**This section was wrong, and badly. Corrected 20 Dec.**
 
-Everything else is isolated at the **application** layer — `organization_id`
-appears 24 times in `db/repositories.ts`, and `db/pool.ts:85` sets
-`set_config('harmony.organization_id', $1, true)` per connection.
+I measured RLS by grepping for literal
+`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`. Migration 002 enables it inside a
+`DO` loop using `EXECUTE format(...)`, so the grep missed every
+dynamically-generated statement and understated coverage by a factor of four.
 
-This is not a known vulnerability, and the mechanism is sound where applied.
-But the directive asks for isolation enforced through *tested database
-permissions*, and for 29 tables that guarantee currently rests on every query
-being written correctly. **A missed `WHERE organization_id` in one repository
-function is a cross-tenant data leak with nothing behind it.**
+Measured properly — by querying a fresh database after all 26 migrations:
+
+| | |
+| --- | --- |
+| Tables | 36 |
+| **RLS enabled** | **23** |
+| **RLS forced** | **23** (every one) |
+| Policies | 23 |
+
+**Not one of the 13 remaining tables has an `organization_id` column.** They
+are global by design: reference data (`roles`, `permissions`,
+`role_permissions`, `rubrics`, `rubric_versions`, `model_profiles`),
+infrastructure (`schema_migrations`), platform-owned calibration data
+(`datasets`, `dataset_items`, `dataset_approvals`), cross-customer reviewers
+(`experts`, `expert_credentials`), and `users` — a person may belong to
+several organizations, so the user row is not tenant-scoped, while
+`organization_memberships`, which is, **is** forced.
+
+So there was no gap to close. The mechanism is sound: policies compare against
+`harmony_current_org()`, which reads a `SET LOCAL` session variable, so an
+absent setting yields NULL and **no rows** — the safe default is invisibility.
+`harmony_app` has neither `BYPASSRLS` nor superuser.
+
+**What was genuinely missing was a test.** The suite asserted that every table
+*with* a policy forces it, but never that every table that *needs* one has
+one — different questions, and only the second catches a new tenant table
+nobody protected. Two guards now do, in `test/security-hardening.test.ts`:
+every table carrying `organization_id` must have a forced policy, and the
+tables without RLS must match a named allowlist, so adding a global table is a
+decision someone writes down. Creating an unprotected tenant table fails both.
+
+**The lesson, recorded because I got it wrong: ask the database, never the SQL
+text.**
 
 ### 3.2 Rate limiting covers 7 routes of 45
 
@@ -183,7 +209,7 @@ it is that §3.3 means a reader of a report cannot tell it was used.
 
 | # | Finding | Severity | Evidence |
 | --- | --- | --- | --- |
-| S1 | 29 of 35 tables rely on application-level tenant scoping only | **Medium-high** | §3.1 |
+| S1 | ~~29 of 35 tables rely on application scoping~~ **Withdrawn — measurement error.** 23 of 36 tables are forced, and the other 13 hold no tenant data | **Not a finding** | §3.1 |
 | S2 | No Content-Security-Policy; the workspace builds HTML by string concatenation | **Medium** | `vercel.json`; `apps/web/assets/js/workspace.js` |
 | S3 | Authenticated routes mostly unrated-limited | **Medium** | §3.2 |
 | S4 | Registration reveals whether an email already has an account (409) | **Low, deliberate** | `http/routes/auth.ts` — chosen so customers are not silently separated from their data |
@@ -245,8 +271,9 @@ malformed key.
 3. Run one real evaluation end to end and read the output critically.
 
 **P1 — before any paying customer**
-4. Extend RLS to the remaining tenant-scoped tables, with a test per table.
-5. Rate-limit authenticated routes.
+4. ~~Extend RLS~~ — **there was nothing to extend** (§3.1). Drift guards added
+   instead, 20 Dec.
+5. Rate-limit authenticated routes. **Now the top P1.**
 6. Fix the flaky worker tests — or the suite stops meaning anything.
 7. Add a Content-Security-Policy.
 

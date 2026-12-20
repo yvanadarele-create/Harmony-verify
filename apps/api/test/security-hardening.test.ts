@@ -207,6 +207,87 @@ describeDb("M7 — row-level security is forced", () => {
       "a policy that does not apply to the owner is not applied to a misconfigured deployment");
   });
 
+  /**
+   * The check that was missing, and the reason this exists.
+   *
+   * The suite already asserted that every table WITH a policy forces it. It
+   * never asserted that every table that NEEDS one has one. Those are
+   * different questions, and only the second catches the dangerous case: a
+   * new table carrying `organization_id` that nobody remembered to protect.
+   *
+   * An audit of this repository reported RLS on "6 of 35 tables" by grepping
+   * for literal `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`. Migration 002
+   * enables it inside a DO loop with EXECUTE format(), so the grep missed
+   * every dynamically-generated statement and understated the truth by a
+   * factor of four. The lesson is the point of this test: ask the database,
+   * never the SQL text.
+   */
+  test("every table keyed on an organization has a forced policy", async () => {
+    const { rows } = await owner.withSystem((tx) =>
+      tx.query<{ relname: string; enabled: boolean; forced: boolean; policies: string }>(
+        `SELECT c.relname,
+                c.relrowsecurity      AS enabled,
+                c.relforcerowsecurity AS forced,
+                (SELECT count(*) FROM pg_policies p
+                  WHERE p.schemaname = 'public' AND p.tablename = c.relname) AS policies
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind = 'r'
+            AND EXISTS (SELECT 1 FROM information_schema.columns col
+                         WHERE col.table_schema = 'public'
+                           AND col.table_name = c.relname
+                           AND col.column_name = 'organization_id')
+          ORDER BY c.relname`));
+
+    assert.ok(rows.length >= 15, `expected the tenant tables; found ${rows.length}`);
+
+    const unprotected = rows.filter(
+      (r) => !r.enabled || !r.forced || Number(r.policies) === 0,
+    );
+    assert.deepEqual(
+      unprotected.map((r) => r.relname), [],
+      "a table carrying organization_id with no forced policy is a cross-tenant read " +
+        "waiting for one missing WHERE clause",
+    );
+  });
+
+  /**
+   * The tables deliberately left global, named rather than inferred.
+   *
+   * Without this, a new tenant table that keys on something other than
+   * `organization_id` — a `tenant_id`, an `account_id` — would pass the check
+   * above by not matching it. Listing the exceptions means adding a table
+   * without RLS is a decision somebody writes down, not an omission.
+   */
+  test("the tables without row security are the ones meant to be global", async () => {
+    const EXPECTED_GLOBAL = [
+      // Reference data, identical for every customer. The application has
+      // INSERT, UPDATE and DELETE revoked on the first three.
+      "permissions", "role_permissions", "roles",
+      "model_profiles", "rubrics", "rubric_versions",
+      // Platform-owned calibration data, not any customer's.
+      "dataset_approvals", "dataset_items", "datasets",
+      // Reviewers belong to the platform and work across customers.
+      "expert_credentials", "experts",
+      // A user may belong to several organizations, so the user row is not
+      // tenant-scoped. Membership is, and organization_memberships is forced.
+      "users",
+      // Infrastructure.
+      "schema_migrations",
+    ].sort();
+
+    const { rows } = await owner.withSystem((tx) =>
+      tx.query<{ relname: string }>(
+        `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity
+          ORDER BY c.relname`));
+
+    assert.deepEqual(
+      rows.map((r) => r.relname), EXPECTED_GLOBAL,
+      "a table here is readable by every tenant. If you added it on purpose, add it to " +
+        "EXPECTED_GLOBAL and say why. If you did not, it needs a policy.",
+    );
+  });
+
   test("every privileged function is owned by the role that exists for it", async () => {
     // Ownership is the enforcement now, not only a list in a README. A
     // definer function left owned by the table owner silently stops working
