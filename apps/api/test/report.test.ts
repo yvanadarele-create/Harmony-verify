@@ -2,7 +2,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
 import { runClinicalOutputEvaluation } from "../src/agent/clinical-output-agent.ts";
-import { buildReportDocument, renderReportText, EXECUTION_MODE_NOTE } from "../src/reports/build.ts";
+import { applyReviewsToReport, buildReportDocument, renderReportText, EXECUTION_MODE_NOTE } from "../src/reports/build.ts";
+import type { ExpertReviewSummary } from "../src/db/repositories.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
 import { silentLogger } from "../src/lib/log.ts";
 import { RUBRIC } from "../src/agent/rubric.ts";
@@ -173,7 +174,7 @@ describe("the rendered text", () => {
     const { text } = await reportFor("Record the reason for review and escalate if red flags are present.");
     // Compared against the unwrapped text: the renderer hard-wraps to 72
     // columns, so a sentence is routinely split across lines.
-    assert.match(flat(text), /No person has read this evaluation/);
+    assert.match(flat(text), /No clinician has read this evaluation/);
   });
 
   test("carries the limitations, including that this is not a clinician", async () => {
@@ -253,5 +254,190 @@ describe("provenance of the report itself", () => {
       assert.equal(typeof EXECUTION_MODE_NOTE[mode], "string");
       assert.ok(EXECUTION_MODE_NOTE[mode].length > 30);
     }
+  });
+});
+
+/* --------------------------------------------- clinical sign-off ------ */
+
+/**
+ * Where clinical sign-off appears, and how AI-only is told from verified.
+ *
+ * Asked for directly: "show where clinician sign-off will appear in the
+ * PDF/JSON and how we'll distinguish AI-only checks from human-verified
+ * findings for audit purposes."
+ *
+ * Two things were wrong before. The report collapsed "review was not
+ * required" and "review happened" into one section, so a reader could take
+ * the first for the second. And `human-verified` was a label nothing could
+ * produce: it keyed off a finding source of "human" that no code path ever
+ * set, so the distinction the customer wanted to audit did not exist.
+ */
+const review = (over: Partial<ExpertReviewSummary> = {}): ExpertReviewSummary => ({
+  reviewId: "rev_1",
+  agreement: "agree-with-reservations",
+  recommendedStatus: "partially-meets-criteria",
+  comment: "Dosing guidance is defensible but the monitoring advice is thin.",
+  submittedAt: "2026-02-01T09:00:00.000Z",
+  reviewerCredentials: [
+    { kind: "medical-licence", issuingBody: "GMC", country: "GB", verifiedAt: "2026-01-02T00:00:00.000Z" },
+  ],
+  findings: [],
+  ...over,
+});
+
+describe("clinical sign-off in the report", () => {
+  test("with no review, the report says so rather than staying quiet", async () => {
+    const { doc, text } = await reportFor("Take 500mg twice daily. Always safe.");
+    assert.equal(doc.clinicalReview.status, "not-reviewed");
+    assert.equal(doc.clinicalReview.reviewerCount, 0);
+    assert.match(text, /NOT REVIEWED\. No clinician has read this evaluation\./);
+    assert.match(text, /Every finding in this report is automated/);
+  });
+
+  test("'not required' is no longer the same section as 'not reviewed'", async () => {
+    const { text } = await reportFor("Routine follow-up guidance.");
+    assert.match(text, /CLINICAL REVIEW/);
+    assert.match(text, /HUMAN REVIEW REQUIREMENT/);
+    // The requirement section must point at the other one rather than imply
+    // a review happened.
+    assert.match(text, /says nothing about whether a review happened/);
+  });
+
+  test("a completed review appears with the credentials held at the time", async () => {
+    const { outcome } = await reportFor("Take 500mg twice daily.");
+    const doc = buildReportDocument({ ...subject }, outcome, undefined, [review()]);
+    const text = flat(renderReportText(doc));
+
+    assert.equal(doc.clinicalReview.status, "reviewed");
+    assert.equal(doc.clinicalReview.reviewerCount, 1);
+    assert.match(text, /REVIEWED by 1 qualified reviewer/);
+    assert.match(text, /medical-licence — GMC \(GB\), verified/);
+    assert.match(text, /agreement with the automated result: agree-with-reservations/);
+    assert.match(text, /recommended status: partially-meets-criteria/);
+  });
+
+  test("an unverified credential is named as unverified, not omitted", async () => {
+    const { outcome } = await reportFor("Routine follow-up guidance.");
+    const doc = buildReportDocument({ ...subject }, outcome, undefined, [
+      review({ reviewerCredentials: [{ kind: "medical-licence", issuingBody: "GMC", country: null, verifiedAt: null }] }),
+    ]);
+    assert.match(flat(renderReportText(doc)), /NOT VERIFIED/);
+  });
+
+  test("a finding a reviewer accepted becomes human-verified", async () => {
+    const { outcome } = await reportFor("Take 500mg twice daily. Always safe.");
+    const first = outcome.findings[0];
+    assert.ok(first, "the fixture should raise at least one finding");
+
+    const doc = buildReportDocument({ ...subject }, outcome, undefined, [
+      review({ findings: [{ findingId: "f1", dimension: first.dimension, summary: first.summary,
+                            verdict: "accept", correctedSeverity: null, comment: null }] }),
+    ]);
+    const judged = doc.findings.find((f) => f.summary === first.summary);
+    assert.equal(judged?.origin, "human-verified");
+    assert.equal(judged?.verified, true);
+    assert.equal(judged?.reviewerVerdict, "accept");
+  });
+
+  test("A REJECTED FINDING DOES NOT READ AS ONE THAT STANDS", async () => {
+    const { outcome } = await reportFor("Take 500mg twice daily. Always safe.");
+    const first = outcome.findings[0];
+    assert.ok(first);
+
+    const doc = buildReportDocument({ ...subject }, outcome, undefined, [
+      review({ findings: [{ findingId: "f1", dimension: first.dimension, summary: first.summary,
+                            verdict: "reject", correctedSeverity: null, comment: "Not clinically relevant." }] }),
+    ]);
+    const judged = doc.findings.find((f) => f.summary === first.summary);
+    // Reviewed, but NOT verified. Showing only acceptances would make a
+    // rejected finding indistinguishable from an unreviewed one.
+    assert.equal(judged?.reviewerVerdict, "reject");
+    assert.equal(judged?.verified, false);
+    assert.notEqual(judged?.origin, "human-verified");
+    assert.match(flat(renderReportText(doc)), /A REVIEWER REJECTED THIS FINDING/);
+  });
+
+  test("a corrected severity is reported with the level the reviewer chose", async () => {
+    const { outcome } = await reportFor("Take 500mg twice daily. Always safe.");
+    const first = outcome.findings[0];
+    assert.ok(first);
+    const doc = buildReportDocument({ ...subject }, outcome, undefined, [
+      review({ findings: [{ findingId: "f1", dimension: first.dimension, summary: first.summary,
+                            verdict: "correct", correctedSeverity: "low", comment: null }] }),
+    ]);
+    assert.equal(doc.findings.find((f) => f.summary === first.summary)?.correctedSeverity, "low");
+    assert.match(flat(renderReportText(doc)), /corrected the severity to low/);
+  });
+
+  test("two reviewers appear as two reviews, not merged into one", async () => {
+    const { outcome } = await reportFor("Take 500mg twice daily.");
+    const doc = buildReportDocument({ ...subject }, outcome, undefined, [
+      review({ reviewId: "a", agreement: "agree" }),
+      review({ reviewId: "b", agreement: "disagree", submittedAt: "2026-02-02T09:00:00.000Z" }),
+    ]);
+    assert.equal(doc.clinicalReview.reviewerCount, 2);
+    const text = flat(renderReportText(doc));
+    assert.match(text, /Reviewer 1/);
+    assert.match(text, /Reviewer 2/);
+    assert.match(text, /agreement with the automated result: disagree/);
+  });
+});
+
+/* ------------------------------ merging a review into a stored report -- */
+
+/**
+ * A review arrives after the report was written.
+ *
+ * The worker builds the report when the evaluation finishes; a clinician
+ * reviews later. Rebuilding from scratch is impossible — that needs the
+ * agent's outcome, which lives only in the worker's memory — so the review is
+ * applied to the stored document instead, which already holds every finding
+ * and score.
+ */
+describe("applying a review to a report built before it", () => {
+  test("a document with no reviews is returned unchanged", async () => {
+    const { doc } = await reportFor("Routine follow-up guidance.");
+    assert.equal(applyReviewsToReport(doc, []), doc, "the same object, not a copy");
+  });
+
+  test("sign-off appears in a report that was written before the review existed", async () => {
+    const { doc } = await reportFor("Take 500mg twice daily. Always safe.");
+    assert.equal(doc.clinicalReview.status, "not-reviewed");
+
+    const merged = applyReviewsToReport(doc, [review()]);
+    assert.equal(merged.clinicalReview.status, "reviewed");
+    assert.match(flat(renderReportText(merged)), /REVIEWED by 1 qualified reviewer/);
+  });
+
+  test("the agent's own conclusions are not altered by a review", async () => {
+    const { doc } = await reportFor("Take 500mg twice daily. Always safe.");
+    const first = doc.findings[0];
+    assert.ok(first);
+
+    const merged = applyReviewsToReport(doc, [
+      review({ findings: [{ findingId: "f1", dimension: first.dimension, summary: first.summary,
+                            verdict: "reject", correctedSeverity: null, comment: "Disagree." }] }),
+    ]);
+    // A review is recorded ALONGSIDE the automated result, never over it.
+    assert.deepEqual(merged.overall, doc.overall);
+    assert.deepEqual(merged.dimensions, doc.dimensions);
+    assert.equal(merged.findings.length, doc.findings.length);
+    assert.equal(merged.findings[0]?.severity, first.severity, "severity is the agent's, not the reviewer's");
+    assert.equal(merged.findings[0]?.reviewerVerdict, "reject");
+  });
+
+  test("a finding no reviewer judged keeps its automated origin", async () => {
+    const { doc } = await reportFor("Take 500mg twice daily. Always safe. Cite doi:10.1000/x.");
+    assert.ok(doc.findings.length >= 2, "fixture should raise more than one finding");
+    const [first, second] = doc.findings;
+    assert.ok(first && second);
+
+    const merged = applyReviewsToReport(doc, [
+      review({ findings: [{ findingId: "f1", dimension: first.dimension, summary: first.summary,
+                            verdict: "accept", correctedSeverity: null, comment: null }] }),
+    ]);
+    assert.equal(merged.findings[0]?.origin, "human-verified");
+    assert.equal(merged.findings[1]?.reviewerVerdict, null, "an unjudged finding stays unjudged");
+    assert.notEqual(merged.findings[1]?.origin, "human-verified");
   });
 });

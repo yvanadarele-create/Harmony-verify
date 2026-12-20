@@ -1111,7 +1111,23 @@ export interface ExpertReviewSummary {
   submittedAt: string;
   /** What was verified about the reviewer at the moment they reviewed. */
   reviewerCredentials: { kind: string; issuingBody: string; country: string | null; verifiedAt: string | null }[];
-  findings: { findingId: string; verdict: string; correctedSeverity: string | null; comment: string | null }[];
+  /**
+   * Per-finding verdicts, carrying the finding's own dimension and summary.
+   *
+   * The id alone is not enough for the report: a report document is built
+   * from the agent's outcome, whose findings have no database id yet — ids
+   * exist only once persisted, and a review can only arrive afterwards. The
+   * dimension and summary are what both sides can see, so they are what the
+   * two are matched on.
+   */
+  findings: {
+    findingId: string;
+    dimension: string;
+    summary: string;
+    verdict: string;
+    correctedSeverity: string | null;
+    comment: string | null;
+  }[];
 }
 
 /**
@@ -1131,9 +1147,12 @@ export async function reviewsForEvaluation(
             v.credentials_snapshot,
             COALESCE((SELECT jsonb_agg(jsonb_build_object(
                         'findingId', rf.finding_id, 'verdict', rf.verdict,
+                        'dimension', ef.dimension, 'summary', ef.summary,
                         'correctedSeverity', rf.corrected_severity, 'comment', rf.comment)
                         ORDER BY rf.created_at)
-                        FROM expert_review_findings rf WHERE rf.review_id = v.id), '[]'::jsonb) AS findings
+                        FROM expert_review_findings rf
+                        JOIN evaluation_findings ef ON ef.id = rf.finding_id
+                       WHERE rf.review_id = v.id), '[]'::jsonb) AS findings
        FROM expert_reviews v
       WHERE v.evaluation_request_id = $1
       ORDER BY v.submitted_at`,

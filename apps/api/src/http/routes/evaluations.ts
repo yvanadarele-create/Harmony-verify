@@ -29,6 +29,7 @@ import {
   ValidationFailed,
 } from "../../lib/errors.ts";
 import { formatMillicents, secondsUntilUtcMidnight } from "../../lib/money.ts";
+import { applyReviewsToReport, renderReportText } from "../../reports/build.ts";
 import { renderReportPdf } from "../../reports/pdf.ts";
 import { arr, bool, nullable, num, obj, str, tryParse, uuid, withDefault, type Check } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
@@ -287,7 +288,12 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
           outcome: "allowed",
         });
       }
-      return { row, report };
+      // Reviews arrive after the worker wrote the report, so they are merged
+      // when it is served rather than baked in at build time. The stored
+      // document stays exactly what the automated run concluded; the review
+      // is recorded alongside it, never over it.
+      const reviews = report ? await reviewsForEvaluation(tx, id) : [];
+      return { row, report, reviews };
     });
 
     if (!found) throw new NotFound("No evaluation with that id.");
@@ -297,12 +303,16 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
       );
     }
 
+    const document = applyReviewsToReport(found.report.document, found.reviews);
+
     if ((ctx.query.get("format") ?? "json") === "text") {
-      sendText(ctx.res, 200, found.report.renderedText);
+      // Re-rendered rather than served from storage, or the text format would
+      // be the only one that silently omits the clinical sign-off.
+      sendText(ctx.res, 200, found.reviews.length ? renderReportText(document) : found.report.renderedText);
       return;
     }
     sendData(ctx.res, 200, {
-      report: found.report.document,
+      report: document,
       formatVersion: found.report.formatVersion,
       generatedAt: found.report.generatedAt,
       version: found.report.version,
@@ -344,7 +354,10 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
           metadata: { format: "pdf", version: report.version },
         });
       }
-      return { row, report };
+      // The PDF is the copy that gets printed and filed, so it must not be
+      // the one format that omits the sign-off.
+      const reviews = report ? await reviewsForEvaluation(tx, id) : [];
+      return { row, report, reviews };
     });
 
     if (!found) throw new NotFound("No evaluation with that id.");
@@ -356,7 +369,7 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
       );
     }
 
-    sendBinary(ctx.res, 200, renderReportPdf(found.report.document), {
+    sendBinary(ctx.res, 200, renderReportPdf(applyReviewsToReport(found.report.document, found.reviews)), {
       contentType: "application/pdf",
       filename: `harmony-verify-${found.report.reportId}.pdf`,
     });

@@ -775,7 +775,15 @@ export function renderReportPdf(d: ReportDocument): Uint8Array {
       );
       f.paragraph(
         `Origin — ${finding.origin.replace(/-/g, " ")}` +
-          (finding.verified ? ", verified by a reviewer." : ", not yet verified by a reviewer."),
+          (finding.reviewerVerdict === "accept"
+            ? ", confirmed by a reviewer."
+            : finding.reviewerVerdict === "reject"
+              ? ". A REVIEWER REJECTED THIS FINDING."
+              : finding.reviewerVerdict === "correct"
+                ? `. A reviewer corrected the severity to ${finding.correctedSeverity ?? "another level"}.`
+                : finding.reviewerVerdict === "comment"
+                  ? ". A reviewer commented without accepting or rejecting it."
+                  : ", not yet verified by a reviewer."),
         { size: TYPE.tiny, color: MUTED, lead: LEAD.tiny, indent: 30 },
       );
     }
@@ -808,8 +816,49 @@ export function renderReportPdf(d: ReportDocument): Uint8Array {
     );
   }
 
-  /* 13 ---------------------------------------------- human review ------- */
-  section(f, 13, "Human-review requirements");
+  /* 13 --------------------------------------------- clinical review ----- */
+  // Whether a clinician actually signed this off, kept apart from whether one
+  // was required. The two were one section, so "not required" could be read
+  // as "reviewed and fine".
+  section(f, 13, "Clinical review");
+  if (d.clinicalReview.status === "not-reviewed") {
+    f.need(30);
+    f.y -= 16;
+    chip(f.page, "Not reviewed by a clinician", "amber", M.left, f.y);
+    f.gap(8);
+    f.paragraph(
+      "No clinician has read this evaluation. Every finding in this report is automated and carries " +
+        "no clinical sign-off, whatever the scores say.",
+      { font: "bold" },
+    );
+  } else {
+    f.need(30);
+    f.y -= 16;
+    const n = d.clinicalReview.reviewerCount;
+    chip(f.page, `Reviewed by ${n} ${n === 1 ? "clinician" : "clinicians"}`, "green", M.left, f.y);
+    f.gap(8);
+    for (const [i, r] of d.clinicalReview.reviews.entries()) {
+      f.paragraph(`Reviewer ${i + 1} — submitted ${r.submittedAt.slice(0, 10)}`, { font: "bold" });
+      const creds = r.credentials.length
+        ? r.credentials
+            .map((c) => `${c.kind} — ${c.issuingBody}${c.country ? ` (${c.country})` : ""}` +
+              (c.verifiedAt ? ", verified" : ", NOT VERIFIED"))
+            .join("; ")
+        : "none recorded";
+      f.bullets([
+        `Credentials at the time of review: ${creds}`,
+        `Agreement with the automated result: ${r.agreement}`,
+        ...(r.recommendedStatus ? [`Recommended status: ${r.recommendedStatus}`] : []),
+        `Findings judged individually: ${r.findingsJudged}`,
+      ]);
+      f.gap(4);
+      f.paragraph(r.comment);
+      f.gap(8);
+    }
+  }
+
+  /* 14 ------------------------------------------ review requirement ----- */
+  section(f, 14, "Human-review requirements");
   if (d.humanReview.required) {
     f.need(30);
     f.y -= 16;

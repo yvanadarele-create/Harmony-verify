@@ -16,6 +16,7 @@ import {
 import { dimensionStatus, overallStatus, STATUS_LEGEND, type Status } from "./status.ts";
 import { RUBRIC, type RubricDefinition } from "../agent/rubric.ts";
 import type { AgentOutcome } from "../agent/clinical-output-agent.ts";
+import type { ExpertReviewSummary } from "../db/repositories.ts";
 import { SEVERITY_RANK, type Severity } from "../agent/scoring.ts";
 
 /**
@@ -111,9 +112,44 @@ export interface ReportDocument {
     quote: string | null;
     origin: "automated-model" | "automated-rule" | "human-verified";
     verified: boolean;
+    /**
+     * What a reviewer said about THIS finding, if one did.
+     *
+     * `reject` matters as much as `accept`: a finding a clinician rejected
+     * must not read as one that stands, and showing only acceptances would
+     * do exactly that. Null means no reviewer judged it.
+     */
+    reviewerVerdict: "accept" | "reject" | "correct" | "comment" | null;
+    correctedSeverity: string | null;
     evidence: { kind: string; locator: string | null; note: string };
   }[];
   humanReview: { required: boolean; reasons: string[] };
+  /**
+   * Clinical sign-off: whether a qualified person has actually read this.
+   *
+   * ALWAYS PRESENT, including when nobody has. "Requires human review" and
+   * "has been reviewed" are different facts and were previously collapsed
+   * into one section, so a report could say review was not required and a
+   * reader could take that for review having happened.
+   *
+   * The reviewer is not named, deliberately — a customer needs to know what
+   * was judged and by someone holding which credentials, not which individual
+   * clinician. The credentials are the snapshot taken when the review was
+   * submitted, so a credential verified or revoked later cannot retroactively
+   * change what a past sign-off was worth.
+   */
+  clinicalReview: {
+    status: "not-reviewed" | "reviewed";
+    reviewerCount: number;
+    reviews: {
+      agreement: string;
+      recommendedStatus: string | null;
+      submittedAt: string;
+      comment: string;
+      credentials: { kind: string; issuingBody: string; country: string | null; verifiedAt: string | null }[];
+      findingsJudged: number;
+    }[];
+  };
   /** Reported apart from the scored dimensions, because it is a judgment. */
   modelAssessedCorrectness: {
     sampleSize: number;
@@ -126,11 +162,39 @@ export interface ReportDocument {
   usage: { inputTokens: number | null; outputTokens: number | null; costCents: number | null };
 }
 
+/**
+ * How a reviewer's verdict is matched to the finding it judged.
+ *
+ * Not by id: a report is built from the agent's outcome, whose findings have
+ * no database id until they are persisted, and a review can only arrive after
+ * that. Dimension and summary are what both sides can see.
+ *
+ * Two findings identical in both would collide. That is accepted: they would
+ * be indistinguishable to a reader as well, so one label for both is not a
+ * misrepresentation.
+ */
+export function findingKey(dimension: string, summary: string): string {
+  return `${dimension}\u0000${summary}`;
+}
+
 export function buildReportDocument(
   subject: ReportSubject,
   outcome: AgentOutcome,
   rubric: RubricDefinition = RUBRIC,
+  reviews: readonly ExpertReviewSummary[] = [],
 ): ReportDocument {
+  // Reviewer verdicts, keyed by the finding they judged. A finding may be
+  // judged by more than one reviewer; the last submitted wins for the label,
+  // and every review is listed in full below, so nothing is hidden by that.
+  const verdictByFinding = new Map<string, { verdict: string; correctedSeverity: string | null }>();
+  for (const review of reviews) {
+    for (const f of review.findings) {
+      verdictByFinding.set(findingKey(f.dimension, f.summary), {
+        verdict: f.verdict,
+        correctedSeverity: f.correctedSeverity,
+      });
+    }
+  }
   const findings = [...outcome.findings].sort(
     (a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity],
   );
@@ -243,11 +307,33 @@ export function buildReportDocument(
       detail: f.detail,
       quote: f.quote,
       origin:
-        f.source === "human" ? "human-verified" : f.source === "rule" ? "automated-rule" : "automated-model",
-      verified: f.source === "human",
+        f.source === "human" || verdictByFinding.get(findingKey(f.dimension, f.summary))?.verdict === "accept"
+          ? "human-verified"
+          : f.source === "rule"
+            ? "automated-rule"
+            : "automated-model",
+      // `verified` means a person confirmed this finding stands. A rejected
+      // or merely commented-on finding is reviewed, not verified.
+      verified: f.source === "human" || verdictByFinding.get(findingKey(f.dimension, f.summary))?.verdict === "accept",
+      reviewerVerdict:
+        (verdictByFinding.get(findingKey(f.dimension, f.summary))?.verdict as
+          | "accept" | "reject" | "correct" | "comment" | undefined) ?? null,
+      correctedSeverity: verdictByFinding.get(findingKey(f.dimension, f.summary))?.correctedSeverity ?? null,
       evidence: { kind: f.evidence.kind, locator: f.evidence.locator, note: f.evidence.note },
     })),
     humanReview: { required: outcome.escalation.required, reasons: outcome.escalation.reasons },
+    clinicalReview: {
+      status: reviews.length > 0 ? "reviewed" : "not-reviewed",
+      reviewerCount: reviews.length,
+      reviews: reviews.map((r) => ({
+        agreement: r.agreement,
+        recommendedStatus: r.recommendedStatus,
+        submittedAt: r.submittedAt,
+        comment: r.comment,
+        credentials: r.reviewerCredentials,
+        findingsJudged: r.findings.length,
+      })),
+    },
     modelAssessedCorrectness: outcome.modelAssessed,
     missingInformation: outcome.missingInformation,
     unverifiableClaims: outcome.unverifiableClaims,
@@ -284,6 +370,65 @@ export const EXECUTION_MODE_NOTE: Record<"mock" | "deterministic" | "real_provid
     "built-in simulator, which reacts to the text but has no clinical knowledge. Do not rely on " +
     "any score or finding below.",
 };
+
+
+/**
+ * Puts clinical sign-off into a report that was built before it existed.
+ *
+ * A review arrives after the evaluation is finished, so the stored report
+ * document — written by the worker — cannot contain it. Rebuilding from
+ * scratch is not possible either: that needs the agent's outcome, which lives
+ * only in the worker's memory and is not reconstructable from storage.
+ *
+ * The stored document already holds every finding, score and piece of
+ * evidence, so the review is applied to it directly. This is a pure function
+ * over the document: it adds what a reviewer said and changes nothing the
+ * agent concluded. An expert review is recorded ALONGSIDE the automated
+ * result, never over it, which is the same rule the database enforces.
+ */
+export function applyReviewsToReport(
+  doc: ReportDocument,
+  reviews: readonly ExpertReviewSummary[],
+): ReportDocument {
+  if (reviews.length === 0) return doc;
+
+  const verdicts = new Map<string, { verdict: string; correctedSeverity: string | null }>();
+  for (const review of reviews) {
+    for (const f of review.findings) {
+      verdicts.set(findingKey(f.dimension, f.summary), {
+        verdict: f.verdict,
+        correctedSeverity: f.correctedSeverity,
+      });
+    }
+  }
+
+  return {
+    ...doc,
+    findings: doc.findings.map((f) => {
+      const v = verdicts.get(findingKey(f.dimension, f.summary));
+      if (!v) return f;
+      return {
+        ...f,
+        origin: v.verdict === "accept" ? ("human-verified" as const) : f.origin,
+        verified: v.verdict === "accept" ? true : f.verified,
+        reviewerVerdict: v.verdict as "accept" | "reject" | "correct" | "comment",
+        correctedSeverity: v.correctedSeverity,
+      };
+    }),
+    clinicalReview: {
+      status: "reviewed",
+      reviewerCount: reviews.length,
+      reviews: reviews.map((r) => ({
+        agreement: r.agreement,
+        recommendedStatus: r.recommendedStatus,
+        submittedAt: r.submittedAt,
+        comment: r.comment,
+        credentials: r.reviewerCredentials,
+        findingsJudged: r.findings.length,
+      })),
+    },
+  };
+}
 
 export function renderReportText(doc: ReportDocument): string {
   const L: string[] = [];
@@ -399,6 +544,15 @@ export function renderReportText(doc: ReportDocument): string {
           : "automated, model judgment — not human-verified";
     L.push(wrap(`${i + 1}. [${f.severity.toUpperCase()}] ${f.dimension} — ${f.summary}`, 0));
     L.push(`   origin: ${origin}`);
+    if (f.reviewerVerdict) {
+      const verdict =
+        f.reviewerVerdict === "accept" ? "a reviewer confirmed this finding stands"
+        : f.reviewerVerdict === "reject" ? "A REVIEWER REJECTED THIS FINDING"
+        : f.reviewerVerdict === "correct"
+          ? `a reviewer corrected the severity to ${f.correctedSeverity ?? "another level"}`
+          : "a reviewer commented without accepting or rejecting it";
+      L.push(wrap(`reviewer: ${verdict}`, 3));
+    }
     L.push(wrap(f.detail, 3));
     if (f.quote) L.push(wrap(`quoted: "${truncate(f.quote, 300)}"`, 3));
     L.push(`   evidence: ${f.evidence.kind}${f.evidence.locator ? ` (${f.evidence.locator})` : ""}`);
@@ -407,14 +561,46 @@ export function renderReportText(doc: ReportDocument): string {
   }
 
   rule("=");
-  L.push("HUMAN REVIEW");
+  L.push("CLINICAL REVIEW");
+  rule();
+  // Two separate facts, kept separate: whether review was REQUIRED, and
+  // whether it HAPPENED. Collapsing them let "not required" read as "fine".
+  if (doc.clinicalReview.status === "not-reviewed") {
+    L.push(wrap("NOT REVIEWED. No clinician has read this evaluation.", 0));
+    L.push(wrap(
+      "Every finding in this report is automated. Nothing here carries clinical sign-off, " +
+      "whatever the scores above say.",
+    ));
+  } else {
+    const n = doc.clinicalReview.reviewerCount;
+    L.push(wrap(`REVIEWED by ${n} qualified ${n === 1 ? "reviewer" : "reviewers"}.`, 0));
+    for (const [i, r] of doc.clinicalReview.reviews.entries()) {
+      L.push("");
+      L.push(`   Reviewer ${i + 1}  (submitted ${r.submittedAt})`);
+      const creds = r.credentials.length
+        ? r.credentials
+            .map((c) => `${c.kind} — ${c.issuingBody}${c.country ? ` (${c.country})` : ""}` +
+              (c.verifiedAt ? ", verified" : ", NOT VERIFIED"))
+            .join("; ")
+        : "none recorded";
+      L.push(wrap(`credentials at the time of review: ${creds}`, 3));
+      L.push(wrap(`agreement with the automated result: ${r.agreement}`, 3));
+      if (r.recommendedStatus) L.push(wrap(`recommended status: ${r.recommendedStatus}`, 3));
+      L.push(wrap(`findings judged individually: ${r.findingsJudged}`, 3));
+      L.push(wrap(`comment: ${r.comment}`, 3));
+    }
+  }
+  L.push("");
+
+  rule("=");
+  L.push("HUMAN REVIEW REQUIREMENT");
   rule();
   if (doc.humanReview.required) {
     L.push(wrap("REQUIRED. This evaluation must be reviewed by a qualified person before it is relied on.", 0));
     for (const r of doc.humanReview.reasons) L.push(wrap(`- ${r}`));
   } else {
     L.push("Not triggered by the rules in this rubric version.");
-    L.push(wrap("This is not the same as having been reviewed. No person has read this evaluation."));
+    L.push(wrap("This says nothing about whether a review happened; see CLINICAL REVIEW above."));
   }
   L.push("");
 
