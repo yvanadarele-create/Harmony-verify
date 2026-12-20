@@ -59,25 +59,42 @@ export interface KeyRing {
 /**
  * Builds the key ring from configuration.
  *
- * Each key is 32 bytes, base64. Anything else is refused at startup rather
- * than at the first evaluation: a service that cannot open its customers'
- * credentials should fail to boot, loudly, not fail one job at a time.
+ * Each key is 32 bytes, written as base64 or as hex. Anything else is refused
+ * at startup rather than at the first evaluation: a service that cannot open
+ * its customers' credentials should fail to boot, loudly, not fail one job at
+ * a time.
+ *
+ * BOTH ENCODINGS, because both are what the obvious commands produce.
+ * `openssl rand -base64 32` gives 44 base64 characters and
+ * `openssl rand -hex 32` gives 64 hex characters, and the two are equally
+ * reasonable things to have run. Taking only base64 meant a hex key was
+ * decoded AS base64 — 64 hex characters are all valid base64 — yielding 48
+ * bytes of nonsense and a service that would not boot. That is a sharp edge
+ * on a value typed once, under no feedback, and it cost an outage.
+ *
+ * The two are told apart without ambiguity: exactly 64 characters of hex is
+ * hex, anything else is base64. A 32-byte key in base64 is 44 characters, so
+ * the two lengths cannot collide. The strictness that matters is unchanged —
+ * whatever the encoding, the result must be exactly 32 bytes.
  */
+const HEX_KEY = /^[0-9a-fA-F]{64}$/;
 export function createKeyRing(entries: ReadonlyArray<{ version: number; base64: string }>): KeyRing {
   if (entries.length === 0) {
     throw new SecretBoxError("No credential encryption key is configured.");
   }
   const keys = new Map<number, Buffer>();
   for (const { version, base64 } of entries) {
+    const text = base64.trim();
     let raw: Buffer;
     try {
-      raw = Buffer.from(base64, "base64");
+      raw = HEX_KEY.test(text) ? Buffer.from(text, "hex") : Buffer.from(text, "base64");
     } catch (err) {
-      throw new SecretBoxError(`Credential encryption key v${version} is not valid base64.`, { cause: err });
+      throw new SecretBoxError(`Credential encryption key v${version} is not valid base64 or hex.`, { cause: err });
     }
     if (raw.length !== KEY_BYTES) {
       throw new SecretBoxError(
-        `Credential encryption key v${version} must be ${KEY_BYTES} bytes, got ${raw.length}.`,
+        `Credential encryption key v${version} must be ${KEY_BYTES} bytes, got ${raw.length}. ` +
+          `Use the output of "openssl rand -base64 32" (44 characters) or "openssl rand -hex 32" (64 characters).`,
       );
     }
     if (keys.has(version)) {

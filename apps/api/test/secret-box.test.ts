@@ -170,3 +170,38 @@ test("a key of the wrong length is still refused, by the cipher", () => {
   const ring = encryptionKeys(Buffer.alloc(31, 7).toString("base64"));
   assert.throws(() => createKeyRing(ring), /must be 32 bytes/);
 });
+
+/* --------------------------------------------------- key encodings -- */
+
+test("a hex key is accepted and is the same key as its base64 form", () => {
+  // `openssl rand -hex 32` is as ordinary as `-base64 32`, and 64 hex
+  // characters are all valid base64 — so taking only base64 decoded a hex key
+  // into 48 bytes of nonsense and refused to boot. That cost an outage.
+  const bytes = randomBytes(32);
+  const fromHex = createKeyRing([{ version: 1, base64: bytes.toString("hex") }]);
+  const fromB64 = createKeyRing([{ version: 1, base64: bytes.toString("base64") }]);
+  assert.deepEqual(fromHex.keys.get(1), fromB64.keys.get(1));
+
+  // And the two rings really are interchangeable: sealed with one, opened
+  // with the other.
+  const sealed = seal("sk-secret-value", "org:abc", fromHex);
+  assert.equal(open(sealed, "org:abc", fromB64), "sk-secret-value");
+});
+
+test("hex of the wrong length is still refused", () => {
+  assert.throws(
+    () => createKeyRing([{ version: 1, base64: randomBytes(16).toString("hex") }]),
+    /must be 32 bytes/,
+  );
+});
+
+test("the length error names both commands that produce a usable key", () => {
+  try {
+    createKeyRing([{ version: 1, base64: randomBytes(48).toString("base64") }]);
+    assert.fail("should have thrown");
+  } catch (err) {
+    const message = String(err);
+    assert.match(message, /openssl rand -base64 32/);
+    assert.match(message, /openssl rand -hex 32/);
+  }
+});
