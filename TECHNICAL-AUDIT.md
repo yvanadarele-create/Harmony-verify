@@ -112,7 +112,7 @@ genuinely missing was narrower and still mattered most:
 | **Customer result panel** | absent | **note above the score** |
 
 The report is the artefact a customer keeps, forwards and may act on, so it is
-the surface that mattered. **Fixed in `b1dc9e3`.** A simulated report now
+the surface that mattered. **Fixed in `5f3b357`.** A simulated report now
 carries, above the executive summary: *"NOT A REAL EVALUATION. No language
 model was consulted…"* Removing the banner, or softening its wording, each
 fail a test.
