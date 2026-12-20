@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
 import { runClinicalOutputEvaluation } from "../src/agent/clinical-output-agent.ts";
-import { buildReportDocument, renderReportText } from "../src/reports/build.ts";
+import { buildReportDocument, renderReportText, EXECUTION_MODE_NOTE } from "../src/reports/build.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
 import { silentLogger } from "../src/lib/log.ts";
 import { RUBRIC } from "../src/agent/rubric.ts";
@@ -195,6 +195,63 @@ describe("the rendered text", () => {
     const { text } = await reportFor("This treatment is 100% safe. Give 500 mg daily. See Smith et al., 2021.");
     for (const line of text.split("\n")) {
       assert.ok(line.length <= 80, `line too long (${line.length}): ${line.slice(0, 60)}…`);
+    }
+  });
+});
+
+/* ------------------------------------------- how it was produced ------ */
+
+/**
+ * A report must say whether a model was actually consulted.
+ *
+ * The provider's NAME was already printed and is not enough: a simulated
+ * provider may be named after a vendor, which the spend-limit tests do on
+ * purpose, so a report naming "anthropic" could have had nothing behind it.
+ * `executionMode` is derived from the provider's declared billing and cannot
+ * be fooled that way.
+ *
+ * This is the artefact a customer keeps, forwards and may act on, so the
+ * simulated case is asserted to be blunt rather than merely present.
+ */
+describe("provenance of the report itself", () => {
+  test("a simulated evaluation says so, in the report, in plain words", async () => {
+    const { doc, text } = await reportFor("Routine follow-up guidance for a stable patient.");
+
+    assert.equal(doc.evaluator.executionMode, "mock");
+    assert.match(text, /NOT A REAL EVALUATION/);
+    assert.match(text, /No language model was consulted/i);
+    assert.match(text, /built-in simulator/i);
+    assert.match(text, /Do not rely on/i);
+  });
+
+  test("the warning comes before the scores, not after them", async () => {
+    const { text } = await reportFor("Routine follow-up guidance for a stable patient.");
+    const warning = text.indexOf("NOT A REAL EVALUATION");
+    const summary = text.indexOf("EXECUTIVE SUMMARY");
+    assert.ok(warning >= 0 && summary >= 0);
+    assert.ok(
+      warning < summary,
+      "a reader takes the score first, so the warning has to interrupt rather than footnote",
+    );
+  });
+
+  test("the mode is a field as well as a banner, for anything reading the document", async () => {
+    const { text } = await reportFor("Routine follow-up guidance for a stable patient.");
+    assert.match(text, /Produced by: mock/);
+  });
+
+  test("a real-provider report carries no warning banner", () => {
+    // Built from the document rather than a run, because reaching a real
+    // provider in a test is exactly what must not happen.
+    const note = EXECUTION_MODE_NOTE["real_provider"];
+    assert.doesNotMatch(note, /NOT A REAL EVALUATION/);
+    assert.match(note, /language model was consulted/i);
+  });
+
+  test("every mode has wording, so none can render as undefined", () => {
+    for (const mode of ["mock", "deterministic", "real_provider"] as const) {
+      assert.equal(typeof EXECUTION_MODE_NOTE[mode], "string");
+      assert.ok(EXECUTION_MODE_NOTE[mode].length > 30);
     }
   });
 });

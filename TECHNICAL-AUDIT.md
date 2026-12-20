@@ -95,11 +95,27 @@ cannot be trusted for this — the spend-limit tests use a mock *named*
 and `executionMode` (`real_provider` / `mock` / `deterministic`) **is** computed
 and persisted per dimension (`agents/evaluation.ts:223`).
 
-**It never reaches the customer.** No file in `reports/` or `http/routes/`
-mentions `executionMode`. The directive requires every report to identify
-whether a real provider or a test environment produced it. The data is already
-there; only the surface is missing. **This is a half-day fix and it is the
-highest-value honesty gap in the system.**
+**Correction, 20 Dec — the first version of this audit overstated this.** I
+wrote that `executionMode` "never reaches the customer". That was too broad.
+`db/repositories.ts:746` maps it, and `GET /v1/evaluations/:id/result` returns
+the repository object wholesale, so **the API already exposed it**, and the
+founder dashboard already showed it (`dashboard-app.js:300`). What was
+genuinely missing was narrower and still mattered most:
+
+| Surface | Before | After |
+| --- | --- | --- |
+| Database, per result and per dimension | present | present |
+| `GET /v1/evaluations/:id/result` | present | present |
+| Founder dashboard | shown | shown |
+| **Text report** | absent | **banner + field** |
+| **PDF report** | absent | **cover note + field** |
+| **Customer result panel** | absent | **note above the score** |
+
+The report is the artefact a customer keeps, forwards and may act on, so it is
+the surface that mattered. **Fixed in `b1dc9e3`.** A simulated report now
+carries, above the executive summary: *"NOT A REAL EVALUATION. No language
+model was consulted…"* Removing the banner, or softening its wording, each
+fail a test.
 
 ---
 
@@ -225,7 +241,7 @@ malformed key.
 **P0 — makes the product do what it says**
 1. Store a model credential so the seven judgement agents run. *Blocked on one
    action in the workspace.*
-2. Surface `executionMode` in the report and the API (§3.3). The data exists.
+2. ~~Surface `executionMode` in the report~~ — **done, 20 Dec** (§3.3).
 3. Run one real evaluation end to end and read the output critically.
 
 **P1 — before any paying customer**

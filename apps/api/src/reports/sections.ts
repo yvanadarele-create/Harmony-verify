@@ -30,6 +30,7 @@ export interface SectionInput {
   promptVersion: string;
   provider: string;
   model: string;
+  executionMode: "mock" | "deterministic" | "real_provider";
   modelVersion: string | null;
   rubricKey: string;
   rubricVersion: number;

@@ -32,7 +32,7 @@ import {
   type PdfPage,
   type Rgb,
 } from "@harmony/deliverables";
-import type { ReportDocument } from "./build.ts";
+import { EXECUTION_MODE_NOTE, type ReportDocument } from "./build.ts";
 import { STATUS_LEGEND, severityStatus, type StatusKey } from "./status.ts";
 
 /* --- Identity --------------------------------------------------------------- */
@@ -499,12 +499,25 @@ function cover(doc: PdfDocument, d: ReportDocument): void {
     ["Methodology", `${d.evaluator.rubricKey} v${d.evaluator.rubricVersion}`],
     ["Evaluated on", d.evaluation.completedAt.slice(0, 10)],
     ["Evaluator", `${d.evaluator.provider} / ${d.evaluator.model}`],
+    ["Produced by", d.evaluator.executionMode],
   ];
   for (const [label, value] of rows) {
     page.line(M.left, fy + 12, SIZE.width - M.right, fy + 12, { stroke: RULE, lineWidth: 0.4 });
     page.text(label, M.left, fy, { font: "body", size: TYPE.small, color: MUTED });
     page.text(value, SIZE.width - M.right, fy, { font: "bold", size: TYPE.small, color: INK, align: "right" });
     fy -= 20;
+  }
+
+  // A simulated report says so on the COVER, not in a field someone has to
+  // look for. The provider name is already above; a name cannot be trusted
+  // for this, because a simulated provider may carry a vendor's name.
+  if (d.evaluator.executionMode !== "real_provider") {
+    fy -= 8;
+    for (const line of wrapText(EXECUTION_MODE_NOTE[d.evaluator.executionMode], TYPE.small, W)) {
+      page.text(line, M.left, fy, { font: "bold", size: TYPE.small, color: INK });
+      fy -= 12;
+    }
+    fy -= 8;
   }
 
   // The disclaimer, on the cover rather than buried at the back.

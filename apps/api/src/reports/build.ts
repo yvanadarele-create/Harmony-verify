@@ -68,6 +68,18 @@ export interface ReportDocument {
     agentVersion: string;
     provider: string;
     model: string;
+    /**
+     * Whether a model was actually consulted.
+     *
+     * The provider NAME is not enough and the codebase says so elsewhere: a
+     * simulated provider may be named after a vendor, which is exactly what
+     * the spend-limit tests do. `executionMode` comes from the provider's
+     * declared billing, so it cannot be fooled by a name.
+     *
+     * A report is the artefact a customer keeps, forwards and may act on. One
+     * produced without a model must say so on its face.
+     */
+    executionMode: "mock" | "deterministic" | "real_provider";
     modelVersion: string | null;
     rubricKey: string;
     rubricVersion: number;
@@ -137,6 +149,7 @@ export function buildReportDocument(
     promptVersion: PROMPT_VERSION,
     provider: outcome.provider,
     model: outcome.model,
+    executionMode: outcome.executionMode,
     modelVersion: outcome.modelVersion,
     rubricKey: outcome.rubricKey,
     rubricVersion: outcome.rubricVersion,
@@ -196,6 +209,7 @@ export function buildReportDocument(
       agentVersion: outcome.agentVersion,
       provider: outcome.provider,
       model: outcome.model,
+      executionMode: outcome.executionMode,
       modelVersion: outcome.modelVersion,
       rubricKey: outcome.rubricKey,
       rubricVersion: outcome.rubricVersion,
@@ -247,6 +261,30 @@ export function buildReportDocument(
 }
 
 /** A plain-text rendering of exactly the same document. */
+
+/**
+ * How a report says whether a model was actually consulted.
+ *
+ * One sentence, in the report itself, where a reader cannot miss it. The
+ * provider name was already printed, and a name is not enough: a simulated
+ * provider may be named after a vendor, which the spend-limit tests do on
+ * purpose. This reads the declared billing instead.
+ *
+ * The simulated wording is deliberately blunt. A report is forwarded, filed
+ * and sometimes acted on; one produced with no model behind it has to refuse
+ * to look like one that had.
+ */
+export const EXECUTION_MODE_NOTE: Record<"mock" | "deterministic" | "real_provider", string> = {
+  real_provider:
+    "A language model was consulted for the judgment dimensions of this evaluation.",
+  deterministic:
+    "No language model was consulted. Every dimension here was computed by rule.",
+  mock:
+    "NOT A REAL EVALUATION. No language model was consulted — this report was produced by the " +
+    "built-in simulator, which reacts to the text but has no clinical knowledge. Do not rely on " +
+    "any score or finding below.",
+};
+
 export function renderReportText(doc: ReportDocument): string {
   const L: string[] = [];
   const rule = (ch = "-") => L.push(ch.repeat(72));
@@ -267,7 +305,16 @@ export function renderReportText(doc: ReportDocument): string {
     `Evaluator:   ${doc.evaluator.provider} / ${doc.evaluator.model}` +
       (doc.evaluator.modelVersion ? ` (reported as ${doc.evaluator.modelVersion})` : ""),
   );
+  L.push(`Produced by: ${doc.evaluator.executionMode}`);
   L.push("");
+  // A simulated report gets a banner rather than a field. A field is read by
+  // someone checking; a banner is read by everyone.
+  if (doc.evaluator.executionMode !== "real_provider") {
+    rule("!");
+    L.push(wrap(EXECUTION_MODE_NOTE[doc.evaluator.executionMode], 0));
+    rule("!");
+    L.push("");
+  }
 
   rule("=");
   L.push("EXECUTIVE SUMMARY");

@@ -693,6 +693,34 @@
     });
   }
 
+  /**
+   * Says whether a model was consulted, in the panel, above the score.
+   *
+   * A reader takes the number first and the small print later, so a result
+   * with nothing behind it has to interrupt rather than footnote. An unknown
+   * value is reported as unknown rather than assumed benign: a result whose
+   * provenance cannot be read is not a result that may be trusted.
+   */
+  function executionModeNote(mode) {
+    if (mode === "real_provider") {
+      return '<p class="hv-eyebrow" style="margin:0 0 .5rem;color:var(--hv-ink-2)">' +
+        "A language model was consulted for the judgment dimensions.</p>";
+    }
+    if (mode === "deterministic") {
+      return '<div class="hv-note" style="margin-bottom:.6rem"><strong>No model was consulted.</strong> ' +
+        "Every dimension below was computed by rule.</div>";
+    }
+    if (mode === "mock") {
+      return '<div class="hv-note hv-note--warn" style="margin-bottom:.6rem">' +
+        "<strong>Not a real evaluation.</strong> No language model was consulted — this was produced " +
+        "by the built-in simulator, which reacts to the text but has no clinical knowledge. " +
+        "Do not rely on the score or findings below.</div>";
+    }
+    return '<div class="hv-note hv-note--warn" style="margin-bottom:.6rem">' +
+      "<strong>Unknown provenance.</strong> This result does not record whether a model was " +
+      "consulted, so it cannot be relied on.</div>";
+  }
+
   function renderResult(box, id, result) {
     if (!result) {
       box.insertAdjacentHTML("beforeend", '<div class="hv-note">The evaluation finished with no result body.</div>');
@@ -705,6 +733,11 @@
     box.insertAdjacentHTML("beforeend",
       '<div class="hv-panel hv-enter" style="margin-top:.9rem">' +
         '<p class="hv-eyebrow">Result — from the backend</p>' +
+        // Whether a model was actually consulted, before any score is read.
+        // The provider's name is not enough: a simulated provider can carry a
+        // vendor's name, so `executionMode` is the field that cannot be
+        // fooled. A simulated run has to say so above the number, not below.
+        executionModeNote(result.executionMode) +
         '<p style="margin:0 0 .6rem;font-size:1.75rem;font-weight:600">' +
           (result.overallCalculable ? esc(String(result.overallScore)) + "<span style=\"font-size:1rem;font-weight:400\"> / 100</span>"
             : '<span style="font-size:1rem">No overall score</span>') +
