@@ -67,7 +67,14 @@ const READ_ONLY_TABLES = [
 ];
 
 /** Tables the application must not be able to reach at all. */
-const CLOSED_TABLES = ["users", "experts", "expert_credentials"];
+const CLOSED_TABLES = [
+  "users", "experts", "expert_credentials",
+  // Migration 028. A learner's attempts, answers and credentials are
+  // personal records, and the answer key is the integrity of the assessment
+  // itself. All reached only through definer functions.
+  "assessment_questions", "assessment_attempts", "assessment_answers",
+  "credentials", "credential_revocations", "credential_verifications",
+];
 
 /** The complete set of privileged doors. A new one is a review, not a detail. */
 const EXPECTED_DEFINERS = [
@@ -87,6 +94,13 @@ const EXPECTED_DEFINERS = [
   // report content passes through it, and the worker does the rebuilding
   // inside the customer's own scope.
   "enqueue_report_refresh",
+  // Migration 028. Certification: a learner is a person rather than a
+  // customer organization, so these are doors keyed on the acting user
+  // rather than policies keyed on a tenant. Grading lives behind one of them
+  // on purpose — the answer key never leaves the database.
+  "assessment_questions_for", "grade_assessment", "issue_credential",
+  "verify_credential", "revoke_credential", "credentials_for",
+  "assessment_history_for",
   // Migration 020. Adam's erasure is privileged because the retention sweep
   // calls it with no tenant set; expired_adam_content is the sweep's
   // cross-tenant read, and like its evaluation counterpart it only reports

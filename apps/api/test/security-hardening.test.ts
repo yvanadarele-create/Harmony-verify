@@ -258,7 +258,11 @@ describeDb("M7 — row-level security is forced", () => {
    * above by not matching it. Listing the exceptions means adding a table
    * without RLS is a decision somebody writes down, not an omission.
    */
-  test("the tables without row security are the ones meant to be global", async () => {
+  test("the tables without row security are the ones meant to be global or closed", async () => {
+    // Two different reasons a table may have no policy, and conflating them
+    // would hide the dangerous case. GLOBAL means every tenant may read it.
+    // CLOSED means the application role cannot touch it at all and the only
+    // way in is a definer function. A tenant table belongs in neither list.
     const EXPECTED_GLOBAL = [
       // Reference data, identical for every customer. The application has
       // INSERT, UPDATE and DELETE revoked on the first three.
@@ -273,6 +277,16 @@ describeDb("M7 — row-level security is forced", () => {
       "users",
       // Infrastructure.
       "schema_migrations",
+      // Migration 028 — the certification catalogue. Programmes and modules
+      // are published course structure, the same for everyone who enrols.
+      "certification_programmes", "certification_modules",
+      // Migration 028 — CLOSED, not global. The application role has no
+      // access to any of these; a learner's attempts, answers and
+      // credentials are personal records, and `assessment_questions` holds
+      // the answer key, which is the integrity of the assessment itself.
+      // The preflight asserts their closure separately.
+      "assessment_questions", "assessment_attempts", "assessment_answers",
+      "credentials", "credential_revocations", "credential_verifications",
     ].sort();
 
     const { rows } = await owner.withSystem((tx) =>
