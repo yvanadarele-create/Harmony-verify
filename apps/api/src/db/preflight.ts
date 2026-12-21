@@ -80,6 +80,13 @@ const EXPECTED_DEFINERS = [
   // Migration 019.
   "organization_members",
   "add_organization_member",
+  // Migration 027. An expert is not a member of the customer's organization,
+  // so queueing the report rebuild that their review makes necessary needs a
+  // door. It is deliberately the narrowest one here: it takes an assignment
+  // id, checks the assignment belongs to the caller, and inserts a job. No
+  // report content passes through it, and the worker does the rebuilding
+  // inside the customer's own scope.
+  "enqueue_report_refresh",
   // Migration 020. Adam's erasure is privileged because the retention sweep
   // calls it with no tenant set; expired_adam_content is the sweep's
   // cross-tenant read, and like its evaluation counterpart it only reports

@@ -27,6 +27,7 @@ import { recordAgentExecutions } from "../db/agent-cost.ts";
 import { createProviderResolver } from "../providers/for-organization.ts";
 import type { Logger } from "../lib/log.ts";
 import { buildReportDocument, renderReportText } from "../reports/build.ts";
+import { refreshReport } from "./report-refresh.ts";
 import {
   costMillicents,
   ProviderAttemptsExhausted,
@@ -106,6 +107,20 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
     if (!job) return "idle";
 
     log.info("job claimed", { jobId: job.id, kind: job.kind, attempt: job.attempts });
+
+    // A report refresh needs no model, so it is handled before a provider is
+    // resolved. Resolving one first would make a deployment with no usable
+    // credential unable to record a clinician's sign-off, which has nothing
+    // to do with a model.
+    if (job.kind === "report-refresh") {
+      try {
+        const outcome = await refreshReport(job, deps.db, log);
+        log.info("job completed", { jobId: job.id, kind: job.kind, outcome });
+      } catch (err) {
+        await handleFailure(job, err, deps, platform, log);
+      }
+      return "worked";
+    }
 
     // Resolved before the try so that the failure path bills against the same
     // model the attempt would have used, not the platform's.

@@ -266,6 +266,29 @@ export async function submitReview(tx: Queryable, input: SubmitReviewInput): Pro
   return (rows[0] as { submit_expert_review: string }).submit_expert_review;
 }
 
+/**
+ * Asks for the evaluation's report to be rebuilt with this review in it.
+ *
+ * Carries no report content across the tenant boundary: it passes an
+ * assignment id, the database checks that assignment belongs to the caller,
+ * and a job is queued. The worker rebuilds inside the customer's own scope.
+ *
+ * Returns null when there is nothing to refresh — no report has been written
+ * yet, or this review was already queued.
+ */
+export async function enqueueReportRefresh(
+  tx: Queryable,
+  userId: string,
+  assignmentId: string,
+  reviewId: string,
+): Promise<string | null> {
+  const { rows } = await tx.query<{ enqueue_report_refresh: string | null }>(
+    `SELECT enqueue_report_refresh($1, $2, $3)`,
+    [userId, assignmentId, reviewId],
+  );
+  return (rows[0] as { enqueue_report_refresh: string | null }).enqueue_report_refresh ?? null;
+}
+
 const asIso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
 const asIsoOrNull = (v: unknown): string | null =>
   v === null || v === undefined ? null : asIso(v);
