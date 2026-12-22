@@ -159,6 +159,10 @@ function buildLanguage(lang, report) {
           setAttr(el, a, localizeAbsolute(value, lang.dir));
           continue;
         }
+        if (el.name === "base" && a === "href" && value.startsWith("/")) {
+          setAttr(el, a, `/${lang.dir}${value === "/" ? "/" : value}`);
+          continue;
+        }
         if (value.startsWith("/") && value.endsWith(".html")) {
           setAttr(el, a, `/${lang.dir}${value}`);
           continue;
@@ -268,7 +272,17 @@ function withAlternates(html, page, code) {
     `<link rel="alternate" hreflang="x-default" href="${href(LANGS[0])}">`,
   ].join("\n");
 
-  if (/<link rel="alternate" hreflang=/.test(html)) return html;
+  /*
+   * Alternates name the whole language set, so every copy of a page carries
+   * the SAME four links. They are stripped and re-emitted rather than kept,
+   * because by the time a translated page reaches this function an earlier
+   * pass has already language-prefixed every absolute URL in it — which turned
+   * the English page's hreflang="fr" href=".../fr/contact" into
+   * ".../fr/fr/contact", a URL that does not exist, and pointed hreflang="en"
+   * at the French copy. Google reads those links as the page's own statement
+   * about its translations, so getting them wrong is worse than omitting them.
+   */
+  html = html.replace(/[ \t]*<link rel="alternate" hreflang="[^"]*" href="[^"]*">\n?/g, "");
   if (/<link rel="canonical"[^>]*>/.test(html)) {
     return html.replace(/(<link rel="canonical"[^>]*>)/, `$1\n${links}`);
   }
