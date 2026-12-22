@@ -12,6 +12,7 @@ import {
   type Reproducibility,
   type Scope,
   type SectionInput,
+  type ExecutionMode,
 } from "./sections.ts";
 import { dimensionStatus, overallStatus, STATUS_LEGEND, type Status } from "./status.ts";
 import { RUBRIC, type RubricDefinition } from "../agent/rubric.ts";
@@ -80,7 +81,7 @@ export interface ReportDocument {
      * A report is the artefact a customer keeps, forwards and may act on. One
      * produced without a model must say so on its face.
      */
-    executionMode: "mock" | "deterministic" | "real_provider";
+    executionMode: ExecutionMode;
     modelVersion: string | null;
     rubricKey: string;
     rubricVersion: number;
@@ -213,7 +214,7 @@ export function buildReportDocument(
     promptVersion: PROMPT_VERSION,
     provider: outcome.provider,
     model: outcome.model,
-    executionMode: outcome.executionMode,
+    executionMode: normalizeExecutionMode(outcome.executionMode),
     modelVersion: outcome.modelVersion,
     rubricKey: outcome.rubricKey,
     rubricVersion: outcome.rubricVersion,
@@ -273,7 +274,7 @@ export function buildReportDocument(
       agentVersion: outcome.agentVersion,
       provider: outcome.provider,
       model: outcome.model,
-      executionMode: outcome.executionMode,
+      executionMode: normalizeExecutionMode(outcome.executionMode),
       modelVersion: outcome.modelVersion,
       rubricKey: outcome.rubricKey,
       rubricVersion: outcome.rubricVersion,
@@ -360,7 +361,9 @@ export function buildReportDocument(
  * and sometimes acted on; one produced with no model behind it has to refuse
  * to look like one that had.
  */
-export const EXECUTION_MODE_NOTE: Record<"mock" | "deterministic" | "real_provider", string> = {
+export type { ExecutionMode };
+
+export const EXECUTION_MODE_NOTE: Record<ExecutionMode, string> = {
   real_provider:
     "A language model was consulted for the judgment dimensions of this evaluation.",
   deterministic:
@@ -369,7 +372,24 @@ export const EXECUTION_MODE_NOTE: Record<"mock" | "deterministic" | "real_provid
     "NOT A REAL EVALUATION. No language model was consulted — this report was produced by the " +
     "built-in simulator, which reacts to the text but has no clinical knowledge. Do not rely on " +
     "any score or finding below.",
+  unknown:
+    "UNKNOWN PROVENANCE. This report does not record whether a language model was consulted, so " +
+    "how its judgments were produced cannot be established. Do not rely on any score or finding " +
+    "below without re-running the evaluation.",
 };
+
+/**
+ * Anything unrecognised becomes `unknown` rather than passing through.
+ *
+ * A stored report is read back years after it was written. One field missing
+ * must not crash the download, and must not silently render as though a model
+ * had been consulted.
+ */
+export function normalizeExecutionMode(value: unknown): ExecutionMode {
+  return value === "mock" || value === "deterministic" || value === "real_provider"
+    ? value
+    : "unknown";
+}
 
 
 /**
@@ -450,13 +470,18 @@ export function renderReportText(doc: ReportDocument): string {
     `Evaluator:   ${doc.evaluator.provider} / ${doc.evaluator.model}` +
       (doc.evaluator.modelVersion ? ` (reported as ${doc.evaluator.modelVersion})` : ""),
   );
-  L.push(`Produced by: ${doc.evaluator.executionMode}`);
+  // Normalised at the point of READING, not only of writing, because this
+  // renderer is handed stored documents: a report downloaded again after a
+  // reviewer signs off is re-rendered from what the database holds, and a
+  // document written before this field existed has no value for it.
+  const mode = normalizeExecutionMode(doc.evaluator.executionMode);
+  L.push(`Produced by: ${mode}`);
   L.push("");
   // A simulated report gets a banner rather than a field. A field is read by
   // someone checking; a banner is read by everyone.
-  if (doc.evaluator.executionMode !== "real_provider") {
+  if (mode !== "real_provider") {
     rule("!");
-    L.push(wrap(EXECUTION_MODE_NOTE[doc.evaluator.executionMode], 0));
+    L.push(wrap(EXECUTION_MODE_NOTE[mode], 0));
     rule("!");
     L.push("");
   }

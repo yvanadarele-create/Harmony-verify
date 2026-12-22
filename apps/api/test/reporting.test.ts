@@ -63,6 +63,9 @@ function outcome(over: Partial<AgentOutcome> = {}): AgentOutcome {
     costMillicents: 4200,
     provider: "mock",
     model: "mock-deterministic-v1",
+    // The simulator, named as such. A report built from this must carry the
+    // "not a real evaluation" banner, which several tests below assert.
+    executionMode: "mock",
     modelVersion: null,
     agentVersion: "clinical-output-agent@1.0.0",
     rubricKey: RUBRIC.key,

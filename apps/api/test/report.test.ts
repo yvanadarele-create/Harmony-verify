@@ -2,7 +2,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 
 import { runClinicalOutputEvaluation } from "../src/agent/clinical-output-agent.ts";
-import { applyReviewsToReport, buildReportDocument, renderReportText, EXECUTION_MODE_NOTE } from "../src/reports/build.ts";
+import { applyReviewsToReport, buildReportDocument, renderReportText, EXECUTION_MODE_NOTE, normalizeExecutionMode } from "../src/reports/build.ts";
 import type { ExpertReviewSummary } from "../src/db/repositories.ts";
 import { createMockProvider } from "../src/providers/mock.ts";
 import { silentLogger } from "../src/lib/log.ts";
@@ -250,10 +250,41 @@ describe("provenance of the report itself", () => {
   });
 
   test("every mode has wording, so none can render as undefined", () => {
-    for (const mode of ["mock", "deterministic", "real_provider"] as const) {
+    for (const mode of ["mock", "deterministic", "real_provider", "unknown"] as const) {
       assert.equal(typeof EXECUTION_MODE_NOTE[mode], "string");
       assert.ok(EXECUTION_MODE_NOTE[mode].length > 30);
     }
+  });
+
+  /*
+   * Stored reports are the hard case, and the one that broke.
+   *
+   * A report is saved as a document and re-rendered every time it is
+   * downloaded or a reviewer's verdict is merged into it. Reports stored
+   * before `executionMode` existed have no value for it, and a renderer that
+   * assumed one crashed on the cover rather than producing a page. Worse than
+   * the crash would have been the quiet version: a blank field, which a reader
+   * takes to mean a model was consulted and nobody bothered to say.
+   */
+  test("a mode the document does not carry becomes unknown, not blank", () => {
+    assert.equal(normalizeExecutionMode(undefined), "unknown");
+    assert.equal(normalizeExecutionMode(null), "unknown");
+    assert.equal(normalizeExecutionMode(""), "unknown");
+    assert.equal(normalizeExecutionMode("REAL_PROVIDER"), "unknown");
+    assert.equal(normalizeExecutionMode("anthropic"), "unknown");
+  });
+
+  test("a real mode survives normalisation unchanged", () => {
+    for (const mode of ["mock", "deterministic", "real_provider"] as const) {
+      assert.equal(normalizeExecutionMode(mode), mode);
+    }
+  });
+
+  test("the unknown wording refuses to vouch for the report", () => {
+    const note = EXECUTION_MODE_NOTE["unknown"];
+    assert.match(note, /UNKNOWN PROVENANCE/);
+    assert.match(note, /does not record whether/i);
+    assert.match(note, /Do not rely/i);
   });
 });
 

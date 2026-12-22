@@ -16,6 +16,16 @@ import { RUBRIC, criterionFor, rubricContentHash, type RubricDefinition } from "
 import { SEVERITY_RANK, type Severity } from "../agent/scoring.ts";
 import { dimensionStatus, overallStatus, type Status } from "./status.ts";
 
+/**
+ * Four modes, not three.
+ *
+ * `unknown` is not something the engine produces. It is what a STORED report
+ * reads as when it was written before this field existed, or by a build that
+ * did not set it. Stored reports are re-rendered on every download and
+ * whenever a reviewer's verdict is merged in, so every renderer meets it.
+ */
+export type ExecutionMode = "mock" | "deterministic" | "real_provider" | "unknown";
+
 export interface SectionInput {
   evaluationId: string;
   title: string;
@@ -30,7 +40,7 @@ export interface SectionInput {
   promptVersion: string;
   provider: string;
   model: string;
-  executionMode: "mock" | "deterministic" | "real_provider";
+  executionMode: ExecutionMode;
   modelVersion: string | null;
   rubricKey: string;
   rubricVersion: number;

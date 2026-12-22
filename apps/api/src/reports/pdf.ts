@@ -32,7 +32,7 @@ import {
   type PdfPage,
   type Rgb,
 } from "@harmony/deliverables";
-import { EXECUTION_MODE_NOTE, type ReportDocument } from "./build.ts";
+import { EXECUTION_MODE_NOTE, normalizeExecutionMode, type ReportDocument } from "./build.ts";
 import { STATUS_LEGEND, severityStatus, type StatusKey } from "./status.ts";
 
 /* --- Identity --------------------------------------------------------------- */
@@ -493,13 +493,18 @@ function cover(doc: PdfDocument, d: ReportDocument): void {
 
   // The facts a reader checks first.
   let fy = ry - 24;
+  // Read-time normalisation: this cover is drawn from whatever the database
+  // holds, including reports written before the field existed. An absent mode
+  // must print as "unknown" with its warning, never as a blank row — a blank
+  // row reads as "a model was consulted and we just did not say".
+  const mode = normalizeExecutionMode(d.evaluator.executionMode);
   const rows: [string, string][] = [
     ["System evaluated", d.evaluation.systemUnderTest],
     ["Outputs evaluated", String(d.evaluation.outputsEvaluated)],
     ["Methodology", `${d.evaluator.rubricKey} v${d.evaluator.rubricVersion}`],
     ["Evaluated on", d.evaluation.completedAt.slice(0, 10)],
     ["Evaluator", `${d.evaluator.provider} / ${d.evaluator.model}`],
-    ["Produced by", d.evaluator.executionMode],
+    ["Produced by", mode],
   ];
   for (const [label, value] of rows) {
     page.line(M.left, fy + 12, SIZE.width - M.right, fy + 12, { stroke: RULE, lineWidth: 0.4 });
@@ -511,9 +516,9 @@ function cover(doc: PdfDocument, d: ReportDocument): void {
   // A simulated report says so on the COVER, not in a field someone has to
   // look for. The provider name is already above; a name cannot be trusted
   // for this, because a simulated provider may carry a vendor's name.
-  if (d.evaluator.executionMode !== "real_provider") {
+  if (mode !== "real_provider") {
     fy -= 8;
-    for (const line of wrapText(EXECUTION_MODE_NOTE[d.evaluator.executionMode], TYPE.small, W)) {
+    for (const line of wrapText(EXECUTION_MODE_NOTE[mode], TYPE.small, W, "bold")) {
       page.text(line, M.left, fy, { font: "bold", size: TYPE.small, color: INK });
       fy -= 12;
     }
