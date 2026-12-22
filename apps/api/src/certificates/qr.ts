@@ -20,6 +20,19 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 
+/*
+ * Loaded at import, not on first use.
+ *
+ * A lazy require inside the function would make a missing or unresolvable
+ * dependency surface at the worst possible moment: when a learner clicks
+ * download, as a 500 on a public route, with nobody to report it. Loading it
+ * here means a deployment that cannot draw a QR code fails its health check
+ * and never goes live.
+ */
+const QRCode = require("qrcode") as {
+  create(t: string, o: { errorCorrectionLevel: string }): { modules: { size: number; data: Uint8Array } };
+};
+
 export interface QrMatrix {
   readonly size: number;
   readonly dark: readonly boolean[];
@@ -31,9 +44,6 @@ export interface QrMatrix {
  * large enough to crowd the footer.
  */
 export function encodeQr(text: string): QrMatrix {
-  const QRCode = require("qrcode") as {
-    create(t: string, o: { errorCorrectionLevel: string }): { modules: { size: number; data: Uint8Array } };
-  };
   const { modules } = QRCode.create(text, { errorCorrectionLevel: "M" });
   return {
     size: modules.size,
