@@ -27,6 +27,13 @@ import { OUTCOMES, SIGNAL_STRENGTHS, type Signal } from "../src/adam/types.ts";
 import { decide, HIGH_BAND_HZ, LIMITS } from "../src/adam/verify.ts";
 import { GENERATOR_MARKERS, TRAINED_ALGORITHMIC } from "../src/adam/detectors/provenance.ts";
 import { detectFormat } from "../src/adam/parse/containers.ts";
+import {
+  OFF_TOPIC_COVERAGE,
+  STATEMENT_VERDICTS,
+  assessSource,
+  readStatement,
+} from "../src/adam/detectors/statement.ts";
+import type { FetchedSource } from "../src/adam/parse/source.ts";
 import { MODALITY_STATUS } from "../src/adam/verify.ts";
 import { upsertCurriculum } from "../src/db/curriculum.ts";
 import { createDb, type Db } from "../src/db/pool.ts";
@@ -34,6 +41,15 @@ import { silentLogger } from "../src/lib/log.ts";
 
 const MODULE_1 = ADAM_FOUNDATIONS.modules[0]!;
 const MODULE_2 = ADAM_FOUNDATIONS.modules[1]!;
+const MODULE_3 = ADAM_FOUNDATIONS.modules[2]!;
+
+/**
+ * Lesson bodies are wrapped prose, so a phrase that reads as one sentence can
+ * straddle a line break. Every guard that looks for wording normalises first;
+ * matching raw text makes a guard fire on reflowed paragraphs, which teaches
+ * everyone to ignore it.
+ */
+const prose = (text: string) => text.replace(/\s+/g, " ");
 const ALL_MODULES = CURRICULA.flatMap((c) => c.modules);
 const ALL_QUESTIONS = CURRICULA.flatMap((c) => [
   ...c.modules.flatMap((m) => m.questions),
@@ -209,7 +225,7 @@ describe("module 2 describes the real containers, markers and thresholds", () =>
      */
     const khz = HIGH_BAND_HZ / 1000;
     assert.ok(
-      new RegExp(`above\\s+${khz}\\s*kHz`).test(MODULE_2.body),
+      new RegExp(`above\\s+${khz}\\s*kHz`).test(prose(MODULE_2.body)),
       `module 2 quotes a cut-off that is not ${khz} kHz, which is what is measured`,
     );
   });
@@ -246,7 +262,7 @@ describe("module 2 describes the real containers, markers and thresholds", () =>
     assert.equal(decide([]), "insufficient-evidence");
 
     // And the lesson says so in as many words.
-    assert.ok(/weak signals do not add up|do not accumulate/i.test(MODULE_2.body));
+    assert.ok(/weak signals do not add up|do not accumulate/i.test(prose(MODULE_2.body)));
   });
 
   test("it teaches that a result describes the file you were given", () => {
@@ -254,9 +270,196 @@ describe("module 2 describes the real containers, markers and thresholds", () =>
     // stops a clean result on a screenshot being reported as reassurance.
     // Normalised, because the lesson is wrapped prose: the phrase straddles a
     // line break and a raw substring match would fail on formatting alone.
-    const body = MODULE_2.body.toLowerCase().replace(/\s+/g, " ");
+    const body = prose(MODULE_2.body).toLowerCase();
     assert.ok(body.includes("describes the file you were given"));
     assert.ok(body.includes("screenshot"));
+  });
+});
+
+/* ================================= module 3: checking a claim's source == */
+
+/** A fetched page, built to order. Only the fields the assessment reads. */
+function page(over: Partial<FetchedSource> = {}): FetchedSource {
+  return {
+    ok: true,
+    reason: null,
+    finalUrl: "https://example.test/article",
+    status: 200,
+    redirects: 0,
+    title: "An article",
+    publishedIso: "2026-06-01T00:00:00.000Z",
+    author: "A Writer",
+    siteName: "Example Review",
+    text: "the trial reported a reduction in mortality among the treated cohort",
+    ...over,
+  };
+}
+
+const CLAIM = "The trial reported a reduction in mortality";
+
+describe("module 3 describes the real statement check", () => {
+  test("every verdict it names is one the checker defines", () => {
+    const named = new Set(
+      [...MODULE_3.body.matchAll(/`(supported|contradicted|misleading|unverified)`/g)].map((m) => m[1] as string),
+    );
+    assert.ok(named.size >= 3, `expected the lesson to name the verdicts; found ${[...named]}`);
+    for (const v of named) {
+      assert.ok(
+        (STATEMENT_VERDICTS as readonly string[]).includes(v),
+        `module 3 names a verdict "${v}" the checker cannot return`,
+      );
+    }
+    // And all four are introduced, since the module is partly about the two
+    // that cannot be reached.
+    for (const v of STATEMENT_VERDICTS) {
+      assert.ok(MODULE_3.body.includes(v), `module 3 never mentions the "${v}" verdict`);
+    }
+  });
+
+  test("supported and contradicted really are unreachable, across every shape of source", () => {
+    /*
+     * The central claim of module 3, asserted against the checker rather than
+     * against a description of it. The day an entailment step is connected
+     * this fails, and the lesson has to be rewritten before it can pass —
+     * which is the point. A course that kept teaching "two of four" after the
+     * product could reach all four would be teaching people to understate
+     * their own evidence.
+     */
+    const onTopic = "the trial reported a reduction in mortality among the treated cohort";
+    const offTopic = "a recipe for bread, with flour and water and salt and patience";
+    const seen = new Set<string>();
+
+    for (const text of [onTopic, offTopic]) {
+      for (const author of ["A Writer", null]) {
+        for (const siteName of ["Example Review", null]) {
+          for (const publishedIso of ["2026-06-01T00:00:00.000Z", null]) {
+            const r = readStatement(CLAIM, "https://example.test/article", page({ text, author, siteName, publishedIso }));
+            seen.add(r.verdict);
+          }
+        }
+      }
+    }
+
+    // Unreachable source, and no source at all.
+    seen.add(readStatement(CLAIM, "https://example.test/gone", page({ ok: false, status: 404, reason: "not found" })).verdict);
+    seen.add(readStatement(CLAIM, "https://example.test/slow", page({ ok: false, status: null, reason: "timed out" })).verdict);
+    seen.add(readStatement(CLAIM, null, null).verdict);
+
+    assert.ok(!seen.has("supported"), "the checker reached `supported`; module 3 says it cannot");
+    assert.ok(!seen.has("contradicted"), "the checker reached `contradicted`; module 3 says it cannot");
+    assert.deepEqual([...seen].sort(), ["misleading", "unverified"]);
+    assert.ok(
+      /only the last two are reachable|cannot be reached today/i.test(prose(MODULE_3.body)),
+      "module 3 no longer states which verdicts are reachable",
+    );
+  });
+
+  test("the off-topic threshold it quotes is the threshold that is applied", () => {
+    const percent = Math.round(OFF_TOPIC_COVERAGE * 100);
+    assert.ok(
+      new RegExp(`\\b${percent}%`).test(prose(MODULE_3.body)),
+      `module 3 quotes a threshold that is not ${percent}%, which is what is applied`,
+    );
+    // And it behaves: a page about bread is off-topic for a claim about a trial.
+    const off = readStatement(CLAIM, "https://example.test/bread", page({ text: "flour water salt patience" }));
+    assert.equal(off.verdict, "misleading");
+    assert.ok(off.signals.some((s) => s.code === "statement.source.off-topic"));
+  });
+
+  test("the authority bands it teaches are the bands the assessment produces", () => {
+    const band = (author: string | null, siteName: string | null, publishedIso: string | null) =>
+      assessSource(page({ author, siteName, publishedIso })).authority;
+
+    assert.equal(band("A Writer", "Example Review", "2026-06-01T00:00:00.000Z"), "identifiable");
+    assert.equal(band("A Writer", "Example Review", null), "identifiable");
+    assert.equal(band(null, null, "2026-06-01T00:00:00.000Z"), "thin");
+    assert.equal(band(null, null, null), "none");
+
+    const body = MODULE_3.body;
+    for (const name of ["identifiable", "thin", "none"]) {
+      assert.ok(body.includes(name), `module 3 omits the "${name}" band`);
+    }
+    // The lesson's rule, stated as a rule, must match the arithmetic above.
+    assert.ok(/at least two of the three/i.test(prose(body)));
+    assert.ok(/exactly one/i.test(prose(body)));
+  });
+
+  test("it teaches that there is no reputation list, and there is not one", () => {
+    /*
+     * An honesty guard with teeth: two pages identical but for the domain
+     * must assess identically. If a domain allowlist is ever introduced, this
+     * fails — and it should, because the lesson tells clients no such list
+     * exists.
+     */
+    /*
+     * Stripped of author, publication and date, so the ONLY thing that could
+     * separate these two pages is the domain. The first version of this guard
+     * compared two fully-identified pages, which both landed in the top band
+     * whatever the domain did — it passed with a reputation allowlist wired
+     * in, and only mutating the code revealed it.
+     */
+    const anonymous = { author: null, siteName: null, publishedIso: null };
+    const known = assessSource(page({ ...anonymous, finalUrl: "https://www.nytimes.com/article" }));
+    const obscure = assessSource(page({ ...anonymous, finalUrl: "https://some-blog.example/article" }));
+    assert.equal(known.authority, "none", "a domain raised a page nobody is accountable for");
+    assert.equal(known.authority, obscure.authority, "the assessment treats one domain differently from another");
+
+    // And a partially identified pair, so a bump applied higher up is caught too.
+    const halfKnown = assessSource(page({ ...anonymous, publishedIso: "2026-06-01T00:00:00.000Z", finalUrl: "https://www.nytimes.com/a" }));
+    const halfObscure = assessSource(page({ ...anonymous, publishedIso: "2026-06-01T00:00:00.000Z", finalUrl: "https://some-blog.example/a" }));
+    assert.equal(halfKnown.authority, "thin");
+    assert.equal(halfKnown.authority, halfObscure.authority);
+    assert.ok(/no list of trusted outlets/i.test(prose(MODULE_3.body)));
+  });
+
+  test("a dead source is strong, and still does not make a claim false", () => {
+    const gone = readStatement(CLAIM, "https://example.test/gone", page({ ok: false, status: 404, reason: "not found" }));
+    assert.equal(gone.verdict, "unverified", "a 404 produced something other than `unverified`");
+    const sig = gone.signals.find((s) => s.code === "statement.source.unreachable");
+    assert.ok(sig, "a 404 produced no unreachable signal");
+    assert.equal(sig.strength, "strong");
+
+    const slow = readStatement(CLAIM, "https://example.test/slow", page({ ok: false, status: null, reason: "timed out" }));
+    const slowSig = slow.signals.find((s) => s.code === "statement.source.unreachable");
+    assert.equal(slowSig?.strength, "weak", "a timeout is graded as strongly as a 404");
+
+    assert.ok(/absence of a page is not evidence that the claim is false/i.test(prose(MODULE_3.body)));
+  });
+
+  test("discovered documents point nowhere, and finding none points nowhere either", () => {
+    const found = readStatement(CLAIM, null, null, {
+      kind: "found",
+      query: CLAIM,
+      sources: [{
+        title: "A page",
+        url: "https://example.test/p",
+        description: null,
+        extract: "some text",
+        lastRevisedIso: null,
+        index: "wikipedia",
+      }],
+    });
+    for (const s of found.signals) {
+      assert.equal(s.direction, "neutral", `a discovery signal (${s.code}) points somewhere; it must not`);
+    }
+    assert.equal(found.verdict, "unverified");
+
+    const none = readStatement(CLAIM, null, null, { kind: "none", query: CLAIM });
+    for (const s of none.signals) {
+      assert.equal(s.direction, "neutral", `finding nothing produced a directional signal (${s.code})`);
+    }
+
+    assert.ok(/most true claims appear in no index/i.test(prose(MODULE_3.body)));
+  });
+
+  test("it says the entailment comparison is not made, because it is not", () => {
+    const r = readStatement(CLAIM, "https://example.test/article", page());
+    const reasons = r.notChecked.map((n) => `${n.check} ${n.reason}`.toLowerCase()).join(" ");
+    assert.ok(
+      reasons.includes("entails") || reasons.includes("supports or contradicts"),
+      "the result no longer reports the entailment step as not performed",
+    );
+    assert.ok(/needs a language model, which is not connected/i.test(prose(MODULE_3.body)));
   });
 });
 
@@ -270,27 +473,36 @@ describe("the course does not overclaim", () => {
      * and a course that invents its numbers teaches people to accept invented
      * numbers.
      */
-    const prose = [
-      ...ALL_MODULES.flatMap((m) => [m.body, ...m.objectives]),
-      ADAM_FOUNDATIONS.description,
-    ].join("\n");
-    for (const m of prose.matchAll(/(\d+(?:\.\d+)?)\s*%/g)) {
-      const around = prose.slice(Math.max(0, m.index - 90), m.index + 40);
-      // The one legitimate use is quoting the invented figure in order to
-      // refuse it, and the passing mark.
+    const text = prose(
+      [...ALL_MODULES.flatMap((m) => [m.body, ...m.objectives]), ADAM_FOUNDATIONS.description].join(" "),
+    );
+    /*
+     * Targeted at the actual risk rather than at the % sign. Thresholds the
+     * code applies — a term-coverage cut-off, a pass mark — are facts about
+     * the product and belong in the teaching. What must never appear is a
+     * figure for how OFTEN the product is right, because no labelled corpus
+     * has been run and any such number would be invented.
+     *
+     * A percentage is allowed unless accuracy or confidence vocabulary sits
+     * beside it, and even then if the sentence exists to refuse the number.
+     */
+    for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*%/g)) {
+      const around = text.slice(Math.max(0, m.index - 120), m.index + 80);
+      const claimsPerformance = /accurac|accurate|confiden|correct|reliab|certain|likely|success rate|error rate/i.test(around);
+      const refusesIt = /invent|would imply|do not have|we do not|never reports|rather than a percentage/i.test(around);
       assert.ok(
-        /invent|would imply|do not have|passing|pass mark|"8\d%"|85% likely/i.test(around),
-        `the course quotes "${m[0]}" as if it were measured: …${around.trim()}…`,
+        !claimsPerformance || refusesIt,
+        `the course quotes "${m[0]}" as a performance figure: …${around.trim()}…`,
       );
     }
   });
 
   test("it claims no accreditation or official recognition", () => {
-    const prose = [...ALL_MODULES.map((m) => m.body), ADAM_FOUNDATIONS.description, ADAM_FOUNDATIONS.name]
-      .join("\n")
-      .toLowerCase();
+    const text = prose(
+      [...ALL_MODULES.map((m) => m.body), ADAM_FOUNDATIONS.description, ADAM_FOUNDATIONS.name].join(" "),
+    ).toLowerCase();
     for (const word of ["accredited by", "approved by", "recognised by", "endorsed by", "certified by"]) {
-      assert.ok(!prose.includes(word), `the course claims recognition it does not have: "${word}"`);
+      assert.ok(!text.includes(word), `the course claims recognition it does not have: "${word}"`);
     }
   });
 

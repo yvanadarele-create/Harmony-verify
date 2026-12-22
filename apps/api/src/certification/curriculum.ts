@@ -706,6 +706,304 @@ const MODULE_2: CurriculumModule = {
   ],
 };
 
+const MODULE_3_BODY = `
+## The question module 1 set aside
+
+Module 1 separated three questions and said only the first was in scope: was
+this made by a machine, is what it depicts true, and is this the file its
+maker produced.
+
+The second question — **is it true** — is the one everybody actually wants
+answered, and it has its own check. A statement is submitted with the source
+it cites, and that source is assessed. This module is about exactly how far
+that gets you, which is further than nothing and much less far than the
+phrase "fact check" suggests.
+
+Read this module as a map of a gap. Being able to describe the gap precisely
+is what separates someone who can use this responsibly from someone who will
+eventually overstate it.
+
+## What is measured about a cited source
+
+Five things, all mechanical, all re-checkable by hand:
+
+1. **Does it resolve at all?** The URL is fetched and either produces a
+   readable document or does not.
+2. **When was it published?** Taken from what the page declares. Where there
+   is no date, that is itself recorded — a page whose age cannot be judged
+   cannot be weighed against a claim that changes over time.
+3. **Does it name an author?**
+4. **Does it name a publication?**
+5. **Does it discuss the claim's subject?** The claim's distinctive words —
+   everything left after common words are removed — are looked for on the
+   page, and the proportion found is recorded.
+
+Note what is *not* on that list, and that it is the thing you probably assumed
+was there: **whether the page actually supports the claim.** That is a
+judgement about meaning. It needs a language model, which is not connected, so
+every statement result says in as many words that the comparison was not made.
+Nothing in the product quietly stands in for it.
+
+## Authority is accountability, not reputation
+
+The three identity facts — author, publication, date — combine into a band:
+
+- **identifiable** — at least two of the three are present.
+- **thin** — exactly one.
+- **none** — the page tells you nothing about who stands behind it.
+
+A page in the bottom two bands cannot carry a claim on its own. That is not a
+statement that it is wrong, and the result says so explicitly: it means nobody
+can be held to it.
+
+There is deliberately **no list of trusted outlets**. A hand-kept allowlist of
+respectable domains would be an editorial position dressed up as a
+measurement — someone's opinion about publishers, delivered with the
+authority of a number, and unfalsifiable by the person reading the report. So
+the question asked is narrower and answerable: *can anyone be identified as
+responsible for this page?*
+
+If a client asks why their favourite outlet is not rated highly, that is the
+answer. Nothing is rated. Pages are described.
+
+## Term overlap is not entailment
+
+The easiest thing in this check to compute is how many of the claim's words
+appear on the page. It is also the least informative, and a checker that
+ranked it highly would be worse than no checker at all.
+
+A page can contain every distinctive word in a claim and say the opposite of
+it. "The trial showed no reduction in mortality" contains every key term of
+"the trial showed a reduction in mortality."
+
+So overlap is used for one thing only: ruling a source **off-topic**. Below
+30% of the claim's distinctive terms, the page is not discussing the subject,
+and a source that does not mention the subject cannot support a claim about
+it. That is a safe negative inference. Above the threshold, the only thing
+recorded is that the page is on-topic — and the result adds, every time, that
+appearing is not the same as supporting.
+
+## Two of the four verdicts cannot be reached today
+
+The product names four verdicts: **supported**, **contradicted**,
+**misleading** and **unverified**.
+
+Only the last two are reachable. \`supported\` and \`contradicted\` each assert
+something about whether the claim is true, and nothing in the list of
+measurements establishes that — so the logic cannot return them, and does not.
+A source that is on-topic, recent, authored and published still produces
+\`unverified\`, because nobody read it for meaning.
+
+This is the most important thing in the module and the easiest to get wrong in
+front of a client. The product is not withholding a verdict it could give. It
+is declining to assert something it has not established. When the entailment
+step is connected, this is the logic that changes; until then, anyone
+reporting "supported" is reporting something the system never said.
+
+## A dead source is not a refutation
+
+If the cited source 404s, that is a strong finding and it is recorded as one:
+a claim whose source does not exist is not supported by it.
+
+The verdict is still \`unverified\`, **never** \`contradicted\`. The absence of a
+page is not evidence that the claim is false — the link may have rotted, the
+page may have moved, the citation may have been typed wrong. This is module
+1's asymmetry in another costume: you have learned something about the
+citation, not about the world.
+
+A source that fails for any other reason — a timeout, a block, an
+unreadable response — is weaker still, because the failure may be entirely at
+our end.
+
+## When nobody gives you a source
+
+In practice most people submitting a claim have no citation to offer. They saw
+something and want to know if it is true.
+
+Where a source index is configured, documents discussing the claim are looked
+for and listed. Everything about how they are reported is deliberate:
+
+- They are **informational and neutral**, never pointing toward or away from
+  the claim. A page existing says nothing about whether what it says is true.
+- Finding **nothing** is also neutral and is reported as such. Most true
+  claims appear in no index at all, and a result that read "nothing found" as
+  a negative would be inventing a finding out of a silence — the same mistake
+  as reading a clean image result as authenticity.
+- The result says plainly that deciding whether those documents support the
+  claim is a judgement nobody made, and that you should read them yourself.
+
+The honest framing for a client: *here is where this is being discussed; what
+it amounts to is your reading, or mine, not the system's.*
+
+## What to write in your report
+
+A statement result supports exactly four kinds of sentence:
+
+- **What the source is.** It resolves, at this domain, published on this date
+  or with no date declared, by this author or by nobody named.
+- **Whether it is on-topic.** This proportion of the claim's distinctive terms
+  appear on the page.
+- **Whether anyone is accountable for it**, in the band's own terms.
+- **What was not done.** Nobody compared the page's meaning with the claim.
+  No other source was consulted.
+
+It does not support "this claim is true", "this claim is false", or "this
+source backs it up". If your report contains one of those sentences, it
+contains your judgement — which may well be right, and must be labelled as
+yours rather than attributed to a check that never made it.
+`.trim();
+
+const MODULE_3: CurriculumModule = {
+  key: "checking-a-claim",
+  position: 3,
+  title: "Checking a claim against its source",
+  objectives: [
+    "Name the four statement verdicts, say which two are reachable today, and explain precisely why the other two are not.",
+    "List what is measured about a cited source and what is explicitly not measured about it.",
+    "Explain why authority is a question of accountability rather than reputation, and why there is no list of trusted outlets.",
+    "Report a dead, thin or missing source without implying anything about whether the claim is true.",
+  ],
+  body: MODULE_3_BODY,
+  questions: [
+    {
+      key: "reachable-verdicts",
+      position: 1,
+      prompt:
+        "A statement check names four verdicts. Which of them can it actually return today?",
+      kind: "single",
+      options: [
+        { key: "a", text: "All four: supported, contradicted, misleading and unverified." },
+        { key: "b", text: "Only `misleading` and `unverified`." },
+        { key: "c", text: "Only `supported` and `contradicted`; the other two are placeholders." },
+        { key: "d", text: "Only `unverified`, since nothing about a claim can be measured." },
+      ],
+      correct: ["b"],
+      explanation:
+        "`supported` and `contradicted` each assert something about whether the claim is true, and nothing measured establishes that, so the logic cannot return them. `misleading` is reachable because an off-topic source is a safe negative inference, and `unverified` is everything else.",
+      points: 2,
+    },
+    {
+      key: "why-not-supported",
+      position: 2,
+      prompt:
+        "A cited source resolves, is recent, names an author and a publication, and contains 85% of the claim's distinctive terms. What verdict does this produce, and why?",
+      kind: "single",
+      options: [
+        { key: "a", text: "`supported` — the source is strong and clearly on-topic." },
+        { key: "b", text: "`unverified` — nobody compared the page's meaning with the claim, and everything measured is about the page rather than about whether it backs the claim." },
+        { key: "c", text: "`misleading` — high term overlap is a sign of copied text." },
+        { key: "d", text: "`contradicted` — a high overlap without an explicit confirmation implies disagreement." },
+      ],
+      correct: ["b"],
+      explanation:
+        "Every measurement here describes the source. None of them is the comparison that would justify 'supported'. The product is not withholding a verdict it could give; it is declining to assert something it never established.",
+      points: 2,
+    },
+    {
+      key: "authority-band",
+      position: 3,
+      prompt:
+        "A page declares a publication date but names no author and identifies no publication. Which authority band is that, and what does it mean for the claim?",
+      kind: "single",
+      options: [
+        { key: "a", text: "`identifiable` — a date is enough to establish provenance." },
+        { key: "b", text: "`thin` — one of the three identity facts is present, so the page cannot carry the claim on its own. That is not a finding that the page is wrong." },
+        { key: "c", text: "`none` — only an author counts towards accountability." },
+        { key: "d", text: "`unverified` — authority bands and verdicts are the same scale." },
+      ],
+      correct: ["b"],
+      explanation:
+        "Two or more of {author, publication, date} is `identifiable`, exactly one is `thin`, none is `none`. The band is about whether anyone can be held to the page, not about whether it is accurate.",
+      points: 2,
+    },
+    {
+      key: "no-reputation-list",
+      position: 4,
+      prompt:
+        "A client asks why a well-known newspaper is not scored more highly than an anonymous blog. What is the correct answer?",
+      kind: "single",
+      options: [
+        { key: "a", text: "It is: major outlets are on an internal allowlist that raises their score." },
+        { key: "b", text: "Nothing is scored by reputation. A hand-kept list of respectable domains would be an editorial opinion delivered with the authority of a measurement, so the narrower, answerable question is asked instead: can anyone be identified as responsible for this page?" },
+        { key: "c", text: "Reputation is scored, but the weighting is confidential." },
+        { key: "d", text: "Newspapers are scored lower because they are more often disputed." },
+      ],
+      correct: ["b"],
+      explanation:
+        "A reputation list would be unfalsifiable by the person reading the report and would smuggle somebody's politics into a number. Pages are described, not rated — and a well-known outlet usually scores `identifiable` anyway, because it names authors, dates and itself.",
+      points: 2,
+    },
+    {
+      key: "dead-source-not-false",
+      position: 5,
+      prompt:
+        "The cited source returns 404. How is this recorded, and what verdict follows?",
+      kind: "single",
+      options: [
+        { key: "a", text: "A strong finding, and the verdict is `contradicted`: the source does not exist, so the claim is false." },
+        { key: "b", text: "A strong finding, and the verdict is `unverified`: the claim is not supported by that source, but the absence of a page is not evidence the claim is false." },
+        { key: "c", text: "A weak finding, since any URL may be temporarily unavailable, and the verdict is `misleading`." },
+        { key: "d", text: "No finding at all, since nothing could be read." },
+      ],
+      correct: ["b"],
+      explanation:
+        "A 404 is graded strong — a claim whose source does not exist is not supported by it. But the link may have rotted or been mistyped. You have learned something about the citation, not about the world. A timeout or a block is weaker still, because that failure may be at our end.",
+      points: 2,
+    },
+    {
+      key: "overlap-not-entailment",
+      position: 6,
+      prompt:
+        "Why is the proportion of matching terms used only to rule a source off-topic, rather than to support a claim? Select all that apply.",
+      kind: "multiple",
+      options: [
+        { key: "a", text: "A page can contain every distinctive word of a claim and state the opposite of it." },
+        { key: "b", text: "A source that does not mention the subject cannot support a claim about it, which makes a low overlap a safe negative inference." },
+        { key: "c", text: "Counting matching words is the easiest thing to compute and the least informative, so ranking it highly would make the check worse than none." },
+        { key: "d", text: "Term matching is too slow to run on a full page." },
+      ],
+      correct: ["a", "b", "c"],
+      explanation:
+        "\"The trial showed no reduction in mortality\" shares every key term with \"the trial showed a reduction in mortality\". The inference is safe in one direction only, which is why it is used in one direction only. (d) is not a reason: the comparison is trivial to run.",
+      points: 2,
+    },
+    {
+      key: "discovery-reporting",
+      position: 7,
+      prompt:
+        "No source was supplied, and three documents discussing the claim were found. Which statements are correct? Select all that apply.",
+      kind: "multiple",
+      options: [
+        { key: "a", text: "They are reported as places the claim is discussed, pointing neither toward nor away from it." },
+        { key: "b", text: "Finding them raises the claim's verdict towards `supported`." },
+        { key: "c", text: "If nothing had been found, that would be reported as neutral too, because most true claims appear in no index." },
+        { key: "d", text: "The result states that nobody judged whether those documents support the claim, and that you should read them yourself." },
+      ],
+      correct: ["a", "c", "d"],
+      explanation:
+        "A page existing says nothing about whether what it says is true, so a direction there would be read downstream as a verdict. And reading 'nothing found' as a negative would invent a finding out of a silence — the same mistake as reading a clean image result as authenticity.",
+      points: 2,
+    },
+    {
+      key: "what-the-report-supports",
+      position: 8,
+      prompt:
+        "Your report on a statement check includes the sentence \"the cited source backs up this claim\". What is wrong with it?",
+      kind: "single",
+      options: [
+        { key: "a", text: "Nothing, provided the source scored `identifiable` and was on-topic." },
+        { key: "b", text: "It attributes to the check a comparison the check never made. If that is your own reading of the page, it has to be labelled as your judgement rather than as a result." },
+        { key: "c", text: "Nothing, provided you also quote the term-overlap percentage." },
+        { key: "d", text: "It should say \"supported\" instead, to match the product's vocabulary." },
+      ],
+      correct: ["b"],
+      explanation:
+        "Your reading may well be right. The failure is in whose judgement it is: presenting it as the system's output claims an entailment check that was explicitly reported as not performed.",
+      points: 2,
+    },
+  ],
+};
+
 export const ADAM_FOUNDATIONS: Curriculum = {
   key: "adam-verification-foundations",
   name: "Adam Verification Foundations",
@@ -722,7 +1020,7 @@ export const ADAM_FOUNDATIONS: Curriculum = {
   // Draft. See the file header: one module of ten is not a programme, and the
   // database refuses to grade an unpublished one.
   published: false,
-  modules: [MODULE_1, MODULE_2],
+  modules: [MODULE_1, MODULE_2, MODULE_3],
   // The final examination is written once the modules it examines exist.
   // Issuance derives from a passing final attempt, so until this has
   // questions, no credential can be issued from this programme at all.

@@ -28,7 +28,18 @@ import type { FetchedSource } from "../parse/source.ts";
 import type { NotChecked, Signal } from "../types.ts";
 
 /** The four verdicts the product promises, and the only four. */
-export type StatementVerdict = "supported" | "contradicted" | "misleading" | "unverified";
+export const STATEMENT_VERDICTS = ["supported", "contradicted", "misleading", "unverified"] as const;
+
+export type StatementVerdict = (typeof STATEMENT_VERDICTS)[number];
+
+/**
+ * How much of a claim's distinctive vocabulary has to appear on a page before
+ * it counts as discussing the subject at all.
+ *
+ * Exported because the certification content teaches it: module 3 quotes this
+ * threshold, and a test compares the two so the lesson cannot outlive it.
+ */
+export const OFF_TOPIC_COVERAGE = 0.3;
 
 export interface SourceAssessment {
   /** Did the source resolve to a readable document? */
@@ -266,7 +277,7 @@ export function readStatement(
       check: "Term comparison",
       reason: "The statement had no distinctive terms to look for once common words were removed.",
     });
-  } else if (coverage < 0.3) {
+  } else if (coverage < OFF_TOPIC_COVERAGE) {
     signals.push({
       code: "statement.source.off-topic",
       strength: "strong",
@@ -321,7 +332,7 @@ export function readStatement(
   // gate is written out in full rather than implied, because the day the
   // entailment step is connected this is the logic that must change with it.
   const verdict: StatementVerdict =
-    coverage < 0.3 ? "misleading" : "unverified";
+    coverage < OFF_TOPIC_COVERAGE ? "misleading" : "unverified";
 
   return { verdict, signals, notChecked, assessment };
 }
