@@ -27,11 +27,11 @@ import { parseImage, readableText, textRecords, type TextRecord } from "../parse
 import type { NotChecked, Signal } from "../types.ts";
 
 /** The IPTC vocabulary term, written by generators that label their output. */
-const TRAINED_ALGORITHMIC = "trainedalgorithmicmedia";
-const COMPOSITE_SYNTHETIC = "compositewithtrainedalgorithmicmedia";
+export const TRAINED_ALGORITHMIC = "trainedalgorithmicmedia";
+export const COMPOSITE_SYNTHETIC = "compositewithtrainedalgorithmicmedia";
 
 /** Software markers seen in the wild. Matched case-insensitively. */
-const GENERATOR_MARKERS: ReadonlyArray<readonly [string, string]> = [
+export const GENERATOR_MARKERS: ReadonlyArray<readonly [string, string]> = [
   ["midjourney", "Midjourney"],
   ["stable diffusion", "Stable Diffusion"],
   ["stablediffusion", "Stable Diffusion"],

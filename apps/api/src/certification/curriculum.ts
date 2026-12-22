@@ -389,6 +389,323 @@ const MODULE_1: CurriculumModule = {
   ],
 };
 
+const MODULE_2_BODY = `
+## A file is a container, not a picture
+
+An image file is not pixels with a name on it. It is a container: a sequence
+of labelled records, only some of which are the picture. The rest describe
+where the picture came from, and that is where every useful origin signal
+lives.
+
+Adam opens three image containers, identified by their leading bytes rather
+than by the extension someone typed:
+
+- **JPEG** — a run of marker segments. Metadata sits in the \`APP1\` segments.
+- **PNG** — a run of length-tagged chunks. Text sits in \`tEXt\`, \`zTXt\` and
+  \`iTXt\` chunks.
+- **WebP** — RIFF chunks, with metadata in \`EXIF\` and \`XMP\` chunks.
+
+If the bytes are none of those three, no image check runs at all and the
+result is \`insufficient-evidence\`. A renamed file does not fool this and does
+not help either: the format comes from the bytes.
+
+## The five things worth finding in an image
+
+**1. An IPTC digital source type of \`trainedAlgorithmicMedia\`.** The industry
+term for "a generative model made this", written by the generator itself.
+This is the strongest thing a file can say, and it is a declaration rather
+than an inference. Its sibling
+\`compositeWithTrainedAlgorithmicMedia\` says real and generated material were
+combined. Both are graded conclusive.
+
+**2. A C2PA manifest.** A record of how the file was produced and edited.
+Adam reports that it is present and what it claims — and nothing about
+whether the signature is genuine, because verifying the chain needs the C2PA
+trust list and that is not integrated. A manifest is **neutral**: cameras and
+editing tools write them too. It is evidence about provenance, not about
+generation.
+
+**3. A generator's name in a software field.** Midjourney, DALL·E, Stable
+Diffusion, Adobe Firefly and others leave their name in XMP, EXIF \`Software\`
+or a PNG text chunk. Strong, not conclusive.
+
+**4. A generation recipe.** The parameters of the sampling run that produced
+the image. Strong — and the most interesting signal in the set, for the
+reason in the next section.
+
+**5. EXIF, present or absent.** EXIF of the kind a camera writes points
+weakly *away* from generation, and no further: EXIF can be copied onto any
+file. Its **absence** is graded informational and points nowhere at all,
+because a screenshot, an export or a messaging app all strip it.
+
+Only the first four can ever push a result toward generation. Nothing in this
+list can establish that a file is genuine.
+
+## A name is a label; a recipe is a record
+
+A vendor name in a metadata field is a string someone could type. A recipe is
+different in kind.
+
+When a Stable Diffusion interface writes \`Steps: 28, Sampler: DPM++ 2M, CFG
+scale: 7\` into a PNG text chunk called \`parameters\`, that is the operational
+record of a diffusion schedule. A camera does not write it. An editor does not
+write it. There is no ordinary route by which a photograph acquires it.
+ComfyUI writes its whole node graph — full of \`"class_type"\` and
+\`"widgets_values"\` entries — into a chunk called \`prompt\`, which never
+mentions ComfyUI anywhere inside it.
+
+Both are still metadata, so both are graded strong rather than conclusive. But
+notice which direction the forgery runs. Planting a recipe on a real
+photograph would be work done to make your own genuine picture look
+machine-made — a rare thing to want. **The common attack runs the other way:
+stripping metadata, which no metadata check can survive.** That asymmetry is
+why finding a recipe means a great deal and finding nothing means very little.
+
+## The records that are compressed
+
+PNG text comes in three flavours and two of them are compressed. \`tEXt\` is
+plain; \`zTXt\` is deflate-compressed; \`iTXt\` may be either.
+
+This matters practically: a tool that searches the raw bytes of a file for the
+word "Steps" will find a ComfyUI graph or a compressed A1111 block **not at
+all**, and will report a clean file. The records have to be decompressed
+before anything is searched. If you are comparing tools, this is a concrete
+thing to test them on rather than a matter of opinion.
+
+## Video and audio: structure and measurement
+
+Video and audio carry the same declared markers — a generator's name, a C2PA
+manifest, processing declarations — read from the container. They also offer
+two things an image does not.
+
+**Structural facts about the container.** No audio track at all. A clip that
+is short and exactly one of the handful of sizes generators emit. A declared
+frame count that disagrees with duration × frame rate. More than one video
+stream. Each points at assembly or generation — and each has an ordinary
+explanation sitting next to it: screen recordings are silent too, short clips
+are short, trimming changes frame counts, edited files carry extra streams.
+
+**Measurements of the audio itself**, which are not metadata and do not vanish
+when metadata is stripped:
+
+- *A spectral ceiling* — almost no energy above 10 kHz. Neural voice synthesis
+  produces this. So does any lossy codec at a modest bitrate, which means a
+  genuine recording sent through a messaging app looks identical.
+- *Digital silence* — passages of exact zero with no noise underneath. A
+  microphone in a room cannot record that. An editor's noise gate can.
+- *A synthesis-shaped container* — mono at a sample rate speech synthesis
+  commonly emits, where capture devices default to 44.1 or 48 kHz. Voice notes
+  are mono at those rates too.
+- *A DC offset* — a waveform not centred on zero, pointing at a processing
+  chain. Faulty hardware does it as well.
+
+Every one of these is graded **weak**, and the innocent explanation is printed
+in the result beside the finding. That is not hedging. It is the finding.
+
+## Weak signals do not add up
+
+This is the rule practitioners get wrong most often after the one in module 1.
+
+A weak signal is not a small quantity of proof that accumulates. It is an
+observation with at least one ordinary explanation. Five of them are five
+observations that each have an ordinary explanation, and five ordinary
+explanations are not suspicious.
+
+So the logic does not add them. One conclusive or strong indicator produces
+\`evidence-of-generation\`. Weak indicators — one of them or ten — produce
+\`possible-indicators\` and stop there. A result with many weak signals is not
+closer to proof than a result with one; it is a longer list of things that did
+not settle the question.
+
+If you find yourself narrating a stack of weak findings toward a conclusion,
+you have left what the evidence supports.
+
+## What each handling step destroys
+
+| What was done to the file | What survives |
+|---|---|
+| Nothing — the original as written by the tool or camera | Everything: declarations, manifest, recipe, EXIF |
+| Re-encoded or exported from an editor | Usually the editor's own name; the rest is unreliable |
+| Uploaded to most social platforms | Little to nothing; many strip metadata on upload |
+| Sent through a messaging app | Typically nothing |
+| Screenshotted | Nothing. The pixels are new bytes with no history |
+
+Read that table in the direction that matters: **the result you get describes
+the file you were given, not the file that was made.** A clean result on a
+screenshot is a fact about the screenshot.
+
+## What to ask before you run anything
+
+When someone hands you a file, four questions decide whether the answer will
+be worth anything:
+
+1. **Is this the original, or a copy of a copy?** Ask for the file as it left
+   its creator — the actual attachment, not a re-share.
+2. **How did it reach you?** Each hop in that chain is a row in the table
+   above.
+3. **Was it screenshotted at any point?** If yes, say up front that a metadata
+   check cannot tell them much, and do not let a clean result be read as
+   reassurance.
+4. **What question are you actually being asked?** "Was this machine-made" and
+   "is this true" are different questions, and only one of them is in scope.
+
+A submission you know to be a screenshot of a forward is not useless, but you
+should say what it can yield before you run it rather than afterwards. The
+practitioner who sets that expectation first is the one whose clean results
+still mean something.
+`.trim();
+
+const MODULE_2: CurriculumModule = {
+  key: "where-the-evidence-lives",
+  position: 2,
+  title: "Where the evidence lives, and what destroys it",
+  objectives: [
+    "Name the containers a provenance check can open and the records inside them that carry origin evidence.",
+    "Tell a generator's name apart from a generation recipe, and say why one is far harder to acquire innocently.",
+    "Describe what each step of ordinary handling removes, and read a result as a statement about the file you were given.",
+    "Explain why weak indicators do not accumulate, and ask a submitter the questions that decide whether a run is worth doing.",
+  ],
+  body: MODULE_2_BODY,
+  questions: [
+    {
+      key: "which-containers",
+      position: 1,
+      prompt:
+        "Which image containers can be opened for a provenance check, and how is the format decided?",
+      kind: "single",
+      options: [
+        { key: "a", text: "Any image format, decided by the file extension." },
+        { key: "b", text: "JPEG, PNG and WebP, decided by the file's leading bytes rather than its extension." },
+        { key: "c", text: "JPEG and PNG only, decided by the extension." },
+        { key: "d", text: "Whatever the browser can display, decided by the media type the uploader sends." },
+      ],
+      correct: ["b"],
+      explanation:
+        "Three containers, identified by their magic bytes. Renaming a file changes nothing: a PDF renamed .png is still read as a PDF and produces `insufficient-evidence` rather than a false clean result.",
+      points: 2,
+    },
+    {
+      key: "comfyui-graph",
+      position: 2,
+      prompt:
+        "A PNG carries a text chunk whose keyword is `prompt`, containing many `\"class_type\"` and `\"widgets_values\"` entries. What have you found, and how strong is it?",
+      kind: "single",
+      options: [
+        { key: "a", text: "A user's typed prompt. Weak — people paste prompts into captions all the time." },
+        { key: "b", text: "A ComfyUI node graph: the record of a generation run. Strong, because nothing in photography or ordinary editing writes one — but still metadata, so not conclusive." },
+        { key: "c", text: "A C2PA manifest, which must be signature-verified before it means anything." },
+        { key: "d", text: "Corrupted EXIF, which should be reported as insufficient evidence." },
+      ],
+      correct: ["b"],
+      explanation:
+        "The chunk is called `prompt` and never mentions ComfyUI, which is exactly why the keyword and the shape of the contents both matter. It is the operational record of a run, not a name someone typed.",
+      points: 2,
+    },
+    {
+      key: "recipe-vs-name",
+      position: 3,
+      prompt:
+        "Why is a generation recipe harder to produce by accident than a generator's name in a software field?",
+      kind: "single",
+      options: [
+        { key: "a", text: "Recipes are cryptographically signed; names are not." },
+        { key: "b", text: "Recipes cannot be edited or removed; names can." },
+        { key: "c", text: "A name is a string anyone could type, while a recipe is the operational record of a sampling run that no camera or editor produces — and forging one would mean making your own genuine photo look machine-made." },
+        { key: "d", text: "Recipes survive screenshots and messaging apps, while names do not." },
+      ],
+      correct: ["c"],
+      explanation:
+        "(a) is false — nothing about a recipe is signed. (b) and (d) are false: both are metadata and both are stripped by the same handling. The difference is how implausible a recipe is to acquire innocently, and how little anyone would gain by planting one.",
+      points: 2,
+    },
+    {
+      key: "c2pa-neutral",
+      position: 4,
+      prompt:
+        "A file carries a C2PA manifest. What does its presence contribute to the verdict?",
+      kind: "single",
+      options: [
+        { key: "a", text: "It pushes the result toward generation, since generative tools write manifests." },
+        { key: "b", text: "It pushes the result away from generation, since it proves an unbroken chain from capture." },
+        { key: "c", text: "Nothing in either direction. It is reported as present, with what it claims, and its signature is not verified because the trust list is not integrated." },
+        { key: "d", text: "It makes the result conclusive, because manifests are tamper-evident." },
+      ],
+      correct: ["c"],
+      explanation:
+        "Cameras and editing tools write manifests too, so presence is neutral. And an unverified manifest is a set of claims — reporting it as proof of anything would be asserting something that was never checked.",
+      points: 2,
+    },
+    {
+      key: "weak-do-not-accumulate",
+      position: 5,
+      prompt:
+        "A video returns five weak indicators pointing toward generation and no strong or conclusive one. What outcome does this produce, and why?",
+      kind: "single",
+      options: [
+        { key: "a", text: "`evidence-of-generation` — five indicators together outweigh a single strong one." },
+        { key: "b", text: "`possible-indicators` — weak indicators do not accumulate into a stronger conclusion, however many there are, because each one has an ordinary explanation of its own." },
+        { key: "c", text: "`no-indicators-found` — weak indicators are discarded." },
+        { key: "d", text: "`insufficient-evidence` — a verdict needs at least one strong indicator." },
+      ],
+      correct: ["b"],
+      explanation:
+        "Only a strong or conclusive indicator reaches `evidence-of-generation`. Five weak findings are five observations that each have an innocent explanation, and five innocent explanations are not suspicious. Narrating a stack of weak findings toward a conclusion is leaving what the evidence supports.",
+      points: 2,
+    },
+    {
+      key: "screenshot-destroys",
+      position: 6,
+      prompt:
+        "A file is screenshotted and the screenshot is submitted. Which of these are gone? Select all that apply.",
+      kind: "multiple",
+      options: [
+        { key: "a", text: "The IPTC digital source type, if the original carried one." },
+        { key: "b", text: "Any C2PA manifest." },
+        { key: "c", text: "A generation recipe in a PNG text chunk." },
+        { key: "d", text: "What the image visibly shows." },
+      ],
+      correct: ["a", "b", "c"],
+      explanation:
+        "A screenshot is new bytes with no history: every record is gone. Only the visible content survives, which is why the result describes the screenshot rather than the file that was made.",
+      points: 2,
+    },
+    {
+      key: "spectral-ceiling-report",
+      position: 7,
+      prompt:
+        "An audio submission shows almost no energy above 10 kHz. How should this be reported?",
+      kind: "single",
+      options: [
+        { key: "a", text: "As evidence of synthesis, since neural voice models produce exactly this." },
+        { key: "b", text: "As a weak indicator, stated together with the fact that any lossy codec at a modest bitrate produces the same thing — so a genuine recording sent through a messaging app looks identical." },
+        { key: "c", text: "As proof the recording is genuine, since real microphones roll off at high frequencies." },
+        { key: "d", text: "As insufficient evidence, since spectral measurements are not admissible." },
+      ],
+      correct: ["b"],
+      explanation:
+        "The innocent explanation is not a caveat attached to the finding — it is part of the finding, and the result prints it next to the observation for that reason.",
+      points: 2,
+    },
+    {
+      key: "asking-for-the-original",
+      position: 8,
+      prompt:
+        "A client sends you a screenshot of something forwarded to them in a messaging app and asks whether it is AI-generated. Which of these belong in your reply? Select all that apply.",
+      kind: "multiple",
+      options: [
+        { key: "a", text: "A request for the original file as it left its creator, rather than the forward." },
+        { key: "b", text: "A statement, made before you run anything, that a metadata check on a screenshot can tell them very little." },
+        { key: "c", text: "A question about how the file reached them, since each hop may have stripped something." },
+        { key: "d", text: "An assurance that you will be able to say whether the event it depicts actually happened." },
+      ],
+      correct: ["a", "b", "c"],
+      explanation:
+        "(d) is outside what any of this establishes — whether the content depicts something true is a different question, and promising it is how a practitioner's credibility goes. Setting the expectation before the run, not after, is what keeps a clean result meaningful.",
+      points: 2,
+    },
+  ],
+};
+
 export const ADAM_FOUNDATIONS: Curriculum = {
   key: "adam-verification-foundations",
   name: "Adam Verification Foundations",
@@ -405,7 +722,7 @@ export const ADAM_FOUNDATIONS: Curriculum = {
   // Draft. See the file header: one module of ten is not a programme, and the
   // database refuses to grade an unpublished one.
   published: false,
-  modules: [MODULE_1],
+  modules: [MODULE_1, MODULE_2],
   // The final examination is written once the modules it examines exist.
   // Issuance derives from a passing final attempt, so until this has
   // questions, no credential can be issued from this programme at all.

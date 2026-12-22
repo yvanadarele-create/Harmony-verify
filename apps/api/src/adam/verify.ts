@@ -29,7 +29,13 @@ import { audioStats, mediaToolsAvailable, meanVolumeDb, probe, withTempFile } fr
  * Measured on fixtures: a 7.5 kHz-limited signal showed a 37 dB gap here,
  * full-band noise showed 2.6 dB.
  */
-const HIGH_BAND_HZ = 10_000;
+/**
+ * Exported so the certification content can be checked against it.
+ *
+ * Module 2 teaches this cut-off by name. Move it without moving the lesson
+ * and the lesson is wrong, so a test compares the two.
+ */
+export const HIGH_BAND_HZ = 10_000;
 import {
   DETECTOR_VERSION,
   type Confidence,
@@ -55,7 +61,16 @@ export const LIMITS: readonly string[] = [
   "Absence of a marker is not evidence of authenticity: re-encoding, screenshotting or saving from a messaging app removes all of it.",
 ];
 
-function decide(signals: readonly Signal[]): Outcome {
+/**
+ * Which outcome a set of signals produces. Exported because it IS the claim.
+ *
+ * Module 2 teaches that weak indicators do not accumulate: ten of them
+ * produce `possible-indicators`, exactly as one does, because each carries an
+ * ordinary explanation and ten ordinary explanations are not suspicious. That
+ * is a statement about this function, so the course is tested against the
+ * function rather than against a description of it.
+ */
+export function decide(signals: readonly Signal[]): Outcome {
   const toward = signals.filter((s) => s.direction === "toward");
   if (toward.some((s) => s.strength === "conclusive")) return "evidence-of-generation";
   if (toward.some((s) => s.strength === "strong")) return "evidence-of-generation";

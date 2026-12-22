@@ -23,13 +23,18 @@ import { randomUUID } from "node:crypto";
 
 import { announceSkip } from "./needs-database.ts";
 import { ADAM_FOUNDATIONS, CURRICULA, type Curriculum } from "../src/certification/curriculum.ts";
-import { OUTCOMES, SIGNAL_STRENGTHS } from "../src/adam/types.ts";
-import { LIMITS } from "../src/adam/verify.ts";
+import { OUTCOMES, SIGNAL_STRENGTHS, type Signal } from "../src/adam/types.ts";
+import { decide, HIGH_BAND_HZ, LIMITS } from "../src/adam/verify.ts";
+import { GENERATOR_MARKERS, TRAINED_ALGORITHMIC } from "../src/adam/detectors/provenance.ts";
+import { detectFormat } from "../src/adam/parse/containers.ts";
+import { MODALITY_STATUS } from "../src/adam/verify.ts";
 import { upsertCurriculum } from "../src/db/curriculum.ts";
 import { createDb, type Db } from "../src/db/pool.ts";
 import { silentLogger } from "../src/lib/log.ts";
 
 const MODULE_1 = ADAM_FOUNDATIONS.modules[0]!;
+const MODULE_2 = ADAM_FOUNDATIONS.modules[1]!;
+const ALL_MODULES = CURRICULA.flatMap((c) => c.modules);
 const ALL_QUESTIONS = CURRICULA.flatMap((c) => [
   ...c.modules.flatMap((m) => m.questions),
   ...c.finalQuestions,
@@ -38,21 +43,22 @@ const ALL_QUESTIONS = CURRICULA.flatMap((c) => [
 /* ================================================ the course vs the code == */
 
 describe("what the course teaches matches what Adam does", () => {
-  test("every outcome the lesson names is one the detector can actually reach", () => {
+  test("every outcome any module names is one the detector can actually reach", () => {
     // Pulled out of the prose by shape, so a renamed outcome is caught even
-    // where it appears in a sentence nobody thought to update.
-    const named = new Set(
-      [...MODULE_1.body.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((m) => m[1] as string),
-    );
-    const outcomeShaped = [...named].filter((n) => n.includes("indicator") || n.includes("evidence"));
-
-    assert.ok(outcomeShaped.length >= 4, `expected the lesson to name the outcomes; found ${outcomeShaped}`);
-    for (const n of outcomeShaped) {
-      assert.ok(
-        (OUTCOMES as readonly string[]).includes(n),
-        `the lesson teaches an outcome "${n}" that the detector cannot produce`,
-      );
+    // where it appears in a sentence nobody thought to update, in any module.
+    let found = 0;
+    for (const m of ALL_MODULES) {
+      const named = new Set([...m.body.matchAll(/`([a-z]+(?:-[a-z]+)+)`/g)].map((x) => x[1] as string));
+      const outcomeShaped = [...named].filter((n) => n.includes("indicator") || n.includes("evidence"));
+      for (const n of outcomeShaped) {
+        found += 1;
+        assert.ok(
+          (OUTCOMES as readonly string[]).includes(n),
+          `module "${m.key}" teaches an outcome "${n}" that the detector cannot produce`,
+        );
+      }
     }
+    assert.ok(found >= 4, `expected the course to name the outcomes; found ${found} mentions`);
   });
 
   test("all four outcomes are taught, not just the comfortable ones", () => {
@@ -129,6 +135,131 @@ describe("what the course teaches matches what Adam does", () => {
   });
 });
 
+/* ================================= module 2: where the evidence lives === */
+
+describe("module 2 describes the real containers, markers and thresholds", () => {
+  test("the containers it names are the ones a file can actually be opened as", () => {
+    // Asserted against the parser itself rather than a list: these buffers
+    // begin with each format's magic bytes.
+    const magic: [string, Buffer][] = [
+      ["jpeg", Buffer.from([0xff, 0xd8, 0xff, 0xe0])],
+      ["png", Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(8)])],
+      ["webp", Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP")])],
+    ];
+    for (const [name, buf] of magic) {
+      assert.equal(detectFormat(buf), name, `${name} is no longer a container the parser opens`);
+      assert.ok(
+        new RegExp(`\\b${name}\\b`, "i").test(MODULE_2.body),
+        `module 2 does not mention ${name}, which the parser opens`,
+      );
+    }
+    // And nothing invented: a format the parser cannot open must not be taught
+    // as one it can.
+    assert.ok(
+      !/\b(gif|tiff|heic|avif|bmp)\b[^.]{0,60}(we open|can be opened|adam opens)/i.test(MODULE_2.body),
+      "module 2 names a container the parser cannot open",
+    );
+  });
+
+  test("the media types it implies are the ones the image modality accepts", () => {
+    const accepted = MODALITY_STATUS.image.acceptedMediaTypes.map((t) => t.split("/")[1]);
+    for (const subtype of accepted) {
+      assert.ok(
+        new RegExp(`\\b${subtype}\\b`, "i").test(MODULE_2.body),
+        `the image modality accepts ${subtype} and module 2 never mentions it`,
+      );
+    }
+  });
+
+  test("the PNG text chunks it names are the ones that are actually decoded", () => {
+    // Including the compressed ones, which is the practical point of that
+    // section: a tool that reads raw bytes finds nothing in zTXt or iTXt.
+    for (const chunk of ["tEXt", "zTXt", "iTXt"]) {
+      assert.ok(MODULE_2.body.includes(chunk), `module 2 omits the ${chunk} chunk`);
+    }
+  });
+
+  test("the IPTC term it teaches is the term the detector looks for", () => {
+    const taught = [...MODULE_2.body.matchAll(/`?(trainedAlgorithmicMedia|compositeWithTrainedAlgorithmicMedia)`?/g)]
+      .map((m) => (m[1] as string).toLowerCase());
+    assert.ok(taught.includes(TRAINED_ALGORITHMIC), "module 2 does not teach the term the detector matches on");
+  });
+
+  test("every generator it names by name is one the detector recognises", () => {
+    const known = GENERATOR_MARKERS.map(([, display]) => display.toLowerCase());
+    const body = MODULE_2.body.toLowerCase();
+    // Each vendor the lesson names in the software-field section must be in
+    // the table, or a reader would look for a marker that is never matched.
+    for (const vendor of ["midjourney", "dall·e", "stable diffusion", "adobe firefly"]) {
+      assert.ok(body.includes(vendor), `module 2 stopped naming ${vendor}`);
+      assert.ok(
+        known.some((k) => k.includes(vendor)),
+        `module 2 names "${vendor}" but the detector has no marker for it`,
+      );
+    }
+  });
+
+  test("the spectral cut-off it quotes is the cut-off that is measured", () => {
+    /*
+     * Anchored on "above <n> kHz" rather than on the number alone. The same
+     * paragraph mentions 44.1 and 48 kHz sample rates, and a bare match found
+     * the "8" inside "48" — so the guard passed while the lesson quoted a
+     * cut-off the code no longer used. Caught by mutating the constant and
+     * watching the test stay green.
+     */
+    const khz = HIGH_BAND_HZ / 1000;
+    assert.ok(
+      new RegExp(`above\\s+${khz}\\s*kHz`).test(MODULE_2.body),
+      `module 2 quotes a cut-off that is not ${khz} kHz, which is what is measured`,
+    );
+  });
+
+  test("weak indicators really do not accumulate, however many there are", () => {
+    /*
+     * The central claim of module 2, asserted against the function that makes
+     * it true rather than against a description of it. If someone ever makes
+     * the outcome depend on how MANY weak signals were found, this fails and
+     * the lesson has to change with it.
+     */
+    const weak = (n: number): Signal[] =>
+      Array.from({ length: n }, (_, i) => ({
+        code: `test.weak.${i}`,
+        strength: "weak" as const,
+        direction: "toward" as const,
+        summary: "",
+        locator: "",
+      }));
+
+    assert.equal(decide(weak(1)), "possible-indicators");
+    assert.equal(decide(weak(10)), "possible-indicators", "ten weak signals accumulated into a stronger outcome");
+
+    const oneStrong: Signal[] = [
+      { code: "test.strong", strength: "strong", direction: "toward", summary: "", locator: "" },
+    ];
+    assert.equal(decide(oneStrong), "evidence-of-generation");
+
+    const nothingToward: Signal[] = [
+      { code: "test.away", strength: "weak", direction: "away", summary: "", locator: "" },
+      { code: "test.neutral", strength: "informational", direction: "neutral", summary: "", locator: "" },
+    ];
+    assert.equal(decide(nothingToward), "no-indicators-found");
+    assert.equal(decide([]), "insufficient-evidence");
+
+    // And the lesson says so in as many words.
+    assert.ok(/weak signals do not add up|do not accumulate/i.test(MODULE_2.body));
+  });
+
+  test("it teaches that a result describes the file you were given", () => {
+    // The practical consequence of the handling table, and the sentence that
+    // stops a clean result on a screenshot being reported as reassurance.
+    // Normalised, because the lesson is wrapped prose: the phrase straddles a
+    // line break and a raw substring match would fail on formatting alone.
+    const body = MODULE_2.body.toLowerCase().replace(/\s+/g, " ");
+    assert.ok(body.includes("describes the file you were given"));
+    assert.ok(body.includes("screenshot"));
+  });
+});
+
 /* ======================================================== honesty guards == */
 
 describe("the course does not overclaim", () => {
@@ -139,29 +270,38 @@ describe("the course does not overclaim", () => {
      * and a course that invents its numbers teaches people to accept invented
      * numbers.
      */
-    const prose = [MODULE_1.body, ...MODULE_1.objectives, ADAM_FOUNDATIONS.description].join("\n");
+    const prose = [
+      ...ALL_MODULES.flatMap((m) => [m.body, ...m.objectives]),
+      ADAM_FOUNDATIONS.description,
+    ].join("\n");
     for (const m of prose.matchAll(/(\d+(?:\.\d+)?)\s*%/g)) {
       const around = prose.slice(Math.max(0, m.index - 90), m.index + 40);
       // The one legitimate use is quoting the invented figure in order to
       // refuse it, and the passing mark.
       assert.ok(
         /invent|would imply|do not have|passing|pass mark|"8\d%"|85% likely/i.test(around),
-        `module 1 quotes "${m[0]}" as if it were measured: …${around.trim()}…`,
+        `the course quotes "${m[0]}" as if it were measured: …${around.trim()}…`,
       );
     }
   });
 
   test("it claims no accreditation or official recognition", () => {
-    const prose = [MODULE_1.body, ADAM_FOUNDATIONS.description, ADAM_FOUNDATIONS.name].join("\n").toLowerCase();
+    const prose = [...ALL_MODULES.map((m) => m.body), ADAM_FOUNDATIONS.description, ADAM_FOUNDATIONS.name]
+      .join("\n")
+      .toLowerCase();
     for (const word of ["accredited by", "approved by", "recognised by", "endorsed by", "certified by"]) {
       assert.ok(!prose.includes(word), `the course claims recognition it does not have: "${word}"`);
     }
   });
 
   test("it does not teach that Adam identifies people", () => {
-    const body = MODULE_1.body.toLowerCase();
-    assert.ok(body.includes("does not identify a speaker from their voice"));
-    assert.ok(!/identifies the (creator|speaker|author)/.test(body));
+    assert.ok(MODULE_1.body.toLowerCase().includes("does not identify a speaker from their voice"));
+    for (const m of ALL_MODULES) {
+      assert.ok(
+        !/identifies the (creator|speaker|author)/.test(m.body.toLowerCase()),
+        `module "${m.key}" claims the product identifies people`,
+      );
+    }
   });
 
   test("the programme ships as a draft, so nobody can be awarded from it yet", () => {
@@ -173,6 +313,7 @@ describe("the course does not overclaim", () => {
      */
     assert.equal(ADAM_FOUNDATIONS.published, false);
     assert.equal(ADAM_FOUNDATIONS.finalQuestions.length, 0);
+    assert.ok(ADAM_FOUNDATIONS.modules.length < 10, "ten modules were planned; publishing is a decision, not a default");
   });
 });
 
@@ -283,7 +424,7 @@ describeDb("seeding curriculum content", () => {
     const again = await db.withSystem((tx) => upsertCurriculum(tx, draft));
     assert.equal(again.created, false);
     assert.equal(again.questionsInserted, 0);
-    assert.equal(again.questionsUpdated, MODULE_1.questions.length);
+    assert.equal(again.questionsUpdated, ALL_QUESTIONS.length);
     assert.equal(await questionCount(), before);
   });
 
