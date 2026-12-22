@@ -86,6 +86,10 @@ const EXPECTED_DEFINERS = [
   // what is due and erases nothing.
   "erase_adam_verification_content",
   "expired_adam_content",
+  // Migration 027. Creates a new person as a learner in the platform
+  // organization and nothing else; it refuses an address that already has an
+  // account.
+  "learn_register_learner",
 ];
 
 export async function runPreflight(deps: { db: Db; config: Config }): Promise<PreflightReport> {

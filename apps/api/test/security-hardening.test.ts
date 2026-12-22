@@ -271,6 +271,9 @@ describeDb("M7 — row-level security is forced", () => {
       // A user may belong to several organizations, so the user row is not
       // tenant-scoped. Membership is, and organization_memberships is forced.
       "users",
+      // The course catalogue (migration 027): the same for every learner and
+      // read-only to the application. Lesson CONTENT is secured separately.
+      "learn_lessons",
       // Infrastructure.
       "schema_migrations",
     ].sort();

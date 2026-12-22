@@ -16,6 +16,7 @@ import { registerEvaluationRoutes } from "./routes/evaluations.ts";
 import { registerHealthRoutes } from "./routes/health.ts";
 import { registerExpertRoutes } from "./routes/experts.ts";
 import { registerOrganizationRoutes } from "./routes/organization.ts";
+import { registerLearnRoutes } from "./routes/learn.ts";
 import { NotFound } from "../lib/errors.ts";
 import type { Deps } from "./deps.ts";
 
@@ -34,6 +35,7 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerAdamExplainRoutes(router, deps);
   registerDocumentRoutes(router, deps);
   registerDashboardRoutes(router, deps);
+  registerLearnRoutes(router, deps);
   return router;
 }
 
@@ -43,6 +45,7 @@ const UNAUTHENTICATED = new Set([
   "/health/ready",
   "/v1/auth/register",
   "/v1/auth/session",
+  "/v1/learn/register",
   // What Adam can do and what it costs. Public product facts, already on the
   // website; the Adam page renders its categories from this, and a visitor
   // who is not signed in should see them rather than a 401.

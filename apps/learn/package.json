@@ -1,0 +1,12 @@
+{
+  "name": "@harmony/learn",
+  "version": "0.1.0",
+  "private": true,
+  "description": "De la direction à la création: the learner website. Static HTML/CSS/JS, no build step; talks to apps/api.",
+  "type": "module",
+  "scripts": {
+    "dev": "node serve.mjs",
+    "build": "echo 'static site: nothing to build' && exit 0",
+    "test": "node --test test/lib.test.mjs"
+  }
+}

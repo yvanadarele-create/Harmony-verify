@@ -34,6 +34,10 @@ import { runDetection, measureAgainstReviews } from "../validation/run.ts";
 import { runReliability } from "../validation/reliability.ts";
 import { renderDetectionReport, renderReviewReport, renderReliabilityReport } from "../validation/report.ts";
 import { onboardPilot, pilotStatus } from "./pilot.ts";
+import { fileURLToPath } from "node:url";
+import { importLessons, publishLesson, readLessonDir } from "../learn/content.ts";
+import { grantEntitlement, revokeEntitlement } from "../learn/admin.ts";
+import { LEARN_ORGANIZATION_ID } from "../learn/platform.ts";
 import {
   seedValidationDataset,
   VALIDATION_DATASET_KEY,
@@ -445,6 +449,50 @@ async function main(): Promise<void> {
         break;
       }
 
+      case "learn:import": {
+        // Default: the production documents in the repository. Pass a folder
+        // to import from elsewhere (for example in a built deployment).
+        const dir = process.argv[3]
+          ?? fileURLToPath(new URL("../../../../docs/direction-to-creation/videos", import.meta.url));
+        const lessons = await readLessonDir(dir);
+        const outcomes = await db.withSystem((tx) => importLessons(tx, lessons));
+        for (const o of outcomes) {
+          log.info("lesson", {
+            lesson: `${o.id} (${o.locale})`, action: o.action, version: o.version,
+            ...(o.founderPassagesPending ? { note: "founder passage still to complete; cannot be published yet" } : {}),
+          });
+        }
+        break;
+      }
+
+      case "learn:publish": {
+        const [, , , id, locale] = process.argv;
+        if (!id || (locale !== "fr" && locale !== "en")) throw new Error("Usage: learn:publish <lessonId> <fr|en>");
+        await db.withSystem((tx) => publishLesson(tx, id, locale));
+        log.info("lesson published", { lesson: id, locale });
+        break;
+      }
+
+      case "learn:grant": {
+        const [, , , email, grantedBy, ...reasonParts] = process.argv;
+        if (!email || !grantedBy || reasonParts.length === 0) {
+          throw new Error('Usage: learn:grant <email> <your name> <reason…>   e.g. learn:grant a@b.c "Yvana" "Paid by mobile money, ref 123"');
+        }
+        const r = await db.withOrg(LEARN_ORGANIZATION_ID, (tx) =>
+          grantEntitlement(tx, { email, grantedBy, reason: reasonParts.join(" ") }));
+        log.info(r.alreadyHad ? "already had access" : "access granted", { email, entitlementId: r.entitlementId });
+        break;
+      }
+
+      case "learn:revoke": {
+        const [, , , email, revokedBy, ...reasonParts] = process.argv;
+        if (!email || !revokedBy || reasonParts.length === 0) throw new Error("Usage: learn:revoke <email> <your name> <reason…>");
+        const r = await db.withOrg(LEARN_ORGANIZATION_ID, (tx) =>
+          revokeEntitlement(tx, { email, revokedBy, reason: reasonParts.join(" ") }));
+        log.info("access revoked", { email, revoked: r.revoked });
+        break;
+      }
+
       default:
         process.stderr.write(
           `Unknown command "${command}".\n\n` +
@@ -455,7 +503,9 @@ async function main(): Promise<void> {
             "  Pilot       pilot:onboard · pilot:status\n" +
             "  Validation  validation:detect [--set=discharge|mixed|both] [--limit=N] ·\n" +
             "              validation:agreement <organizationId>\n" +
-            "  Operations  retention:sweep · deploy:preflight\n",
+            "  Operations  retention:sweep · deploy:preflight\n" +
+            "  Course      learn:import [dir] · learn:publish <id> <fr|en> ·\n" +
+            "              learn:grant <email> <name> <reason> · learn:revoke <email> <name> <reason>\n",
         );
         process.exitCode = 2;
     }

@@ -1,5 +1,10 @@
 import pg from "pg";
 import type { Logger } from "../lib/log.ts";
+import { LEARN_ORGANIZATION_ID } from "../learn/platform.ts";
+
+// An empty or malformed id would make harmony_current_user() NULL, which is
+// safe (nothing private visible) but hides a bug. Refuse it at the boundary.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The database boundary.
@@ -24,8 +29,20 @@ export interface OrgScope extends Queryable {
   readonly organizationId: string;
 }
 
+/** A connection pinned to the learning platform AND to one person. Learners'
+ *  own rows are isolated by person, not by tenant. */
+export interface LearnerScope extends OrgScope {
+  readonly userId: string;
+}
+
 export interface Db {
   withOrg<T>(organizationId: string, fn: (tx: OrgScope) => Promise<T>): Promise<T>;
+  /**
+   * Runs as one learner: sets the platform organization and harmony.user_id
+   * for the transaction, so the database decides which work and which paid
+   * content this person may see, whatever the handler's SQL says.
+   */
+  withLearner<T>(userId: string, fn: (tx: LearnerScope) => Promise<T>): Promise<T>;
   withSystem<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>;
   healthy(): Promise<boolean>;
   close(): Promise<void>;
@@ -84,6 +101,19 @@ export function createDb(connectionString: string, log: Logger, max = 10): Db {
         // comes from a session, and SET LOCAL takes no bind parameters.
         await client.query("SELECT set_config('harmony.organization_id', $1, true)", [organizationId]);
         return fn(Object.assign(Object.create(null), tx, { organizationId }) as OrgScope);
+      });
+    },
+
+    async withLearner(userId, fn) {
+      if (!UUID.test(userId)) throw new Error("withLearner needs a user id");
+      return run(async (tx, client) => {
+        await client.query(
+          "SELECT set_config('harmony.organization_id', $1, true), set_config('harmony.user_id', $2, true)",
+          [LEARN_ORGANIZATION_ID, userId],
+        );
+        return fn(
+          Object.assign(Object.create(null), tx, { organizationId: LEARN_ORGANIZATION_ID, userId }) as LearnerScope,
+        );
       });
     },
 

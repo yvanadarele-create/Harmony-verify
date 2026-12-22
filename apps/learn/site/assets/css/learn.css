@@ -1,0 +1,265 @@
+/* ==========================================================================
+   De la direction à la création: the learner website
+   ==========================================================================
+   Indigo and paper. The indigo is the dye of West African cloth; the paper is
+   a cool white, because this is a place to write. One warm colour, kola, is
+   kept for a single job: showing how far along the path someone has come.
+   Nothing else on the page is warm, so progress is the one thing that glows.
+
+   Bodoni Moda for the questions the course asks (they are the content), Inter
+   for everything the learner reads and types. Same two faces as the
+   founder's own site, so the course reads as hers.
+
+   One memorable element: the path, a single line through the six lessons
+   that fills with kola as lessons are done. Everything around it stays quiet.
+   ========================================================================== */
+
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("../fonts/bodoni-moda-var-latin.woff2") format("woff2");
+  font-weight: 400 700; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("../fonts/bodoni-moda-var-latin-ext.woff2") format("woff2");
+  font-weight: 400 700; font-style: normal; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0;
+}
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("../fonts/bodoni-moda-italic-latin.woff2") format("woff2");
+  font-weight: 400 700; font-style: italic; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter-var-latin.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter-var-latin-ext.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0;
+}
+
+:root {
+  --ink: #161a2e;      /* text */
+  --indigo: #26357a;   /* links, actions, the path between unfinished lessons */
+  --paper: #f7f8fb;    /* page */
+  --mist: #dfe3ee;     /* field borders, quiet rules */
+  --wash: #e9ecf6;     /* notices, the inside of fields */
+  --kola: #a85a14;     /* progress, and only progress (4.9:1 on paper) */
+  --error: #9b1c2c;
+
+  --display: "Bodoni Moda", Georgia, serif;
+  --text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --measure: 38rem;
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3rem;
+  --step-2: 1.75rem;
+  --step-3: 2.5rem;
+  --step-4: clamp(2.75rem, 8vw, 5.25rem);
+  --space: 1.5rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--step-0) / 1.6 var(--text);
+  font-feature-settings: "cv11", "ss01";
+}
+
+a { color: var(--indigo); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+
+:focus-visible { outline: 3px solid var(--indigo); outline-offset: 3px; border-radius: 2px; }
+main:focus { outline: none; }
+
+.skip {
+  position: absolute; left: 1rem; top: -4rem;
+  background: var(--ink); color: var(--paper); padding: 0.5rem 1rem; z-index: 2;
+}
+.skip:focus { top: 1rem; }
+
+/* --- frame ---------------------------------------------------------------- */
+
+.top, main, footer { width: min(100% - 2.5rem, 46rem); margin-inline: auto; }
+
+.top {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 0.5rem 1.5rem; padding-block: 1.5rem 0;
+}
+.brand { font: 600 var(--step-0) / 1.2 var(--display); color: var(--ink); text-decoration: none; }
+#nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; list-style: none; margin: 0; padding: 0; font-size: var(--step--1); }
+#nav a { color: var(--ink); text-decoration: none; }
+#nav a[aria-current="page"], #nav a:hover { color: var(--indigo); text-decoration: underline; }
+
+main { padding-block: 3rem 4rem; min-height: 60vh; }
+main[aria-busy="true"] { opacity: 0.6; }
+
+footer { padding-block: 2rem 3rem; border-top: 1px solid var(--mist); color: #4a4f66; font-size: var(--step--1); }
+footer p { max-width: var(--measure); margin: 0; }
+
+/* --- type ----------------------------------------------------------------- */
+
+h1, h2 { font-family: var(--display); font-weight: 500; line-height: 1.1; letter-spacing: -0.01em; margin: 0 0 1rem; }
+h1 { font-size: var(--step-3); }
+h2 { font-size: var(--step-2); margin-top: 3.5rem; }
+h3 { font: 600 var(--step-1) / 1.3 var(--text); margin: 2.25rem 0 0.5rem; }
+p, ul, ol { max-width: var(--measure); }
+p { margin: 0 0 1rem; }
+.lead { font-size: var(--step-1); line-height: 1.5; color: #2b3050; }
+.hint { font-size: var(--step--1); color: #4a4f66; margin: 0 0 0.4rem; }
+
+/* --- the hero: the course's own first question ----------------------------- */
+
+.hero { padding-block: 1rem 2rem; }
+.hero h1 {
+  font-size: var(--step-4);
+  font-weight: 400;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  max-width: 11ch;
+  margin-bottom: 2rem;
+}
+
+/* --- the path -------------------------------------------------------------- */
+
+.path {
+  --dot: 0.875rem;
+  list-style: none; margin: 2rem 0 0; padding: 0 0 0 2.25rem;
+  position: relative; max-width: none;
+}
+/* The line, drawn segment by segment from each lesson to the next: a
+   finished lesson's segment is kola, so the line shows exactly which lessons
+   are done, in any order. */
+.stop { position: relative; padding-bottom: 1.75rem; }
+.stop:last-child { padding-bottom: 0; }
+.stop:not(:last-child)::after {
+  content: ""; position: absolute; left: calc(-2.25rem + var(--dot) / 2 - 1px);
+  top: calc(0.45rem + var(--dot)); bottom: -0.45rem; width: 2px; background: var(--indigo);
+}
+.stop.done:not(:last-child)::after { background: var(--kola); }
+.stop::before {
+  content: ""; position: absolute; left: calc(-2.25rem); top: 0.45rem;
+  width: var(--dot); height: var(--dot); border-radius: 50%;
+  background: var(--paper); border: 2px solid var(--indigo);
+}
+.stop.done::before { background: var(--kola); border-color: var(--kola); }
+.stop.locked::before { border-style: dashed; }
+
+.stop-link { display: grid; gap: 0.2rem; text-decoration: none; color: var(--ink); max-width: var(--measure); }
+.stop-title { font: 600 var(--step-1) / 1.25 var(--text); color: var(--indigo); }
+.stop-link:hover .stop-title { text-decoration: underline; }
+.stop-question { font: italic 400 var(--step-1) / 1.35 var(--display); }
+.stop-meta { font-size: var(--step--1); color: #4a4f66; }
+.stop.done .stop-meta { color: var(--kola); }
+
+/* --- quieter sections ------------------------------------------------------ */
+
+.honest ul { padding-left: 1.1rem; }
+.honest li { margin-bottom: 0.6rem; }
+
+.notice { background: var(--wash); padding: 0.9rem 1.1rem; border-left: 3px solid var(--indigo); max-width: var(--measure); }
+.notice.error { border-left-color: var(--error); color: var(--error); background: #f8e9eb; }
+.notice.ok { border-left-color: var(--kola); }
+.notice.todo ul { margin: 0; padding-left: 1.1rem; }
+.notice p:last-child { margin-bottom: 0; }
+
+/* --- buttons --------------------------------------------------------------- */
+
+.primary {
+  display: inline-block; font: 600 var(--step-0) / 1 var(--text);
+  background: var(--indigo); color: var(--paper); border: 0; border-radius: 4px;
+  padding: 0.95rem 1.4rem; text-decoration: none; cursor: pointer;
+}
+.primary:hover { background: #1c2860; text-decoration: none; }
+.primary:disabled { opacity: 0.6; cursor: progress; }
+.quiet, .link {
+  font: inherit; background: none; border: 0; padding: 0; color: var(--indigo); cursor: pointer;
+  text-decoration: underline; text-underline-offset: 0.18em; text-decoration-thickness: 1px;
+}
+#nav .link { color: var(--ink); text-decoration: none; font-size: var(--step--1); }
+#nav .link:hover { color: var(--indigo); text-decoration: underline; }
+.actions { margin-top: 1.75rem; }
+
+/* --- lesson ---------------------------------------------------------------- */
+
+.crumb { font-size: var(--step--1); color: #4a4f66; margin-bottom: 0.5rem; }
+.facts { margin: 1.5rem 0 2.5rem; display: grid; gap: 1rem; max-width: var(--measure); }
+.facts dt { font-size: var(--step--1); color: #4a4f66; }
+.facts dd { margin: 0; }
+.facts .question { font: italic 400 var(--step-2) / 1.25 var(--display); }
+
+.video { width: 100%; aspect-ratio: 16 / 9; background: var(--ink); border-radius: 4px; }
+
+.prose { max-width: var(--measure); }
+.prose p { line-height: 1.7; }
+.prose blockquote { margin: 1.5rem 0; padding-left: 1rem; border-left: 3px solid var(--mist); color: #2b3050; }
+
+.locked { margin-top: 1rem; }
+.locked h2 { margin-top: 0; }
+
+.lesson-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--mist); }
+
+/* --- forms ----------------------------------------------------------------- */
+
+.field { margin: 0 0 1.5rem; max-width: var(--measure); }
+fieldset.field { border: 0; padding: 0; min-width: 0; }
+.field > label, legend { display: block; font-weight: 600; margin-bottom: 0.35rem; padding: 0; }
+
+input[type="text"], input[type="email"], input[type="password"], textarea {
+  width: 100%; font: inherit; color: var(--ink);
+  background: #fff; border: 1px solid #b9bfd3; border-radius: 4px; padding: 0.65rem 0.75rem;
+}
+textarea { resize: vertical; line-height: 1.5; }
+input:focus-visible, textarea:focus-visible { outline: 3px solid var(--indigo); outline-offset: 1px; border-color: var(--indigo); }
+
+.check { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.65rem; align-items: start; }
+.check input { width: 1.2rem; height: 1.2rem; margin: 0.2rem 0 0; accent-color: var(--indigo); }
+.check > label { font-weight: 400; margin: 0; }
+.check .hint { grid-column: 2; }
+.commit { background: var(--wash); padding: 0.9rem 1rem; border-radius: 4px; }
+.commit > label { font-weight: 600; }
+
+.options { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.option { display: inline-flex; align-items: center; gap: 0.4rem; }
+.option input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--indigo); }
+
+.list ol { padding-left: 1.5rem; margin: 0.5rem 0 0.75rem; }
+.list li { margin-bottom: 0.5rem; }
+
+.entries { list-style: none; padding: 0; margin: 0.5rem 0 1rem; }
+.entry { border-left: 2px solid var(--mist); padding: 0.25rem 0 0.25rem 1rem; margin-bottom: 1.5rem; }
+.entry .field { margin-bottom: 1rem; }
+.entry .field > label, .entry legend { font-weight: 500; font-size: var(--step--1); }
+.entry-no { font-size: var(--step--1); font-weight: 600; color: var(--indigo); margin-bottom: 0.5rem; }
+.remove { font-size: var(--step--1); }
+
+.result { margin-top: 1.25rem; }
+
+.auth { margin-top: 1.5rem; }
+
+/* --- small screens and preferences ----------------------------------------- */
+
+@media (max-width: 30rem) {
+  :root { --step-3: 2rem; --step-2: 1.5rem; }
+  main { padding-block: 2rem 3rem; }
+  .path { padding-left: 1.75rem; }
+  .stop::before { left: -1.75rem; }
+  .stop:not(:last-child)::after { left: calc(-1.75rem + var(--dot) / 2 - 1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}

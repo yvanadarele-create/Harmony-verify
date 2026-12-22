@@ -1173,6 +1173,76 @@ interface can say so instead of showing a form that will fail.
 
 ---
 
+## The course — De la direction à la création
+
+A separate product on the same API: a course for individuals ("De la
+direction à la création" is the working title). Learners belong to one
+platform organization with the `learner` role, which carries **no permissions**
+in the evaluation product. Every course endpoint takes `?locale=fr` or
+`?locale=en` (French by default).
+
+Access is decided by the database, not by these handlers: a paid lesson's
+content is unreadable without a live entitlement, and the API has no way to
+create one. Access comes from a confirmed payment or an audited administrator
+grant (`learn:grant` in the database CLI), never from the browser.
+
+### Register as a learner
+
+```http
+POST /v1/learn/register
+```
+
+```json
+{ "email": "you@example.com", "fullName": "Your Name", "password": "at least twelve characters" }
+```
+
+Creates the account and signs you in. An address that already has an account
+is a `409`; sign in with `POST /v1/auth/session` instead.
+
+### Lessons
+
+```http
+GET /v1/learn/lessons?locale=fr
+GET /v1/learn/lessons/:id?locale=fr
+```
+
+The list shows published lessons only, each with `unlocked` (the database
+would serve its content to you) and `completed`. Neither needs a session; the
+free lesson is readable signed out.
+
+A single lesson returns its metadata and, when unlocked, `body` (the script as
+text), `assignment` (the fields to fill in) and `latestSubmission`. When it is
+not unlocked, `locked` is `true` and those are `null`. `videoUrl` is `null`
+until a video is hosted. A draft is a `404`.
+
+### Submitting work
+
+```http
+POST /v1/learn/lessons/:id/submissions
+GET  /v1/learn/lessons/:id/submissions?locale=fr
+```
+
+```json
+{ "locale": "fr", "answers": { "who": "…", "work": "…", "meOrOthers": true } }
+```
+
+Saves a new revision; nothing is overwritten. Incomplete work is saved and
+answered with `meetsCriteria: false` and a `report` saying what is missing. The
+server decides `meetsCriteria`; a field the assignment does not define, or a
+value of the wrong type, is a `400`. A locked lesson is a `403`. Needs a
+learner session: signed out is a `401`, a session for another organization a
+`403`.
+
+### Progress
+
+```http
+GET /v1/learn/progress?locale=fr
+```
+
+`total`, `completed`, and for each lesson whether it is `completed` and
+`unlocked`. A lesson is completed when a submission met its checks, never
+because it was opened.
+
 ## A complete integration
 
 ```bash
