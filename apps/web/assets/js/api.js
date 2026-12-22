@@ -111,6 +111,85 @@
       return request("/v1/auth/session", { method: "DELETE" });
     },
 
+    /* --- billing -------------------------------------------------------- */
+    //
+    // Note what is absent: there is no function here that sends an amount.
+    // `checkout` takes a product key and a quantity, and the price is read
+    // server-side from the catalogue. A browser cannot name its own price
+    // because nothing in this file gives it a way to, which is the client-side
+    // half of the same property the API enforces.
+
+    products: function (query) {
+      return request("/v1/billing/products" + qs(query));
+    },
+    priceHistory: function (productKey) {
+      return request("/v1/billing/products/" + encodeURIComponent(productKey) + "/price-history");
+    },
+    checkout: function (productKey, quantity, options) {
+      var body = { productKey: productKey, quantity: quantity || 1 };
+      if (options && options.email) body.email = options.email;
+      if (options && options.apiKeyId) body.apiKeyId = options.apiKeyId;
+      return request("/v1/billing/checkout", { body: body });
+    },
+    /** Asks the API what Paystack says about a reference. Never reads the URL. */
+    checkoutStatus: function (reference) {
+      return request("/v1/billing/checkout/" + encodeURIComponent(reference));
+    },
+    purchases: function () {
+      return request("/v1/billing/purchases");
+    },
+    entitlements: function (query) {
+      return request("/v1/billing/entitlements" + qs(query));
+    },
+    issueKeyForEntitlement: function (entitlementId) {
+      return request(
+        "/v1/billing/entitlements/" + encodeURIComponent(entitlementId) + "/api-key",
+        { body: {} },
+      );
+    },
+    revokeEntitlement: function (entitlementId, reason) {
+      return request("/v1/billing/entitlements/revoke", {
+        body: { entitlementId: entitlementId, reason: reason },
+      });
+    },
+
+    /* --- the operator console ------------------------------------------- */
+    admin: {
+      whoami: function () {
+        return request("/v1/admin/billing/whoami");
+      },
+      products: function () {
+        return request("/v1/admin/billing/products");
+      },
+      setPrice: function (productKey, amountCents, reason, currency) {
+        var body = { productKey: productKey, amountCents: amountCents, reason: reason };
+        if (currency) body.currency = currency;
+        return request("/v1/admin/billing/products/price", { body: body });
+      },
+      setAvailability: function (productKey, availability, reason) {
+        return request("/v1/admin/billing/products/availability", {
+          body: { productKey: productKey, availability: availability, reason: reason || null },
+        });
+      },
+      addProduct: function (product) {
+        return request("/v1/admin/billing/products", { body: product });
+      },
+      transactions: function (query) {
+        return request("/v1/admin/billing/transactions" + qs(query));
+      },
+      entitlements: function (query) {
+        return request("/v1/admin/billing/entitlements" + qs(query));
+      },
+      grantEntitlement: function (body) {
+        return request("/v1/admin/billing/entitlements/grant", { body: body });
+      },
+      renewEntitlement: function (entitlementId, note) {
+        return request("/v1/admin/billing/entitlements/renew", {
+          body: { entitlementId: entitlementId, note: note || null },
+        });
+      },
+    },
+
     /* --- evaluations ---------------------------------------------------- */
     rubrics: function () {
       return request("/v1/rubrics");

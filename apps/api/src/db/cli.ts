@@ -445,6 +445,136 @@ async function main(): Promise<void> {
         break;
       }
 
+      /* ------------------------------------- platform administrators -- */
+      //
+      // Who may change a price and read every organization's payments. There
+      // is deliberately no HTTP route that grants this, for the reason
+      // migration 021 states: a billing console able to promote its own caller
+      // is a path from "can see the billing page" to "can see everything". So
+      // the first administrator — and every one after — is made here, by
+      // someone who already holds the owner role on the database.
+
+      case "admin:grant": {
+        const email = process.argv[3];
+        const note = process.argv[4];
+        if (!email || !note) {
+          throw new Error(
+            'Usage: admin:grant <email> "<why they have it>"\n' +
+              "The note is required and is stored: a reviewer of this list next year should " +
+              "be reading a decision, not a list of ids.",
+          );
+        }
+        const granted = await db.withSystem(async (tx) => {
+          const { rows } = await tx.query<{ id: string; email: string }>(
+            "SELECT id, email FROM users WHERE lower(email) = lower($1)",
+            [email],
+          );
+          const user = rows[0];
+          if (!user) throw new Error(`No user with the address ${email}. They must register first.`);
+          await tx.query(
+            `INSERT INTO platform_administrators (user_id, note)
+             VALUES ($1, $2)
+             ON CONFLICT (user_id) DO UPDATE SET note = EXCLUDED.note`,
+            [user.id, note],
+          );
+          return user;
+        });
+        log.info("platform administrator granted", {
+          email: granted.email,
+          note,
+          effect: "may change prices, activate offerings and read all transactions",
+        });
+        break;
+      }
+
+      case "admin:revoke": {
+        const email = process.argv[3];
+        if (!email) throw new Error("Usage: admin:revoke <email>");
+        const removed = await db.withSystem(async (tx) => {
+          const { rowCount } = await tx.query(
+            `DELETE FROM platform_administrators
+              WHERE user_id = (SELECT id FROM users WHERE lower(email) = lower($1))`,
+            [email],
+          );
+          return rowCount;
+        });
+        if (removed === 0) {
+          process.stdout.write(`${email} was not a platform administrator.\n`);
+        } else {
+          log.info("platform administrator revoked", { email });
+        }
+        break;
+      }
+
+      case "admin:list": {
+        const admins = await db.withSystem(async (tx) => {
+          const { rows } = await tx.query<{ email: string; note: string; granted_at: string }>(
+            `SELECT u.email, a.note, a.granted_at
+               FROM platform_administrators a JOIN users u ON u.id = a.user_id
+              ORDER BY a.granted_at`,
+          );
+          return rows;
+        });
+        if (admins.length === 0) {
+          process.stdout.write(
+            "No platform administrators. Nobody can change a price or read cross-organization " +
+              'payments until one is granted with: admin:grant <email> "<why>"\n',
+          );
+          break;
+        }
+        process.stdout.write(`\nPlatform administrators (${String(admins.length)})\n`);
+        for (const a of admins) {
+          process.stdout.write(`  ${a.email}  — ${a.note}  (${String(a.granted_at)})\n`);
+        }
+        break;
+      }
+
+      /* ------------------------------------------------------ billing -- */
+
+      case "billing:catalogue": {
+        const products = await db.withSystem(async (tx) => {
+          const { rows } = await tx.query<Record<string, unknown>>(
+            `SELECT product_key, service, pricing_model, amount_cents, currency, availability,
+                    included_units, usage_unit, unavailable_reason
+               FROM billing_products ORDER BY service, product_key`,
+          );
+          return rows;
+        });
+        process.stdout.write(`\nCatalogue (${String(products.length)} products)\n`);
+        for (const p of products) {
+          const price = p["amount_cents"] === null
+            ? "quote"
+            : `$${((p["amount_cents"] as number) / 100).toFixed(2)} ${String(p["currency"])}`;
+          const units = p["included_units"] === null
+            ? ""
+            : `  [${String(p["included_units"])} ${String(p["usage_unit"])}]`;
+          process.stdout.write(
+            `  ${String(p["product_key"]).padEnd(32)} ${price.padEnd(14)} ` +
+              `${String(p["availability"]).padEnd(16)}${units}\n`,
+          );
+          if (p["unavailable_reason"]) {
+            process.stdout.write(`      ↳ ${String(p["unavailable_reason"])}\n`);
+          }
+        }
+        process.stdout.write(
+          "\nPrices are changed through the billing console or set_product_price, not here: " +
+            "this command only reads.\n",
+        );
+        break;
+      }
+
+      case "billing:expire-sessions": {
+        const n = await db.withSystem(async (tx) => {
+          const { rows } = await tx.query<{ n: number }>(
+            "SELECT expire_stale_checkout_sessions($1) AS n",
+            [500],
+          );
+          return rows[0]?.n ?? 0;
+        });
+        log.info("stale checkout sessions expired", { count: n });
+        break;
+      }
+
       default:
         process.stderr.write(
           `Unknown command "${command}".\n\n` +
@@ -455,6 +585,8 @@ async function main(): Promise<void> {
             "  Pilot       pilot:onboard · pilot:status\n" +
             "  Validation  validation:detect [--set=discharge|mixed|both] [--limit=N] ·\n" +
             "              validation:agreement <organizationId>\n" +
+            "  Billing     admin:grant <email> \"<why>\" · admin:revoke · admin:list ·\n" +
+            "              billing:catalogue · billing:expire-sessions\n" +
             "  Operations  retention:sweep · deploy:preflight\n",
         );
         process.exitCode = 2;

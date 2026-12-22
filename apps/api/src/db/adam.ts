@@ -50,6 +50,8 @@ export interface VerificationRow {
   priceCents: number;
   priceTier: PriceTier;
   paymentState: string;
+  /** Which allowance paid for it, once Adam is metered. Null when none did. */
+  entitlementId: string | null;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
@@ -397,6 +399,7 @@ function toVerificationRow(r: Record<string, unknown>): VerificationRow {
     priceCents: r["price_cents"] as number,
     priceTier: r["price_tier"] as PriceTier,
     paymentState: r["payment_state"] as string,
+    entitlementId: (r["entitlement_id"] as string | null) ?? null,
     createdAt: isoOf(r["created_at"]),
     updatedAt: isoOf(r["updated_at"]),
     completedAt: r["completed_at"] ? isoOf(r["completed_at"]) : null,

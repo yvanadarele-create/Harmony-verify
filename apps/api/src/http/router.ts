@@ -116,6 +116,32 @@ export const notFound = (): never => {
 };
 
 /**
+ * Reads a body as the exact bytes that arrived, without parsing it.
+ *
+ * This exists for one reason: a signed webhook. Paystack computes HMAC-SHA512
+ * over the raw body, and `JSON.parse` followed by `JSON.stringify` reorders
+ * keys and normalises whitespace — so verifying against a re-serialised object
+ * fails for well-formed requests, in a way that looks exactly like an attack
+ * and is not. The signature must be checked against these bytes, and only then
+ * may the body be parsed.
+ *
+ * Unlike readJsonBody this does not require a Content-Type: the sender is a
+ * payment provider, and refusing its delivery over a header would mean a
+ * payment confirmed by Paystack and never recorded here.
+ */
+export async function readRawBody(req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    if (size > limit) throw new BadRequest(`Request body exceeds the ${String(limit)} byte limit.`);
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
  * Reads a raw binary body: an uploaded file, sent as the request body with its
  * own media type rather than wrapped in JSON or multipart.
  *

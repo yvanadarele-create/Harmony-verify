@@ -83,6 +83,22 @@ export class NotImplemented extends ApiError {
     super(501, "not_implemented", message, details);
   }
 }
+/**
+ * The request is valid, the capability exists, and it has not been paid for.
+ *
+ * Distinct from 403 on purpose. A 403 says "you may not do this", which sends a
+ * customer to look at their role and their permissions. The truth here is "you
+ * may do this, and your allowance is empty" — a different problem with a
+ * different fix, and 402 is the status that says so. The details carry what was
+ * needed and what is left, because a customer who cannot see which allowance
+ * ran out cannot act on it.
+ */
+export class PaymentRequired extends ApiError {
+  constructor(message: string, details?: unknown) {
+    super(402, "payment_required", message, details);
+  }
+}
+
 export class TooManyRequests extends ApiError {
   readonly retryAfterSeconds: number;
   constructor(retryAfterSeconds: number) {

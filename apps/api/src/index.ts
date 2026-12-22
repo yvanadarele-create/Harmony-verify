@@ -1,3 +1,4 @@
+import { createPaystackClient } from "./billing/paystack.ts";
 import { describeConfig, loadConfig, MissingConfig } from "./config.ts";
 import { createDb } from "./db/pool.ts";
 import { createRateLimiter } from "./http/rate-limit.ts";
@@ -38,11 +39,27 @@ async function main(): Promise<void> {
     return;
   }
 
+  // Constructed once, here, so that the only place holding the Paystack secret
+  // is this closure. A route reaches the provider through deps and never reads
+  // the key: nothing below the entry point can log it by accident.
+  const payments = config.billing.enabled && config.billing.paystackSecretKey !== null
+    ? createPaystackClient({
+        secretKey: config.billing.paystackSecretKey,
+        callbackUrl: config.billing.callbackUrl,
+      })
+    : null;
+  if (payments === null) {
+    log.info("billing: no payment provider configured", {
+      effect: "checkout answers 501; the catalogue still reports prices",
+    });
+  }
+
   const deps = {
     db,
     config,
     log,
     limiter: createRateLimiter({ max: config.rateLimit.max, windowMs: config.rateLimit.windowMs }),
+    payments,
   };
 
   const { close: closeServer } = startServer(deps);

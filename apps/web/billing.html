@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Billing console — Harmony Verify</title>
+<meta name="description" content="The product catalogue, prices, transactions and customer entitlements.">
+
+<!-- Deliberately not indexed and not in the sitemap. This is an operator
+     console, not a page for customers: it is reachable only by someone who is
+     already signed in and on the platform administrators list, and everything
+     it can do answers 403 to everyone else. A search result pointing here
+     would be an invitation with nothing behind it. -->
+<meta name="robots" content="noindex, nofollow">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/billing">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/billing">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/billing">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/billing">
+
+<link rel="icon" href="assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
+</head>
+<body class="app">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<main id="main" class="hv-stage hv-stage--tall">
+
+  <div class="hv-wrap">
+    <div class="hv-topbar">
+      <a class="hv-brand" href="index.html">
+        <img src="assets/img/favicon.svg" width="26" height="26" alt="">
+        <span>Harmony <b>Verify</b></span>
+      </a>
+      <nav class="hv-topnav" aria-label="Products">
+        <a href="workspace.html">Workspace</a>
+        <a href="adam.html">Adam</a>
+        <a href="pricing.html">Pricing</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="hv-wrap">
+    <div class="hv-shell">
+
+      <nav class="hv-rail-nav" aria-label="Billing sections">
+        <button type="button" data-rail="catalogue" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+          Catalogue</button>
+        <button type="button" data-rail="transactions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7h14l4 4v6H3z"/><path d="M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>
+          Transactions</button>
+        <button type="button" data-rail="entitlements">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 4 7v6c0 4.5 3.4 7.8 8 8 4.6-.2 8-3.5 8-8V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+          Entitlements</button>
+        <button type="button" data-rail="add">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add a product</button>
+      </nav>
+
+      <div class="hv-main">
+        <div id="panels">
+          <p class="hv-note" id="boot">Checking whether this account may use the console…</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<script src="assets/js/consent.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/billing-console.js" defer></script>
+<p class="legal-strip">
+  An operator console. Prices changed here take effect for new checkouts immediately.
+  <a href="trust.html">Trust</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a>
+  · <button class="footer-link" type="button" data-consent-open>Cookie preferences</button>
+</p>
+</body>
+</html>
