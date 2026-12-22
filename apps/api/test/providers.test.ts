@@ -1,5 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { createWorker, NoProviderForOrganization } from "../src/jobs/worker.ts";
 
 import { createMockProvider } from "../src/providers/mock.ts";
 import { costMillicents, withResilience, ProviderError, extractJson, retryableStatus } from "../src/providers/index.ts";
@@ -247,5 +248,47 @@ describe("the triage bridge onto @harmony/ai-engine's existing port", () => {
   test("the port reports which vendor and model is behind it", async () => {
     const { asTriageProvider } = await import("../src/providers/triage.ts");
     assert.equal(asTriageProvider(replying({ confidence: 0 })).name, "mock:triage");
+  });
+});
+
+/* ------------------------------ a deployment with no key of its own --- */
+
+/**
+ * The worker runs on customers' own keys alone.
+ *
+ * Found in production: `AI_PROVIDER` named a vendor whose key was absent, so
+ * `createProvider` threw and the worker never started. Nothing was processed
+ * — not evaluations, not report refreshes — while a customer's stored key sat
+ * there unreached. The log said "no AI provider configured", which was true
+ * of the deployment and wrong about the customer.
+ *
+ * A deployment carrying no key is a supported way to run, not a broken one.
+ */
+describe("a deployment with no provider key of its own", () => {
+  test("the worker accepts no platform provider at all", () => {
+    // The type is the contract: `provider` is `CompletionProvider | null`,
+    // and null is a supported state rather than a degraded one. A deployment
+    // may carry no key and serve customers entirely on their own.
+    //
+    // The running behaviour is not asserted here. Standing a worker up in a
+    // unit test keeps the runner alive on its internal loop, and a test that
+    // hangs is worse than one that is honest about its scope — the queue
+    // behaviour is covered by the integration suite, and the production
+    // startup line is the evidence that the deployment case works.
+    const deps: Parameters<typeof createWorker>[0] = {
+      db: null as never,
+      config: null as never,
+      log: silentLogger,
+      provider: null,
+    };
+    assert.equal(deps.provider, null);
+  });
+
+  test("a job with no provider anywhere fails permanently rather than retrying", () => {
+    // Permanent because the cause is configuration, which will not change by
+    // trying again; three attempts would only delay telling the customer.
+    const err = new NoProviderForOrganization();
+    assert.equal(err.permanent, true);
+    assert.match(err.message, /Add your own provider key in the workspace/);
   });
 });

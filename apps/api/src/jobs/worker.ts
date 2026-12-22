@@ -66,13 +66,22 @@ export interface WorkerDeps {
   db: Db;
   config: Config;
   log: Logger;
-  provider: CompletionProvider;
+  /**
+   * The deployment's own provider, if it has one.
+   *
+   * Null is a supported state, not a degraded one. A deployment may carry no
+   * key of its own and serve customers entirely on their own credentials —
+   * that is what bring-your-own-key is for. Refusing to start the worker in
+   * that case meant the whole queue stopped: no evaluations, and no report
+   * refreshes either, while the customer's stored key sat there unused.
+   */
+  provider: CompletionProvider | null;
 }
 
 export function createWorker(deps: WorkerDeps): WorkerHandle {
   const id = `${hostname()}:${process.pid}:${Math.random().toString(36).slice(2, 8)}`;
   const log = deps.log.child({ worker: id });
-  const platform = withResilience(deps.provider, {
+  const platform = deps.provider === null ? null : withResilience(deps.provider, {
     timeoutMs: deps.config.ai.timeoutMs,
     maxAttempts: deps.config.ai.maxAttempts,
     log,
@@ -135,10 +144,20 @@ export function createWorker(deps: WorkerDeps): WorkerHandle {
       return "worked";
     }
 
-    // The resolver allows a deployment with no provider of its own, because
-    // the conversational route has to cope with one. The worker is only ever
-    // built with a provider, so this narrows rather than handles.
     const running = resolved.provider ?? platform;
+
+    // No key of the deployment's own and none of the organization's either.
+    // Failed rather than left queued: a job that waits forever tells the
+    // customer nothing, and the reason here is a configuration fact that
+    // will not change by retrying.
+    if (running === null) {
+      log.error("no model provider for this organization", {
+        jobId: job.id,
+        organizationId: job.organizationId,
+      });
+      await handleFailure(job, new NoProviderForOrganization(), deps, null, log);
+      return "worked";
+    }
 
     if (resolved.kind === "byok") {
       log.info("running on the organization's own provider key", {
@@ -237,6 +256,21 @@ export class SpendLimitExceeded extends Error {
  * even though it would succeed. Permanent, because the next attempt decrypts
  * the same bytes with the same ring and fails identically.
  */
+/**
+ * No provider at all: the deployment has no key and this organization has
+ * stored none. Permanent until configuration changes, so retrying is waste.
+ */
+export class NoProviderForOrganization extends Error {
+  readonly permanent = true;
+  constructor() {
+    super(
+      "No model provider is configured. Add your own provider key in the workspace, " +
+        "or set one on the deployment.",
+    );
+    this.name = "NoProviderForOrganization";
+  }
+}
+
 export class CredentialUnusable extends Error {
   // Declared rather than a constructor parameter property: the tests run under
   // --experimental-strip-types, which refuses that syntax even though tsc
@@ -335,13 +369,17 @@ async function processJob(
     return "not-runnable";
   }
 
-  const rates = await deps.db.withSystem(async (tx) => {
-    const profile = await findModelProfile(tx, provider.name, provider.model);
-    return {
-      inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
-      outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
-    };
-  });
+  // With no provider there is no model to price the wasted attempt against,
+  // and nothing was spent, so the rates are genuinely absent rather than zero.
+  const rates = provider === null
+    ? { inputMillicentsPerMTok: null, outputMillicentsPerMTok: null }
+    : await deps.db.withSystem(async (tx) => {
+        const profile = await findModelProfile(tx, provider.name, provider.model);
+        return {
+          inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
+          outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
+        };
+      });
 
   // The spend ceiling, immediately before the only line in this file that
   // costs money. Cost has been recorded since the first evaluation and was
@@ -492,20 +530,27 @@ async function handleFailure(
   job: ClaimedJob,
   err: unknown,
   deps: WorkerDeps,
-  provider: CompletionProvider,
+  // Null when the failure IS that there was no provider: there is then no
+  // model to bill the wasted attempt against, which is itself correct.
+  provider: CompletionProvider | null,
   log: Logger,
 ): Promise<void> {
   const message = err instanceof Error ? err.message : String(err);
 
   // Looked up here rather than threaded in from processJob: this path is also
   // reached when processJob threw before it got as far as reading them.
-  const rates = await deps.db.withSystem(async (tx) => {
-    const profile = await findModelProfile(tx, provider.name, provider.model);
-    return {
-      inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
-      outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
-    };
-  });
+  //
+  // With no provider there is no model to price the wasted attempt against,
+  // and nothing was spent, so the rates are genuinely absent rather than zero.
+  const rates = provider === null
+    ? { inputMillicentsPerMTok: null, outputMillicentsPerMTok: null }
+    : await deps.db.withSystem(async (tx) => {
+        const profile = await findModelProfile(tx, provider.name, provider.model);
+        return {
+          inputMillicentsPerMTok: profile?.inputMillicentsPerMTok ?? null,
+          outputMillicentsPerMTok: profile?.outputMillicentsPerMTok ?? null,
+        };
+      });
   // An input that will never become valid, or a ceiling that will always be
   // exceeded, is not worth three attempts.
   // A failure that will recur identically is not worth three job attempts on

@@ -53,12 +53,30 @@ async function main(): Promise<void> {
       worker = createWorker({ db, config, log, provider: createProvider(config) });
       log.info("worker started", { provider: config.ai.provider, model: config.ai.model });
     } catch (err) {
-      if (err instanceof ProviderNotConfigured) {
-        // The API still serves. Evaluations queue up and run once a provider
-        // is configured, which is better than refusing to boot.
-        log.warn("worker not started: no AI provider configured", { message: err.message });
+      if (!(err instanceof ProviderNotConfigured)) throw err;
+
+      // THE DEPLOYMENT HAS NO KEY OF ITS OWN. That is a supported way to run
+      // — customers bring their own — so the worker still starts, resolving
+      // a provider per organization at claim time.
+      //
+      // Not starting it meant the entire queue stopped: evaluations never
+      // ran, report refreshes never ran, and a customer who had stored their
+      // own key watched their work sit in "queued" forever while the key
+      // they had supplied was never reached. The warning said "no AI
+      // provider configured", which was true of the deployment and wrong
+      // about the customer.
+      if (config.ai.credentialEncryptionKeys.length > 0) {
+        worker = createWorker({ db, config, log, provider: null });
+        log.info("worker started with no platform provider; each job runs on its organization's own key", {
+          reason: err.message,
+        });
       } else {
-        throw err;
+        // No platform key and no way to store a customer's one either, so
+        // nothing could run. The API still serves rather than refusing to
+        // boot, and this is the honest description of the state.
+        log.warn("worker not started: no provider, and bring-your-own-key is off", {
+          message: err.message,
+        });
       }
     }
   }
