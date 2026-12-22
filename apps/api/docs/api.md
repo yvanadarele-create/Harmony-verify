@@ -132,6 +132,7 @@ the payload is not.
 | 404 | `not_found` | No such resource **for you**. | A resource in another organization is a 404, not a 403: we do not confirm what exists elsewhere. |
 | 409 | `conflict` | The request contradicts the current state — a duplicate slug, cancelling a running evaluation, reusing an Idempotency-Key for a different body. | Read the message; most are not retryable as-is. |
 | 422 | `validation_failed` | The body failed validation. `details` lists each problem by field. | Fix and resubmit. |
+| 402 | `payment_required` | The request is valid and the capability exists, but there is no allowance with units left to cover it. | Buy units with `POST /v1/billing/checkout`. `details` names the product and its unit price. Not a permissions problem: your role is fine, your balance is not. |
 | 413 | `payload_too_large` | The upload is larger than the service will read. `GET /v1/adam/capabilities` gives the limit. | Send a smaller file. |
 | 429 | `rate_limited` | Too many requests. | Wait for `Retry-After` seconds. |
 | 429 | `spend_limit_reached` | The organization's daily evaluation spend is used up. | Wait for `Retry-After` (the window resets at 00:00 UTC), or ask for the ceiling to be raised. `GET /v1/usage` shows it. |
@@ -141,6 +142,10 @@ the payload is not.
 
 **Two 429s with different meanings.** `rate_limited` is request frequency;
 `spend_limit_reached` is money. Branch on `code`, not on the status.
+
+**402 and 403 are not the same problem.** `forbidden` means your role may not
+do this and a different key would not help. `payment_required` means you may do
+it and nothing is left to pay for it — the fix is a purchase, not a permission.
 
 ---
 
@@ -1198,6 +1203,34 @@ GET /v1/me/credentials                         → session; your own credentials
 ```bash
 curl https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91
 ```
+## Billing — buying what you use
+
+One catalogue, one checkout endpoint, one webhook. There is no payment page per
+product and no link to be sent: a checkout is created when you ask for one,
+priced from the catalogue at that moment, and is good for one payment.
+
+**The amount is never yours to set.** A checkout body names a product and a
+quantity. There is no price field, and the server does not read one if you send
+one — the amount comes from the catalogue row and is the only amount your
+payment is checked against. A price change afterwards does not alter a checkout
+already opened.
+
+**Nothing activates on a success page.** When Paystack returns your customer to
+you, that is a browser navigation. This service decides a payment happened by
+asking Paystack directly, every time, on both the webhook and the return path.
+A signed webhook alone is not enough either: the signature proves the message is
+Paystack's, not that the right amount arrived.
+
+### What is for sale
+
+```
+GET /v1/billing/products
+GET /v1/billing/products/:key/price-history
+```
+
+`GET /v1/billing/products` lists the catalogue. `?service=adam` narrows it to one
+of `harmony-evaluation`, `adam`, `agent-services`; `?available=true` hides what
+cannot currently be bought.
 
 ```json
 {
@@ -1214,6 +1247,24 @@ curl https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91
     },
     "verificationUrl": "https://harmonyverify.org/credential/7f3a9c2e1b4d6a8f0c5e3b7d91",
     "issuer": "Harmony Verify"
+    "products": [
+      {
+        "productKey": "adam.image",
+        "name": "Adam — image verification",
+        "service": "adam",
+        "serviceItem": "image",
+        "pricingModel": "fixed",
+        "amountCents": 1000,
+        "currency": "USD",
+        "billingType": "one-time",
+        "availability": "available",
+        "unavailableReason": null,
+        "usageLimits": { "includedUnits": 1, "unit": "verification",
+                         "overageCentsPerUnit": null, "overageAvailable": false },
+        "maxQuantityPerCheckout": 500
+      }
+    ],
+    "paymentCollection": "active"
   }
 }
 ```
@@ -1270,6 +1321,211 @@ each. This route needs a session or key; the public lookup above does not.
 Every lookup is counted against the credential, so an issuer can see a
 credential being used. Who looked is not recorded — no address, no account.
 A verification is usually anonymous and stays that way.
+`availability` is the field to branch on, not the price:
+
+| Value | Meaning |
+| ----- | ------- |
+| `available` | Can be bought now. |
+| `unavailable` | Priced, and not for sale. `unavailableReason` says why in plain words. Adam's video and audio sit here: the prices are configured, and no detector exists for either, so selling them would be taking money for something the verification endpoint refuses with a 501. |
+| `enterprise-only` | Priced per agreement. `amountCents` is `null` — not `0`, which you would render as free. There is no self-serve checkout; talk to us. |
+
+`pricingModel` tells you how it is charged: `fixed` (a one-off amount),
+`usage` (an amount that buys metered units), `subscription` (recurring, with
+`billingInterval`), `enterprise-quote` (no list price).
+
+`GET /v1/billing/products/:key/price-history` returns what that product has cost
+and when. It exists so a disputed invoice can be settled against a record rather
+than a memory.
+
+### Buying
+
+```
+POST /v1/billing/checkout
+```
+
+```json
+{ "productKey": "adam.image", "quantity": 25 }
+```
+
+`email` is optional and defaults to the signed-in user's — a request
+authenticated with an API key has no address of its own, so it must send one.
+`apiKeyId` buys the units onto an existing key instead of onto the organization.
+
+```json
+{
+  "data": {
+    "checkout": {
+      "reference": "hv_m4k2p1_9f3a8c7b2e1d4a6c8f05",
+      "checkoutUrl": "https://checkout.paystack.com/...",
+      "amountCents": 25000,
+      "unitAmountCents": 1000,
+      "currency": "USD",
+      "quantity": 25,
+      "productKey": "adam.image",
+      "expiresAt": "2026-12-22T22:00:00.000Z"
+    }
+  }
+}
+```
+
+Send the customer to `checkoutUrl`. The `reference` is yours to keep: it is how
+you ask about this purchase later, and it is what ties the payment back to the
+product.
+
+Refusals worth handling: `404` for an unknown product, `409` for one that is
+`unavailable` (with the reason) or `enterprise-only`, `400` for a quantity above
+`maxQuantityPerCheckout`, and `501` if the deployment has no payment provider
+configured — in which case the catalogue still reports prices and nothing can be
+charged.
+
+### Checking a purchase
+
+```
+GET /v1/billing/checkout/:reference
+```
+
+Call this when the customer comes back. If the session is still pending it asks
+Paystack about it before answering, so a customer who has just paid does not see
+"pending". `verifiedNow` reports what that check concluded.
+
+```
+GET /v1/billing/purchases
+```
+
+Confirmed payments and recent checkout sessions. `verifiedWithProvider` is
+`true` on every successful payment — it cannot be otherwise, because the
+database refuses a success that was not confirmed with Paystack directly.
+
+### Allowances
+
+```
+GET  /v1/billing/entitlements
+POST /v1/billing/entitlements/:id/api-key
+POST /v1/billing/entitlements/revoke
+```
+
+An allowance is what a payment bought: a number of units of one product,
+optionally scoped to one API key.
+
+```json
+{
+  "data": {
+    "entitlements": [
+      {
+        "id": "…", "productKey": "adam.image", "status": "active",
+        "includedUnits": 25, "consumedUnits": 4, "remainingUnits": 21,
+        "usageUnit": "verification", "apiKeyPrefix": "hv_live_a1b2c3d4e5f6",
+        "periodEnd": null
+      }
+    ],
+    "usage": [{ "productKey": "adam.image", "units": 4, "uses": 4 }]
+  }
+}
+```
+
+`status` is `active`, `exhausted` (every unit spent), `revoked` (with a reason)
+or `expired` (a period that has ended and been renewed).
+
+**`POST /v1/billing/entitlements/:id/api-key`** issues a key scoped to that
+allowance. This is where a purchase becomes a working credential. It is a
+separate call from the payment for a practical reason: a key's secret is shown
+exactly once, and the webhook's response goes to Paystack, not to you. One key
+per allowance — calling it twice returns `409`.
+
+```json
+{
+  "data": {
+    "apiKey": { "prefix": "hv_live_a1b2c3d4e5f6" },
+    "secret": "hv_live_a1b2c3d4e5f6_…",
+    "scope": { "productKey": "adam.image", "includedUnits": 25, "remainingUnits": 25,
+               "unit": "verification" }
+  }
+}
+```
+
+Store the secret now. Calls made with that key draw down its units and stop when
+they run out, with a `402`.
+
+**`POST /v1/billing/entitlements/revoke`** takes `{ "entitlementId": "…",
+"reason": "…" }`. The reason is required and is kept, so a customer asking why a
+key stopped working gets an answer.
+
+### Metering
+
+Where a product is metered, a request spends a unit before the work runs — so a
+`402` means nothing was done and nothing was charged. Adam's verification
+endpoint behaves this way when the deployment has metering switched on;
+`GET /v1/adam/capabilities` reports whether it does, under
+`pricing.metering`. An unreadable file is never metered, because no check ran.
+
+### The webhook
+
+```
+POST /v1/billing/webhook
+```
+
+For Paystack, not for you. It takes no session and no API key: the credential is
+the `x-paystack-signature` header, an HMAC-SHA512 of the raw body. The signature
+is checked against the exact bytes received, before the body is parsed.
+
+It answers `200` to everything it has safely finished with, including an event
+it ignored and a redelivery it has already recorded — a non-2xx tells Paystack
+to try again, which over a success is an infinite loop. Paystack does retry, and
+a retry grants nothing twice: the reference is unique, and a duplicate settles
+as `already_recorded`.
+
+Point Paystack at `<your-deployment-host>/v1/billing/webhook`.
+
+### Billing permissions
+
+| Permission | Owner | Admin | Member | Viewer |
+| ---------- | :---: | :---: | :----: | :----: |
+| `billing:read` | ✓ | ✓ | ✓ | ✓ |
+| `billing:checkout` | ✓ | ✓ | | |
+| `billing:manage` | ✓ | ✓ | | |
+
+A member can see what things cost and what the organization has bought. Only an
+owner or admin can spend money or revoke an allowance.
+
+### Administration
+
+```
+GET  /v1/admin/billing/whoami
+GET  /v1/admin/billing/products
+POST /v1/admin/billing/products
+POST /v1/admin/billing/products/price
+POST /v1/admin/billing/products/availability
+GET  /v1/admin/billing/transactions
+GET  /v1/admin/billing/entitlements
+POST /v1/admin/billing/entitlements/grant
+POST /v1/admin/billing/entitlements/renew
+```
+
+These are not customer endpoints and no role grants them. They require
+membership of the platform administrators list, which is a different question
+from your role in your organization — the catalogue sets prices for every
+customer, so it is not editable by any one of them. Being the owner of your own
+organization does not grant it.
+
+An administrator is created at the database by an operator
+(`db:admin:grant <email> "<why>"`). There is deliberately no endpoint that
+grants it: a console able to promote its own caller is a path from "can see the
+billing page" to "can read every organization's payments".
+
+`GET /v1/admin/billing/whoami` answers `{ "platformAdministrator": true|false }`
+for any authenticated caller, so an interface can hide what it cannot use. Every
+other endpoint here answers `403` to everyone else.
+
+**Changing a price** (`POST /v1/admin/billing/products/price`) takes
+`{ productKey, amountCents, currency?, reason }`. The reason is required. The
+change takes effect for new checkouts immediately; sessions already opened keep
+the amount they were authorized at.
+
+**Activating an offering** (`.../availability`) takes
+`{ productKey, availability, reason? }`. A reason is required for anything other
+than `available`, because customers are shown it. Activating an Adam modality
+that has no detector is refused with `409`: the price may stay configured, the
+sale may not open.
 
 ---
 

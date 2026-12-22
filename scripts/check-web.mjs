@@ -360,7 +360,14 @@ if (!existsSync(sitemapPath)) {
     const slash = page.lastIndexOf("/");
     const dir = slash === -1 ? "" : page.slice(0, slash);
     const leaf = slash === -1 ? page : page.slice(slash + 1);
-    if (leaf === "404.html") continue; // noindex, in every language
+    // A page that asks not to be indexed must NOT be in the sitemap: listing it
+    // is a request to index it, and the contradiction is reported by search
+    // engines against the whole sitemap rather than that one URL. Read from the
+    // page's own robots meta, which covers 404.html and the billing console
+    // alike without either being named here.
+    if (/<meta\s+name="robots"\s+content="[^"]*\bnoindex\b/i.test(readFileSync(join(webRoot, page), "utf8"))) {
+      continue;
+    }
 
     const prefix = dir ? `/${dir}` : "";
     const expected =

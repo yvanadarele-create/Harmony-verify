@@ -178,6 +178,44 @@ export interface Config {
      */
     maxUploadBytes: number;
   };
+  billing: {
+    /**
+     * Whether this deployment can take payment at all.
+     *
+     * False — the default — means no Paystack secret is configured, so
+     * checkout refuses with a 501 that says so, and Adam keeps recording
+     * prices without collecting them. A deployment that half-enables billing
+     * is worse than one that does not: a checkout that opens a session and
+     * then cannot initialize leaves a customer looking at an error having
+     * believed they were buying something.
+     *
+     * Derived, not set: it is true exactly when a secret key is present.
+     */
+    enabled: boolean;
+    /**
+     * Server-side only. This key can move real money: it is sent in one
+     * Authorization header and appears in no log, no error and no response.
+     */
+    paystackSecretKey: string | null;
+    /**
+     * Paystack signs webhooks with the secret key unless a dedicated webhook
+     * secret has been issued. Falling back to the secret key is Paystack's own
+     * documented behaviour, not a shortcut.
+     */
+    paystackWebhookSecret: string | null;
+    /** Where Paystack returns the customer after payment. */
+    callbackUrl: string | null;
+    /** How long a pending checkout stays payable. */
+    checkoutTtlMinutes: number;
+    /**
+     * Whether Adam spends a paid allowance.
+     *
+     * Off by default so that turning billing on does not retroactively lock
+     * out an organization that has been using Adam while it was free. When on,
+     * a verification without an allowance is refused with a 402.
+     */
+    adamRequiresEntitlement: boolean;
+  };
 }
 
 export function loadConfig(): Config {
@@ -236,6 +274,25 @@ export function loadConfig(): Config {
       multimediaPriceCents: int("ADAM_MULTIMEDIA_PRICE_CENTS", 2000),
       maxUploadBytes: int("ADAM_MAX_UPLOAD_BYTES", 25 * 1024 * 1024),
     },
+    billing: (() => {
+      const secret = process.env["PAYSTACK_SECRET_KEY"] || null;
+      // A public pk_ key cannot authorise a charge, and accepting one here
+      // would mean discovering it at the first checkout rather than at boot.
+      if (secret !== null && !/^sk_(test|live)_/.test(secret)) {
+        throw new Error(
+          "PAYSTACK_SECRET_KEY must begin sk_test_ or sk_live_. A pk_ key is the public " +
+            "key and cannot authorise a charge.",
+        );
+      }
+      return {
+        enabled: secret !== null,
+        paystackSecretKey: secret,
+        paystackWebhookSecret: process.env["PAYSTACK_WEBHOOK_SECRET"] || secret,
+        callbackUrl: process.env["PAYSTACK_CALLBACK_URL"] || null,
+        checkoutTtlMinutes: int("CHECKOUT_TTL_MINUTES", 60),
+        adamRequiresEntitlement: bool("ADAM_REQUIRES_ENTITLEMENT", false),
+      };
+    })(),
   };
 }
 
@@ -251,5 +308,8 @@ export function describeConfig(c: Config): Record<string, string | number | bool
     openaiKey: c.ai.openaiApiKey ? "configured" : "absent",
     bringYourOwnKey: c.ai.credentialEncryptionKeys.length > 0 ? "available" : "off",
     workerEnabled: c.worker.enabled,
+    // Whether payment can be taken, never the key that would take it.
+    billing: c.billing.enabled ? "enabled" : "not configured",
+    paystackKey: c.billing.paystackSecretKey ? "configured" : "absent",
   };
 }

@@ -57,6 +57,13 @@ const TENANT_TABLES = [
   // role at all, silently. This list is what makes that a blocked deployment
   // rather than a discovery.
   "adam_verifications", "adam_signals",
+  // Migration 021. The four billing tables that carry a tenant. Same reason,
+  // and more pressing: these hold what each organization paid and what it is
+  // allowed to use, so a missing policy here leaks one customer's purchases to
+  // another. billing_products and billing_price_history are deliberately NOT
+  // in this list — they are global reference data, read by everyone, and are
+  // covered by READ_ONLY_TABLES below instead.
+  "checkout_sessions", "payment_transactions", "entitlements", "entitlement_usage",
 ];
 
 /** Tables the application must not be able to write. */
@@ -64,6 +71,15 @@ const READ_ONLY_TABLES = [
   "rubrics", "rubric_versions", "model_profiles", "schema_migrations",
   "organizations", "roles", "permissions", "role_permissions",
   "datasets", "dataset_items", "dataset_approvals",
+  // Migration 021. The catalogue is the price the customer is charged, and
+  // platform_administrators is who may change it — so an application role with
+  // UPDATE on either is the same failure migration 010 fixed on organizations:
+  // the limited party able to raise its own limit. Every write goes through a
+  // definer function that re-checks the grant.
+  "billing_products", "billing_price_history", "platform_administrators",
+  // And the four tenant tables: money arriving and allowances changing are the
+  // two things a handler must never be able to do with a bare UPDATE.
+  "checkout_sessions", "payment_transactions", "entitlements", "entitlement_usage",
 ];
 
 /** Tables the application must not be able to reach at all. */
@@ -107,6 +123,38 @@ const EXPECTED_DEFINERS = [
   // what is due and erases nothing.
   "erase_adam_verification_content",
   "expired_adam_content",
+  // Migration 021. Billing is privileged throughout, because every one of
+  // these is either money, a price, or an allowance — and the application role
+  // is granted no direct write to any of the tables they touch. Grouped by
+  // what each one guards:
+  //
+  //   the grant itself          harmony_is_platform_admin
+  //   who may change a price    set_product_price, set_product_availability,
+  //                             upsert_product
+  //   what a thing costs        open_checkout_session  (reads the price; takes
+  //                                                     no amount parameter)
+  //   whether money arrived     settle_checkout_session (refuses an unverified
+  //                                                      payment)
+  //   what an allowance is      consume_entitlement, grant_entitlement,
+  //                             revoke_entitlement, renew_entitlement,
+  //                             bind_entitlement_to_api_key
+  //   cross-tenant reads        admin_recent_transactions,
+  //                             admin_entitlement_overview
+  "harmony_is_platform_admin",
+  "set_product_price",
+  "set_product_availability",
+  "upsert_product",
+  "open_checkout_session",
+  "attach_checkout_authorization",
+  "settle_checkout_session",
+  "bind_entitlement_to_api_key",
+  "consume_entitlement",
+  "revoke_entitlement",
+  "renew_entitlement",
+  "grant_entitlement",
+  "expire_stale_checkout_sessions",
+  "admin_recent_transactions",
+  "admin_entitlement_overview",
 ];
 
 export async function runPreflight(deps: { db: Db; config: Config }): Promise<PreflightReport> {

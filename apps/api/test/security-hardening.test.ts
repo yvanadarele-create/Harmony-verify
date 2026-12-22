@@ -287,6 +287,19 @@ describeDb("M7 — row-level security is forced", () => {
       // The preflight asserts their closure separately.
       "assessment_questions", "assessment_attempts", "assessment_answers",
       "credentials", "credential_revocations", "credential_verifications",
+      // Migration 029 — the product catalogue and what it has cost. GLOBAL:
+      // every customer is quoted the same price from the same row, so there is
+      // nothing tenant-scoped to isolate. The application role has INSERT,
+      // UPDATE and DELETE revoked on both; a price change goes through
+      // set_product_price, which refuses a caller who is not a platform
+      // administrator.
+      "billing_products", "billing_price_history",
+      // Migration 029 — CLOSED, not global. This is the list of who may change
+      // every price in the product, which is to say the list of whose account
+      // is worth compromising. No route needs to read it: the check runs
+      // through harmony_is_platform_admin(), a definer function that answers
+      // yes or no about one user and never enumerates.
+      "platform_administrators",
     ].sort();
 
     const { rows } = await owner.withSystem((tx) =>

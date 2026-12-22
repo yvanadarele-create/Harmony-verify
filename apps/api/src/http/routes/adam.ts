@@ -14,6 +14,7 @@ import {
   type SignalRow,
   type VerificationRow,
 } from "../../db/adam.ts";
+import { attachVerificationEntitlement, consumeEntitlement, findProduct } from "../../db/billing.ts";
 import { auditFromPrincipal } from "../../db/repositories.ts";
 import { detectFormat, readDimensions } from "../../adam/parse/containers.ts";
 import { mediaToolsAvailable } from "../../adam/parse/media.ts";
@@ -28,9 +29,12 @@ import {
 import { DETECTOR_VERSION, type ContentKind } from "../../adam/types.ts";
 import { FRAMEWORKS, coverageOf } from "../../adam/framework/index.ts";
 import { assessImage } from "../../adam/framework/from-image.ts";
-import { BadRequest, Conflict, NotFound, NotImplemented } from "../../lib/errors.ts";
+import {
+  BadRequest, Conflict, NotFound, NotImplemented, PaymentRequired,
+} from "../../lib/errors.ts";
 import { tryParse, uuid } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
+import { clientAddress } from "../client-address.ts";
 import { sendData } from "../respond.ts";
 import { readBinaryBody, readJsonBody, type Router } from "../router.ts";
 import type { Deps } from "../deps.ts";
@@ -115,6 +119,12 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
    * nothing here for a credential to protect.
    */
   router.get("/v1/adam/capabilities", async (ctx) => {
+    // Rate-limited by address, because this now reads the catalogue and is the
+    // one route here that an unauthenticated caller can reach. The limit is
+    // the only thing standing between a public endpoint and a query per
+    // request from anybody at all.
+    deps.limiter.check(`adam-capabilities:${clientAddress(ctx.req, deps.config.rateLimit)}`);
+
     /*
      * Whether this MACHINE can do it, not whether the code exists.
      *
@@ -132,6 +142,21 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
     const mediaTools = await mediaToolsAvailable();
     const needsMediaTools = new Set(["video", "audio"]);
 
+    // The prices come from the catalogue — the same rows a checkout is priced
+    // from. They used to come from configuration, which meant the number a
+    // visitor read on the Adam page and the number a customer would be charged
+    // were two values that happened to agree. One of them had to go, and the
+    // one that survives is the one money is taken against.
+    const catalogue = await deps.db.withSystem(async (tx) => ({
+      image: await findProduct(tx, "adam.image"),
+      video: await findProduct(tx, "adam.video"),
+      audio: await findProduct(tx, "adam.audio"),
+    }));
+
+    const priced = (kind: string) =>
+      kind === "image" || kind === "video" || kind === "audio" ? catalogue[kind] : null;
+    const priceOf = (kind: string): number | null => priced(kind)?.amountCents ?? null;
+
     sendData(ctx.res, 200, {
       detectorVersion: DETECTOR_VERSION,
       mediaToolsAvailable: mediaTools,
@@ -144,6 +169,14 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
               "would run. This is an operational fault on our side, not a limit of the method."
             : status.note,
         acceptedMediaTypes: status.acceptedMediaTypes,
+        // What it costs, and whether it can be bought. Three facts that are
+        // not the same: `supported` is whether THIS MACHINE can run the check,
+        // `priceCents` is what the catalogue charges, and `purchasable` is
+        // whether the catalogue will sell it. A modality can be built, priced,
+        // and still not for sale. Saying all three is the honest answer, and
+        // /v1/billing/products reports it when they disagree.
+        priceCents: priceOf(kind),
+        purchasable: priced(kind)?.availability === "available",
       })),
       maxUploadBytes: deps.config.adam.maxUploadBytes,
       outcomes: [
@@ -167,13 +200,27 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
         },
       ],
       pricing: {
-        basicCents: deps.config.adam.basicPriceCents,
-        multimediaCents: deps.config.adam.multimediaPriceCents,
+        // Kept for the clients that already read these two names. They are the
+        // catalogue's figures now, not configuration's.
+        basicCents: priceOf("image") ?? deps.config.adam.basicPriceCents,
+        multimediaCents: priceOf("video") ?? deps.config.adam.multimediaPriceCents,
+        imageCents: priceOf("image"),
+        videoCents: priceOf("video"),
+        audioCents: priceOf("audio"),
         enterprise: "Priced per agreement.",
-        collection: "not-active",
-        note:
-          "Prices are recorded on every verification and no payment is collected. This service " +
-          "has no customer payment integration, and the database refuses to mark a verification paid.",
+        currency: catalogue.image?.currency ?? "USD",
+        collection: deps.config.billing.enabled ? "active" : "not-active",
+        metering: deps.config.billing.adamRequiresEntitlement ? "allowance-required" : "not-enforced",
+        note: deps.config.billing.enabled
+          ? "Prices come from the product catalogue, which is the same source a checkout is " +
+            "priced from. " +
+            (deps.config.billing.adamRequiresEntitlement
+              ? "A verification spends a unit of a paid allowance; without one it is refused " +
+                "with a 402 rather than run for free."
+              : "Payment collection is configured but Adam is not yet metered in this " +
+                "deployment, so a verification still runs without an allowance.")
+          : "Prices are recorded on every verification and no payment is collected in this " +
+            "deployment: no payment provider is configured.",
       },
       /*
        * The verification frameworks, served from the same objects the
@@ -268,8 +315,43 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
     // asked a question and gets an answer — but it is priced at nothing,
     // because no check ran. Charging for "we could not read this" is how an
     // invoice starts being dishonest.
-    const priceCents = format === null ? 0 : deps.config.adam.basicPriceCents;
+    //
+    // The price now comes from the catalogue rather than configuration, so the
+    // figure recorded on the row is the figure a checkout for this product
+    // would charge. Configuration remains the fallback for a database whose
+    // catalogue row is missing, which should not happen and must not take the
+    // detector down if it does.
+    const product = await deps.db.withSystem((tx) => findProduct(tx, `adam.${kind}`));
+    const listPriceCents = product?.amountCents ?? deps.config.adam.basicPriceCents;
+    const priceCents = format === null ? 0 : listPriceCents;
     const priceTier: PriceTier = "basic";
+
+    /*
+     * Creation and metering are ONE TRANSACTION.
+     *
+     * Three things have to be true at once and the transaction is what makes
+     * them true together:
+     *
+     *   * A retry must not spend a second unit. The idempotency check runs
+     *     first, inside the same transaction, so a duplicate returns the
+     *     original answer having consumed nothing.
+     *   * A refusal must leave no trace. When the allowance is empty the
+     *     PaymentRequired below is thrown from inside the transaction, so the
+     *     verification row rolls back with it. Metering before the insert
+     *     instead would spend a unit and then fail to record what it was
+     *     spent on; metering after the commit would mean a verification that
+     *     exists with nothing paying for it.
+     *   * The usage record must name what used it. consume_entitlement takes
+     *     the verification's id, which is why the row is inserted first — and
+     *     why this cannot simply be done before the insert.
+     *
+     * Note that `consume_entitlement` is SECURITY DEFINER, which changes whose
+     * privileges its writes run under and not which transaction they are in:
+     * a rollback here undoes its increment too.
+     */
+    let entitlementId: string | null = null;
+    let paymentState: "not-collected" | "entitlement" | "free" =
+      format === null ? "free" : "not-collected";
 
     const created = await deps.db.withOrg(p.organizationId, async (tx) => {
       if (idempotencyKey !== null) {
@@ -291,6 +373,48 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
         createdByApiKeyId: p.apiKeyId,
         retentionDefaultDays: deps.config.retention.defaultDays,
       });
+      /*
+       * Spend a unit, now that there is something to attribute it to.
+       *
+       * Only when the deployment has turned metering on: otherwise an
+       * organization that has been using Adam while it was free would start
+       * getting 402s the moment a payment provider appeared in the
+       * environment, which is a billing change arriving as an outage.
+       *
+       * An unreadable file is never metered. It is priced at zero above, and
+       * spending a unit of a paid allowance on "we could not read this" is the
+       * same dishonesty as putting it on an invoice.
+       */
+      if (format !== null && deps.config.billing.adamRequiresEntitlement) {
+        const spent = await consumeEntitlement(tx, {
+          productKey: `adam.${kind}`,
+          units: 1,
+          consumerType: "adam_verification",
+          consumerId: row.id,
+          apiKeyId: p.apiKeyId,
+        });
+        if (!spent.allowed) {
+          // Thrown inside the transaction, so this row never existed.
+          throw new PaymentRequired(
+            `This organization has no Adam ${kind} allowance with units remaining. Buy one ` +
+              `through /v1/billing/checkout. Nothing was verified and nothing was charged.`,
+            {
+              productKey: `adam.${kind}`,
+              unitPriceCents: listPriceCents,
+              currency: product?.currency ?? "USD",
+            },
+          );
+        }
+        entitlementId = spent.entitlementId;
+        paymentState = "entitlement";
+      }
+
+      // Which allowance paid for it, so the Adam history and the billing
+      // history are one history rather than two lists trusted to agree.
+      if (paymentState !== "not-collected") {
+        await attachVerificationEntitlement(tx, row.id, entitlementId, paymentState);
+      }
+
       await auditFromPrincipal(tx, p, {
         action: "adam.verification.submit",
         targetType: "adam_verification",
@@ -299,9 +423,12 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
         // The digest, not the file and not the filename: enough to tie an
         // audit line to a submission without putting the customer's own words
         // in a log.
-        metadata: { kind, bytes: bytes.length, sha256: digest, readable: format !== null },
+        metadata: {
+          kind, bytes: bytes.length, sha256: digest, readable: format !== null,
+          paymentState, entitlementId,
+        },
       });
-      return { row, replayed: false };
+      return { row: { ...row, paymentState, entitlementId }, replayed: false };
     }).catch((err: unknown) => {
       if (String((err as Error).message ?? "").includes("adam_idempotency_per_org")) {
         throw new Conflict("A verification with that Idempotency-Key is already being created.");
@@ -597,7 +724,12 @@ function shape(row: VerificationRow, signals: readonly SignalRow[] | null) {
     price: {
       cents: row.priceCents,
       tier: row.priceTier,
+      // 'not-collected' on every row written before billing existed, and on
+      // every row in a deployment where Adam is not metered. 'entitlement'
+      // means a unit of a paid allowance was spent, and entitlementId says
+      // which. 'free' means nothing was charged because nothing was read.
       paymentState: row.paymentState,
+      entitlementId: row.entitlementId,
     },
     createdAt: row.createdAt,
     completedAt: row.completedAt,

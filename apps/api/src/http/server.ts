@@ -5,8 +5,10 @@ import { sendError, sendJson } from "./respond.ts";
 import { Router, type Method, type RequestContext } from "./router.ts";
 import { registerAdamRoutes } from "./routes/adam.ts";
 import { registerAdamExplainRoutes } from "./routes/adam-explain.ts";
+import { registerAdminBillingRoutes } from "./routes/admin-billing.ts";
 import { registerDocumentRoutes } from "./routes/documents.ts";
 import { registerAgentRoutes } from "./routes/agents.ts";
+import { registerBillingRoutes } from "./routes/billing.ts";
 import { registerDashboardRoutes } from "./routes/dashboard.ts";
 import { registerMemberRoutes } from "./routes/members.ts";
 import { registerApiKeyRoutes } from "./routes/api-keys.ts";
@@ -36,6 +38,8 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerAdamExplainRoutes(router, deps);
   registerDocumentRoutes(router, deps);
   registerDashboardRoutes(router, deps);
+  registerBillingRoutes(router, deps);
+  registerAdminBillingRoutes(router, deps);
   return router;
 }
 
@@ -49,6 +53,12 @@ const UNAUTHENTICATED = new Set([
   // website; the Adam page renders its categories from this, and a visitor
   // who is not signed in should see them rather than a 401.
   "/v1/adam/capabilities",
+  // Paystack's event delivery. There is no principal to find and there must
+  // not be one: the caller is a payment provider, not a customer, and its
+  // credential is the HMAC signature over the raw body — checked inside the
+  // handler before the body is parsed. Attempting authentication here would
+  // only cost a query that can never succeed.
+  "/v1/billing/webhook",
 ]);
 
 export function createRequestHandler(deps: Deps, router = buildRouter(deps)) {
