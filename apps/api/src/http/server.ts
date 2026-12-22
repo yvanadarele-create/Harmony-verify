@@ -18,6 +18,7 @@ import { registerEvaluationRoutes } from "./routes/evaluations.ts";
 import { registerHealthRoutes } from "./routes/health.ts";
 import { registerExpertRoutes } from "./routes/experts.ts";
 import { registerCredentialRoutes } from "./routes/credentials.ts";
+import { registerCertificationRoutes } from "./routes/certification.ts";
 import { registerOrganizationRoutes } from "./routes/organization.ts";
 import { NotFound } from "../lib/errors.ts";
 import type { Deps } from "./deps.ts";
@@ -34,6 +35,7 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerMemberRoutes(router, deps);
   registerExpertRoutes(router, deps);
   registerCredentialRoutes(router, deps);
+  registerCertificationRoutes(router, deps);
   registerAdamRoutes(router, deps);
   registerAdamExplainRoutes(router, deps);
   registerDocumentRoutes(router, deps);

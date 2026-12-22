@@ -117,6 +117,10 @@ const EXPECTED_DEFINERS = [
   "assessment_questions_for", "grade_assessment", "issue_credential",
   "verify_credential", "revoke_credential", "credentials_for",
   "assessment_history_for",
+  // Migration 032. A learner claiming their own credential: the name comes
+  // from their account, read here, because the application role cannot read
+  // `users` and must not take the name from the request.
+  "issue_credential_from_account",
   // Migration 020. Adam's erasure is privileged because the retention sweep
   // calls it with no tenant set; expired_adam_content is the sweep's
   // cross-tenant read, and like its evaluation counterpart it only reports

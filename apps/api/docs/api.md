@@ -1203,6 +1203,84 @@ GET /v1/me/credentials                         → session; your own credentials
 ```bash
 curl https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91
 ```
+### The certificate
+
+```bash
+curl -o certificate.pdf \
+  https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91/certificate.pdf
+```
+
+A landscape A4 PDF carrying the holder's name, the programme, the identifier,
+the verification URL as printed text, and a QR code that resolves to the same
+URL. It is generated on request from the register, so it cannot disagree with
+it.
+
+A `revoked` or `suspended` credential is served **no certificate** — `404`.
+Putting a document into the world that contradicts the register would be worse
+than serving nothing.
+
+### What a credential is and is not
+
+A valid result means Harmony Verify issued this credential to the person
+named, after they passed the assessment it names, and has not withdrawn it.
+
+It is **not** an academic qualification and carries **no accreditation by any
+external body**. Harmony Verify writes and marks its own assessments. The
+certificate says so on its face, and so does the verification page — do not
+represent it otherwise to a customer or a candidate.
+
+### Your own credentials
+
+```bash
+curl https://<host>/v1/me/credentials \
+  -H "Authorization: Bearer $HARMONY_API_KEY"
+```
+
+Returns your credentials with a `verificationUrl` and `certificateUrl` for
+each. This route needs a session or key; the public lookup above does not.
+
+### Verification is recorded, the verifier is not
+
+Every lookup is counted against the credential, so an issuer can see a
+credential being used. Who looked is not recorded — no address, no account.
+A verification is usually anonymous and stays that way.
+
+## Taking an assessment
+
+A person earns a credential by passing a programme's final assessment. These
+routes need a **session**: an assessment is taken by a person, and an API key,
+which belongs to an organization, is refused with `403`.
+
+```
+GET  /v1/certification/programmes/:key             → the programme, and your attempts used and left
+GET  /v1/certification/programmes/:key/assessment  → the questions; ?module=<key> for a module quiz
+POST /v1/certification/programmes/:key/attempts    { module: null, responses: [{ questionId, keys }] }
+GET  /v1/certification/programmes/:key/attempts    → your own attempt history
+POST /v1/certification/programmes/:key/credential  → claim the credential a passed final earns
+```
+
+**The answer key never leaves the database.** Questions come without it, and
+an attempt returns a score and a pass or fail, not which questions were right:
+per-question marking would let a few attempts rebuild the key.
+
+**Grading is exact.** A multiple-answer question scores only when the set of
+keys matches exactly; most of the right answers scores nothing. An unanswered
+question is a wrong answer, not an error.
+
+**Only the final assessment earns a credential.** Passing a module quiz does
+not. Claiming without a passing final attempt is `403`. Claiming twice returns
+the same credential (`200`, `newlyIssued: false`); the first claim is `201`.
+
+**The name on the certificate is the name on your account.** The request
+cannot supply one. An account with no name gets `400` and must add one first.
+
+**Attempt limits are the programme's.** When they are used up, a further
+attempt is `403`, whatever its answers.
+
+**The public lookup shows no score.** `GET /v1/credentials/:publicId` and the
+certificate say that the holder passed, not how well. Your own score is in
+`GET /v1/me/credentials`.
+
 ## Billing — buying what you use
 
 One catalogue, one checkout endpoint, one webhook. There is no payment page per
@@ -1280,47 +1358,6 @@ both return the same `404 not_found` with the same message. That is
 deliberate: a different answer for a malformed identifier would let someone
 learn the format by probing.
 
-### The certificate
-
-```bash
-curl -o certificate.pdf \
-  https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91/certificate.pdf
-```
-
-A landscape A4 PDF carrying the holder's name, the programme, the identifier,
-the verification URL as printed text, and a QR code that resolves to the same
-URL. It is generated on request from the register, so it cannot disagree with
-it.
-
-A `revoked` or `suspended` credential is served **no certificate** — `404`.
-Putting a document into the world that contradicts the register would be worse
-than serving nothing.
-
-### What a credential is and is not
-
-A valid result means Harmony Verify issued this credential to the person
-named, after they passed the assessment it names, and has not withdrawn it.
-
-It is **not** an academic qualification and carries **no accreditation by any
-external body**. Harmony Verify writes and marks its own assessments. The
-certificate says so on its face, and so does the verification page — do not
-represent it otherwise to a customer or a candidate.
-
-### Your own credentials
-
-```bash
-curl https://<host>/v1/me/credentials \
-  -H "Authorization: Bearer $HARMONY_API_KEY"
-```
-
-Returns your credentials with a `verificationUrl` and `certificateUrl` for
-each. This route needs a session or key; the public lookup above does not.
-
-### Verification is recorded, the verifier is not
-
-Every lookup is counted against the credential, so an issuer can see a
-credential being used. Who looked is not recorded — no address, no account.
-A verification is usually anonymous and stays that way.
 `availability` is the field to branch on, not the price:
 
 | Value | Meaning |

@@ -81,7 +81,10 @@ export function registerCredentialRoutes(router: Router, deps: Deps): void {
       verificationUrl: url,
       qr: encodeQr(url),
       assessed: true,
-      score: found.score,
+      // The certificate is public (anyone holding the id can download it),
+      // so it carries no examination result, for the same reason the
+      // verification lookup does not.
+      score: null,
     });
 
     sendBinary(ctx.res, 200, pdf, {
