@@ -1,6 +1,8 @@
 import { RUBRIC, rubricContentHash } from "../agent/rubric.ts";
 import { loadConfig } from "../config.ts";
 import { createLogger } from "../lib/log.ts";
+import { CURRICULA } from "../certification/curriculum.ts";
+import { upsertCurriculum } from "./curriculum.ts";
 import { createDb } from "./pool.ts";
 import { migrate, migrationStatus } from "./migrate.ts";
 import { upsertRubricVersion } from "./repositories.ts";
@@ -437,10 +439,33 @@ async function main(): Promise<void> {
             contentHash: rubricContentHash(),
           }),
         );
+        /*
+         * Curriculum content ships with the code and is pushed on every seed.
+         * It is an upsert, not a replacement: see db/curriculum.ts for what it
+         * refuses to overwrite and why.
+         */
+        const curricula = [];
+        for (const c of CURRICULA) {
+          const seeded = await db.withSystem((tx) => upsertCurriculum(tx, c));
+          curricula.push(seeded);
+          if (seeded.answerKeysRefused.length > 0) {
+            log.warn("answer keys left unchanged: learners have been marked against them", {
+              programme: seeded.programmeKey,
+              questions: seeded.answerKeysRefused,
+            });
+          }
+          if (!seeded.published) {
+            log.info("programme is a draft and cannot be sat or awarded", {
+              programme: seeded.programmeKey,
+            });
+          }
+        }
+
         log.info("seed finished", {
           rubric: `${RUBRIC.key} v${RUBRIC.version}`,
           rubricVersionId: id,
           contentHash: rubricContentHash().slice(0, 16),
+          curricula,
         });
         break;
       }

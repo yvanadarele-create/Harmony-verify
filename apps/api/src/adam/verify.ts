@@ -41,7 +41,15 @@ import {
   type VerificationResult,
 } from "./types.ts";
 
-const LIMITS: readonly string[] = [
+/**
+ * Exported so the certification content can be checked against it.
+ *
+ * Module 1 teaches these three sentences as the boundary of what a result
+ * establishes. If the product's limits change and the course keeps teaching
+ * the old ones, the course is wrong — so a test compares them rather than
+ * trusting that someone will remember.
+ */
+export const LIMITS: readonly string[] = [
   "This does not establish who created the content.",
   "This does not establish whether what the content depicts is true.",
   "Absence of a marker is not evidence of authenticity: re-encoding, screenshotting or saving from a messaging app removes all of it.",

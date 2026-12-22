@@ -19,14 +19,19 @@ export type ContentKind = "image" | "video" | "audio" | "statement";
  * The four outcomes, and the only four. Each says what the evidence supports,
  * never what the content "is".
  */
-export type Outcome =
-  | "evidence-of-generation"
-  | "possible-indicators"
-  | "no-indicators-found"
-  | "insufficient-evidence";
+export const OUTCOMES = [
+  "evidence-of-generation",
+  "possible-indicators",
+  "no-indicators-found",
+  "insufficient-evidence",
+] as const;
+
+export type Outcome = (typeof OUTCOMES)[number];
 
 /** How much weight one signal carries on its own. */
-export type SignalStrength = "conclusive" | "strong" | "weak" | "informational";
+export const SIGNAL_STRENGTHS = ["conclusive", "strong", "weak", "informational"] as const;
+
+export type SignalStrength = (typeof SIGNAL_STRENGTHS)[number];
 
 /**
  * A single observation. `locator` says where in the file it was read so a
