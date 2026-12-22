@@ -15,7 +15,6 @@
       "destination": "https://harmony-api-staging.up.railway.app/v1/credentials/:id/certificate.pdf"
     },
     {
-      "_comment": "Destinations are the clean URLs, not the .html files. With cleanUrls on, /credential.html is a 308 redirect rather than a servable path, and a rewrite pointing at it resolves to nothing — which is a live 404 on the one page a stranger reaches.",
       "source": "/credential/:id",
       "destination": "/credential"
     },

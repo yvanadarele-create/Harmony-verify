@@ -120,3 +120,32 @@ get-staged-changes → resources[].changes[]
 The website is on Vercel and is a separate deployment. **Vercel updates
 production on a promote, not on a push** — a push only builds a preview. See
 the frontend notes rather than assuming a push went live.
+
+## The site's credential URLs
+
+`/credential/<publicId>` is not a file; it is a rewrite in `vercel.json`
+to the verification page, and `/credential/<publicId>/certificate.pdf`
+is a rewrite straight to the API.
+
+Two traps, both of which produced a live 404 while every file was
+present and `/credential` itself served correctly:
+
+1. **The rewrite destination must be the clean URL, not the `.html`
+   file.** With `cleanUrls: true`, `/credential.html` is a 308 redirect
+   rather than a servable path, so a rewrite pointing at it resolves to
+   nothing.
+
+2. **`vercel.json` rejects unknown keys.** There is no comment syntax —
+   a `_comment` property inside a rewrite fails schema validation and
+   the whole deployment errors before it builds. Explanations go here
+   instead.
+
+Check both after any deploy that touches them, by requesting the real
+URL rather than by reading the config:
+
+```
+curl -o /dev/null -w '%{http_code}\n' https://harmonyverify.org/credential/<some-id>
+```
+
+A missing credential should answer 200 with the page's "not found"
+state, never a 404 from the CDN.
