@@ -181,6 +181,11 @@
 
   var initial = idFromUrl();
   if (initial) {
+    // A page about one person's credential is not for search engines: it
+    // names the holder. The bare lookup page stays indexable; this one does
+    // not. (The server sends X-Robots-Tag too; this covers ?id= links.)
+    var robots = document.querySelector('meta[name="robots"]');
+    if (robots) robots.setAttribute("content", "noindex, nofollow");
     input.value = initial;
     check(initial);
   }

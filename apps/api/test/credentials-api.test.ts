@@ -116,7 +116,7 @@ describeDb("credential verification API", () => {
     const res = await fetch(`${base}/v1/credentials/${publicId}`);
     const body = (await res.json()) as {
       data: {
-        credential: { publicId: string; recipientName: string; programmeName: string; status: string; score: number };
+        credential: { publicId: string; recipientName: string; programmeName: string; status: string };
         verificationUrl: string;
         issuer: string;
       };
@@ -127,6 +127,15 @@ describeDb("credential verification API", () => {
     assert.equal(body.data.credential.programmeName, "Adam Verification Foundations");
     assert.equal(body.data.credential.status, "valid");
     assert.equal(body.data.issuer, "Harmony Verify");
+  });
+
+  test("the public lookup never reveals the holder's exam score", async () => {
+    // An examination result is the holder's private record. A verifier
+    // learns that the credential is valid, not how well its holder scored.
+    const res = await fetch(`${base}/v1/credentials/${publicId}`);
+    const body = (await res.json()) as { data: { credential: Record<string, unknown> } };
+    assert.equal(res.status, 200);
+    assert.equal("score" in body.data.credential, false, JSON.stringify(body.data.credential));
   });
 
   test("the verification URL it reports is the one a certificate would print", async () => {

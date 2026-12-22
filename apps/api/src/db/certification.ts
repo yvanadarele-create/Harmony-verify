@@ -18,7 +18,6 @@ export interface PublicCredential {
   readonly expiresAt: string | null;
   /** Computed at read time: a lapsed credential reads expired immediately. */
   readonly status: "valid" | "expired" | "revoked" | "suspended";
-  readonly score: number | null;
 }
 
 const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
@@ -50,12 +49,17 @@ export async function verifyCredential(
     issuedAt: iso(r["issued_at"]),
     expiresAt: r["expires_at"] === null ? null : iso(r["expires_at"]),
     status: r["status"] as PublicCredential["status"],
-    score: r["score"] === null ? null : Number(r["score"]),
+    // The exam score is deliberately NOT returned. This is what a stranger
+    // sees, and an examination result is the holder's private record: the
+    // credential says they passed, which is all a verifier needs. The holder
+    // still sees their own score through credentialsForUser.
   };
 }
 
 export interface LearnerCredential extends PublicCredential {
   readonly programmeKey: string;
+  /** The holder's own result. Never part of the public view. */
+  readonly score: number | null;
 }
 
 export async function credentialsForUser(db: Db, userId: string | null): Promise<LearnerCredential[]> {

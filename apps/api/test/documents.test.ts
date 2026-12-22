@@ -226,7 +226,12 @@ test("the PDF tool is probed on this machine, not assumed", async () => {
   // interface can stop offering PDF upload before a file is chosen.
   const available = await pdfToolAvailable();
   assert.equal(typeof available, "boolean");
-  assert.equal(available, true, "poppler is installed in this container");
+  // Where poppler must be present, run with HARMONY_EXPECT_POPPLER=1 and its
+  // absence fails the test. On a developer machine without it, the probe
+  // answering false is the correct behaviour, not a defect.
+  if (process.env["HARMONY_EXPECT_POPPLER"] === "1") {
+    assert.equal(available, true, "poppler is installed in this container");
+  }
 });
 
 test("probing does not throw when the tool is missing", async () => {
