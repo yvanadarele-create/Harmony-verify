@@ -93,6 +93,7 @@ export interface Config {
   port: number;
   host: string;
   databaseUrl: string;
+  publicSiteUrl: string;
   /** Used only by `db:bootstrap`, which needs rights the app role does not have. */
   adminDatabaseUrl: string | null;
   sessionTtlHours: number;
@@ -188,6 +189,14 @@ export function loadConfig(): Config {
     port: int("PORT", 4000),
     host: str("HOST", "127.0.0.1"),
     databaseUrl: str("DATABASE_URL"),
+    /**
+     * Where this deployment is reached by the public.
+     *
+     * Printed on certificates and encoded into their QR codes, so it has to
+     * be the address a stranger can actually open — not the API's own host,
+     * which is behind the site's proxy.
+     */
+    publicSiteUrl: str("PUBLIC_SITE_URL", "https://harmonyverify.org"),
     adminDatabaseUrl: process.env["ADMIN_DATABASE_URL"] || null,
     sessionTtlHours: int("SESSION_TTL_HOURS", 24 * 14),
     cookieSecure: bool("COOKIE_SECURE", nodeEnv === "production"),

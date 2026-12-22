@@ -1173,6 +1173,106 @@ interface can say so instead of showing a form that will fail.
 
 ---
 
+## Certificates and credentials
+
+Harmony Verify issues credentials to people who pass its assessments — see the
+certification programmes on the site. Three routes concern them, and two of
+them need no authentication at all.
+
+**Why two of them are public.** A credential nobody can check without an
+account is a picture, not evidence. An employer holding a candidate's
+certificate has no reason to sign up here, so verification and the certificate
+itself are open. The 26-character identifier is the only secret, and it is
+unguessable.
+
+### The three routes
+
+```
+GET /v1/credentials/:publicId                  → public; the record as it stands now
+GET /v1/credentials/:publicId/certificate.pdf  → public; the certificate itself
+GET /v1/me/credentials                         → session; your own credentials
+```
+
+### Verifying a credential
+
+```bash
+curl https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91
+```
+
+```json
+{
+  "data": {
+    "credential": {
+      "publicId": "7f3a9c2e1b4d6a8f0c5e3b7d91",
+      "recipientName": "Awa Diallo",
+      "programmeName": "Adam Verification Foundations",
+      "level": "foundation",
+      "issuedAt": "2026-02-14T09:00:00.000Z",
+      "expiresAt": "2028-02-14T09:00:00.000Z",
+      "status": "valid",
+      "score": 86
+    },
+    "verificationUrl": "https://harmonyverify.org/credential/7f3a9c2e1b4d6a8f0c5e3b7d91",
+    "issuer": "Harmony Verify"
+  }
+}
+```
+
+`status` is one of `valid`, `expired`, `revoked` or `suspended`. It is
+**computed when you read it**, not stored: a credential whose validity period
+ended an hour ago reads `expired` an hour ago, and one revoked a minute ago
+reads `revoked` a minute ago. There is no cache to invalidate and no job to
+wait for.
+
+An identifier that does not exist, and one that is not even the right shape,
+both return the same `404 not_found` with the same message. That is
+deliberate: a different answer for a malformed identifier would let someone
+learn the format by probing.
+
+### The certificate
+
+```bash
+curl -o certificate.pdf \
+  https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91/certificate.pdf
+```
+
+A landscape A4 PDF carrying the holder's name, the programme, the identifier,
+the verification URL as printed text, and a QR code that resolves to the same
+URL. It is generated on request from the register, so it cannot disagree with
+it.
+
+A `revoked` or `suspended` credential is served **no certificate** — `404`.
+Putting a document into the world that contradicts the register would be worse
+than serving nothing.
+
+### What a credential is and is not
+
+A valid result means Harmony Verify issued this credential to the person
+named, after they passed the assessment it names, and has not withdrawn it.
+
+It is **not** an academic qualification and carries **no accreditation by any
+external body**. Harmony Verify writes and marks its own assessments. The
+certificate says so on its face, and so does the verification page — do not
+represent it otherwise to a customer or a candidate.
+
+### Your own credentials
+
+```bash
+curl https://<host>/v1/me/credentials \
+  -H "Authorization: Bearer $HARMONY_API_KEY"
+```
+
+Returns your credentials with a `verificationUrl` and `certificateUrl` for
+each. This route needs a session or key; the public lookup above does not.
+
+### Verification is recorded, the verifier is not
+
+Every lookup is counted against the credential, so an issuer can see a
+credential being used. Who looked is not recorded — no address, no account.
+A verification is usually anonymous and stays that way.
+
+---
+
 ## A complete integration
 
 ```bash

@@ -9,6 +9,22 @@
     {
       "source": "/api/:path*",
       "destination": "https://harmony-api-staging.up.railway.app/:path*"
+    },
+    {
+      "source": "/credential/:id/certificate.pdf",
+      "destination": "https://harmony-api-staging.up.railway.app/v1/credentials/:id/certificate.pdf"
+    },
+    {
+      "source": "/credential/:id",
+      "destination": "/credential.html"
+    },
+    {
+      "source": "/fr/credential/:id",
+      "destination": "/fr/credential.html"
+    },
+    {
+      "source": "/es/credential/:id",
+      "destination": "/es/credential.html"
     }
   ],
   "trailingSlash": false,

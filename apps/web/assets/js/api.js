@@ -199,6 +199,28 @@
        Reading a Word file or a PDF into text. Deliberately not part of
        submitting: extraction is lossy, so the customer sees what was read and
        corrects it before anything is evaluated or charged for. */
+    credentials: {
+      /**
+       * Public verification. No session, no key, no account — by design: a
+       * credential an employer cannot check without signing up is a picture.
+       *
+       * A malformed identifier and an identifier that does not exist come
+       * back the same way, so this cannot be used to probe which ids are
+       * well-formed.
+       */
+      verify: function (publicId) {
+        return request("/v1/credentials/" + encodeURIComponent(publicId));
+      },
+      /** The certificate PDF for a credential, at the same public id. */
+      certificateUrl: function (publicId) {
+        return BASE + "/v1/credentials/" + encodeURIComponent(publicId) + "/certificate.pdf";
+      },
+      /** The signed-in learner's own credentials, for their dashboard. */
+      mine: function () {
+        return request("/v1/me/credentials");
+      },
+    },
+
     documents: {
       /**
        * Which formats this server can actually read.
