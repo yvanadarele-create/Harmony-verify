@@ -22,6 +22,7 @@
 import type { Principal } from "../../auth/principal.ts";
 import {
   attemptHistory,
+  curriculumFor,
   claimCredential,
   findProgramme,
   questionsFor,
@@ -30,6 +31,7 @@ import {
 import { Forbidden, NotFound, ValidationFailed } from "../../lib/errors.ts";
 import { arr, nullable, obj, str, tryParse, uuid, withDefault } from "../../lib/validate.ts";
 import { requirePrincipal } from "../authenticate.ts";
+import { clientAddress } from "../client-address.ts";
 import { sendData } from "../respond.ts";
 import { readJsonBody, type Router } from "../router.ts";
 import type { Deps } from "../deps.ts";
@@ -74,6 +76,28 @@ function verificationUrl(deps: Deps, publicId: string): string {
 }
 
 export function registerCertificationRoutes(router: Router, deps: Deps): void {
+  /**
+   * The course itself: programme, modules and lesson text. PUBLIC.
+   *
+   * Everything else in this file needs a signed-in learner, and should. This
+   * one does not, because the material is what the programme gives away. A
+   * free certification whose lessons cannot be read without an account is a
+   * sign-up form wearing a course's clothes, and it would not do the one job
+   * the programme exists for: being useful to someone who has never heard of
+   * us.
+   *
+   * Rate limited by address, like the other open route here, because an
+   * endpoint anyone can call invites a crawler.
+   */
+  router.get("/v1/certification/programmes/:key/curriculum", async (ctx) => {
+    deps.limiter.check(`curriculum:${clientAddress(ctx.req, deps.config.rateLimit)}`);
+    const key = programmeKey(ctx.params["key"]);
+    const found = await curriculumFor(deps.db, key);
+    // A draft and a missing programme answer identically.
+    if (!found) throw new NotFound("No published programme with that key.");
+    sendData(ctx.res, 200, found);
+  });
+
   router.get("/v1/certification/programmes/:key", async (ctx) => {
     const { userId } = learner(ctx.principal);
     const key = programmeKey(ctx.params["key"]);

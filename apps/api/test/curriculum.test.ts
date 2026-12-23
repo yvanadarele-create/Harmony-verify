@@ -38,6 +38,7 @@ import { isFetchable } from "../src/adam/parse/source.ts";
 import { ADAM_SYSTEM_PROMPT, composeExplainPrompt } from "../src/adam/explain.ts";
 import { MODALITY_STATUS } from "../src/adam/verify.ts";
 import { upsertCurriculum } from "../src/db/curriculum.ts";
+import { curriculumFor } from "../src/db/assessment.ts";
 import { createDb, type Db } from "../src/db/pool.ts";
 import { silentLogger } from "../src/lib/log.ts";
 
@@ -869,6 +870,61 @@ describeDb("seeding curriculum content", () => {
     const again = await db.withSystem((tx) => upsertCurriculum(tx, draft));
     assert.equal(draft.published, false, "fixture should be seeding a draft");
     assert.equal(again.published, true, "re-seeding reverted a published programme to a draft");
+  });
+
+  test("the lesson text can be read without an account, once published", async () => {
+    /*
+     * The gap this closes: for four modules, nothing in the API read
+     * `certification_modules.body` at all. The course was seeded into a
+     * closed table and was unreachable — carefully stored and impossible to
+     * open, which is the most expensive kind of nothing.
+     *
+     * Reading is public on purpose. A free certification whose lessons need
+     * an account is a sign-up form wearing a course's clothes.
+     */
+    const view = await curriculumFor(db, key);
+    assert.ok(view, "a published programme serves no curriculum");
+    assert.equal(view.programme.key, key);
+    assert.equal(view.modules.length, ADAM_FOUNDATIONS.modules.length);
+
+    for (const m of view.modules) {
+      const source = ADAM_FOUNDATIONS.modules.find((x) => x.key === m.key);
+      assert.ok(source, `served a module "${m.key}" that is not in the curriculum`);
+      assert.equal(m.title, source.title);
+      assert.equal(m.body, source.body, `module "${m.key}" was served altered lesson text`);
+      assert.deepEqual([...m.objectives], [...source.objectives]);
+      assert.equal(m.questionCount, source.questions.length);
+    }
+
+    // Ordered, because a course read out of order teaches the wrong thing.
+    assert.deepEqual(view.modules.map((m) => m.position), view.modules.map((_m, i) => i + 1));
+  });
+
+  test("the public read carries no answer key anywhere in it", async () => {
+    // The function never joins assessment_questions, so the key is not
+    // filtered out of the result — it is not in the query. Asserted over the
+    // serialised view, which is what actually reaches a browser.
+    const view = await curriculumFor(db, key);
+    const serialised = JSON.stringify(view);
+    assert.ok(!serialised.includes('"correct"'), "the curriculum view carries an answer key");
+    for (const q of ADAM_FOUNDATIONS.modules.flatMap((m) => m.questions)) {
+      assert.ok(!serialised.includes(q.prompt), `the curriculum view leaks a question: ${q.key}`);
+    }
+  });
+
+  test("a draft programme is served to nobody", async () => {
+    /*
+     * Unpublished means not finished, and a draft under the founder's name is
+     * not something a public route hands out. A missing programme and a draft
+     * answer identically, so an unpublished key cannot be probed for.
+     */
+    await db.withSystem((tx) =>
+      tx.query(`UPDATE certification_programmes SET published = false WHERE key = $1`, [key]));
+    assert.equal(await curriculumFor(db, key), null, "a draft programme was served publicly");
+    assert.equal(await curriculumFor(db, "no-such-programme-at-all"), null);
+
+    await db.withSystem((tx) =>
+      tx.query(`UPDATE certification_programmes SET published = true WHERE key = $1`, [key]));
   });
 
   test("the answer key never leaves the database", async () => {

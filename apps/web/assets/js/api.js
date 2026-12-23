@@ -278,6 +278,23 @@
        Reading a Word file or a PDF into text. Deliberately not part of
        submitting: extraction is lossy, so the customer sees what was read and
        corrects it before anything is evaluated or charged for. */
+    certification: {
+      /**
+       * The course itself — programme, modules and lesson text.
+       *
+       * Public: no session, no key. The material is what the programme gives
+       * away, and a free course whose lessons need an account is a sign-up
+       * form wearing a course's clothes. Signing in is for sitting the
+       * assessment, where a person's identity actually matters.
+       *
+       * A programme that is still a draft answers 404, exactly as a missing
+       * one does.
+       */
+      curriculum: function (programmeKey) {
+        return request("/v1/certification/programmes/" + encodeURIComponent(programmeKey) + "/curriculum");
+      },
+    },
+
     credentials: {
       /**
        * Public verification. No session, no key, no account — by design: a

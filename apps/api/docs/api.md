@@ -1245,6 +1245,61 @@ Every lookup is counted against the credential, so an issuer can see a
 credential being used. Who looked is not recorded — no address, no account.
 A verification is usually anonymous and stays that way.
 
+## Reading the course
+
+The teaching material is **public**. No session, no key, no account.
+
+```
+GET /v1/certification/programmes/:key/curriculum  → the programme, its modules and their lesson text
+```
+
+A free certification whose lessons need an account is a sign-up form wearing
+a course's clothes. Signing in belongs to the next section, where a person's
+identity actually matters: sitting the assessment and claiming a credential.
+
+```bash
+curl https://<host>/v1/certification/programmes/adam-verification-foundations/curriculum
+```
+
+```json
+{
+  "data": {
+    "programme": {
+      "key": "adam-verification-foundations",
+      "name": "Adam Verification Foundations",
+      "description": "...",
+      "level": "foundation",
+      "passingScore": 70,
+      "maxAttempts": null,
+      "validityMonths": 24
+    },
+    "modules": [
+      {
+        "key": "what-a-result-establishes",
+        "position": 1,
+        "title": "What a verification result establishes",
+        "objectives": ["..."],
+        "body": "## The question people actually ask\n\n...",
+        "questionCount": 8
+      }
+    ]
+  }
+}
+```
+
+`body` is Markdown. Modules come in `position` order.
+
+**Only a published programme is served.** A programme still in draft answers
+`404 not_found`, with the same message as a key that does not exist — so an
+unpublished programme cannot be probed for.
+
+**No part of the assessment is here.** The query behind this route does not
+join the question table at all, so the answer key is not filtered out of the
+result; it is not in the result set to begin with. `questionCount` is a count,
+and the questions themselves come from the authenticated route below.
+
+---
+
 ## Taking an assessment
 
 A person earns a credential by passing a programme's final assessment. These

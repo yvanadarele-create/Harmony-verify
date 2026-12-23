@@ -174,3 +174,54 @@ export async function claimCredential(db: Db, userId: string, programmeKey: stri
     translate(err);
   }
 }
+
+/* ------------------------------------------------- the public curriculum -- */
+
+export interface CurriculumModuleView {
+  readonly key: string;
+  readonly position: number;
+  readonly title: string;
+  readonly objectives: readonly string[];
+  readonly body: string;
+  readonly questionCount: number;
+}
+
+export interface CurriculumView {
+  readonly programme: ProgrammeSummary;
+  readonly modules: readonly CurriculumModuleView[];
+}
+
+/**
+ * The whole published course, lesson text included, for anyone.
+ *
+ * No principal is taken because none is needed. This is the material the
+ * programme gives away; the credential is what requires an account. Returns
+ * null for a programme that does not exist or is still a draft — the same
+ * answer for both, so an unpublished key cannot be distinguished from a
+ * missing one.
+ */
+export async function curriculumFor(db: Db, programmeKey: string): Promise<CurriculumView | null> {
+  const { rows } = await db.withSystem((tx) =>
+    tx.query<Record<string, unknown>>(`SELECT * FROM certification_curriculum($1)`, [programmeKey]));
+  const first = rows[0];
+  if (!first) return null;
+  return {
+    programme: {
+      key: first["programme_key"] as string,
+      name: first["programme_name"] as string,
+      description: first["description"] as string,
+      level: first["level"] as string,
+      passingScore: Number(first["passing_score"]),
+      maxAttempts: first["max_attempts"] === null ? null : Number(first["max_attempts"]),
+      validityMonths: first["validity_months"] === null ? null : Number(first["validity_months"]),
+    },
+    modules: rows.map((r) => ({
+      key: r["module_key"] as string,
+      position: Number(r["ordinal"]),
+      title: r["title"] as string,
+      objectives: (r["objectives"] as string[] | null) ?? [],
+      body: r["body"] as string,
+      questionCount: Number(r["question_count"]),
+    })),
+  };
+}

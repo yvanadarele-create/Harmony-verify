@@ -22,7 +22,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
 endobj
 8 0 obj
-<< /Length 30848 >>
+<< /Length 30858 >>
 stream
 0.973 0.969 0.953 rg 0 0 841.89 595.28 re f
 0.824 0.706 0.467 RG 1.1 w 40 36 761.89 519.28 re S
@@ -32,8 +32,8 @@ BT 0 Tc ET
 BT /F1 9.5 Tf 0.353 0.42 0.51 rg 2.6 Tc 1 0 0 1 315.849 501.28 Tm (CERTIFICATE OF COMPETENCE) Tj ET
 BT 0 Tc ET
 BT /F1 11 Tf 0.353 0.42 0.51 rg 1 0 0 1 372.039 457.28 Tm (This is to certify that) Tj ET
-BT /F4 34 Tf 0.039 0.075 0.145 rg 1 0 0 1 340.195 415.28 Tm (Awa Diallo) Tj ET
-0.824 0.706 0.467 RG 0.9 w 324.195 403.28 m 517.695 403.28 l S
+BT /F4 34 Tf 0.039 0.075 0.145 rg 1 0 0 1 266.109 415.28 Tm (Affriee Darele Yvana) Tj ET
+0.824 0.706 0.467 RG 0.9 w 250.109 403.28 m 591.781 403.28 l S
 BT /F1 11 Tf 0.353 0.42 0.51 rg 1 0 0 1 344.825 371.28 Tm (has passed the assessment for) Tj ET
 BT /F4 18 Tf 0.09 0.149 0.22 rg 1 0 0 1 298.941 343.28 Tm (Adam Verification Foundations) Tj ET
 BT /F2 9 Tf 0.149 0.247 0.4 rg 2 Tc 1 0 0 1 381.948 317.28 Tm (FOUNDATION) Tj ET
@@ -44,10 +44,10 @@ BT /F1 8 Tf 0.353 0.42 0.51 rg 1 0 0 1 376.265 174 Tm (Founder, Harmony Verify) 
 0.847 0.831 0.792 RG 0.6 w 58 136 m 783.89 136 l S
 BT /F2 6.6 Tf 0.353 0.42 0.51 rg 1.1 Tc 1 0 0 1 58 120 Tm (ISSUED) Tj ET
 BT 0 Tc ET
-BT /F1 9 Tf 0.09 0.149 0.22 rg 1 0 0 1 58 106 Tm (2026-12-22) Tj ET
+BT /F1 9 Tf 0.09 0.149 0.22 rg 1 0 0 1 58 106 Tm (2026-12-23) Tj ET
 BT /F2 6.6 Tf 0.353 0.42 0.51 rg 1.1 Tc 1 0 0 1 176 120 Tm (VALID UNTIL) Tj ET
 BT 0 Tc ET
-BT /F1 9 Tf 0.09 0.149 0.22 rg 1 0 0 1 176 106 Tm (2028-12-21) Tj ET
+BT /F1 9 Tf 0.09 0.149 0.22 rg 1 0 0 1 176 106 Tm (2028-12-22) Tj ET
 BT /F2 6.6 Tf 0.353 0.42 0.51 rg 1.1 Tc 1 0 0 1 308 120 Tm (CREDENTIAL ID) Tj ET
 BT 0 Tc ET
 BT /F1 9 Tf 0.09 0.149 0.22 rg 1 0 0 1 308 106 Tm (specimen00000000000000spec) Tj ET
@@ -616,9 +616,9 @@ xref
 0000000419 00000 n 
 0000000517 00000 n 
 0000000612 00000 n 
-0000031512 00000 n 
+0000031522 00000 n 
 trailer
 << /Size 10 /Root 1 0 R >>
 startxref
-31684
+31694
 %%EOF

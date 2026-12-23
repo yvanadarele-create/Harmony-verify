@@ -19,6 +19,18 @@
       "destination": "/credential"
     },
     {
+      "source": "/certification/:module",
+      "destination": "/certification"
+    },
+    {
+      "source": "/fr/certification/:module",
+      "destination": "/fr/certification"
+    },
+    {
+      "source": "/es/certification/:module",
+      "destination": "/es/certification"
+    },
+    {
       "source": "/fr/credential/:id",
       "destination": "/fr/credential"
     },

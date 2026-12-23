@@ -110,6 +110,12 @@ const EXPECTED_DEFINERS = [
   // report content passes through it, and the worker does the rebuilding
   // inside the customer's own scope.
   "enqueue_report_refresh",
+  // Migration 033. The one read of the teaching material, and deliberately
+  // public: a free course nobody can open without an account is a brochure.
+  // It touches no table that holds a person's record and never joins
+  // assessment_questions, so the answer key is not merely filtered out of the
+  // result — it is not in the query.
+  "certification_curriculum",
   // Migration 028. Certification: a learner is a person rather than a
   // customer organization, so these are doors keyed on the acting user
   // rather than policies keyed on a tenant. Grading lives behind one of them
