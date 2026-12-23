@@ -667,16 +667,28 @@ describe("the course does not overclaim", () => {
     }
   });
 
-  test("the programme ships as a draft, so nobody can be awarded from it yet", () => {
+  test("an incomplete programme can be read, and cannot award anything", () => {
     /*
-     * One module of ten. `grade_assessment` refuses an unpublished programme,
-     * so this flag is what stops an incomplete course issuing credentials —
-     * and issuance additionally needs a passing FINAL attempt, which cannot
-     * happen while there are no final questions.
+     * The programme is open, with four modules of a planned ten. The flag
+     * that used to stop a half-written course issuing credentials is gone,
+     * so the guard moves to the thing that actually stops it and will keep
+     * stopping it: issuance derives from a passing FINAL attempt, and the
+     * final examination has no questions.
+     *
+     * Grading an assessment with no questions raises rather than passing —
+     * asserted against the database below, not inferred here. The day final
+     * questions are written, this test fails, and whoever writes them has to
+     * decide deliberately that the programme is complete enough to award.
      */
-    assert.equal(ADAM_FOUNDATIONS.published, false);
-    assert.equal(ADAM_FOUNDATIONS.finalQuestions.length, 0);
-    assert.ok(ADAM_FOUNDATIONS.modules.length < 10, "ten modules were planned; publishing is a decision, not a default");
+    assert.equal(
+      ADAM_FOUNDATIONS.finalQuestions.length,
+      0,
+      "the final examination has questions: a credential is now issuable, so confirm the programme is finished",
+    );
+    assert.ok(
+      ADAM_FOUNDATIONS.modules.length < 10,
+      "ten modules were planned; if all ten exist, the final examination is overdue",
+    );
   });
 });
 
@@ -864,12 +876,69 @@ describeDb("seeding curriculum content", () => {
     assert.match(stored.prompt, /\(reworded\)$/);
   });
 
-  test("a deploy cannot unpublish a programme someone published", async () => {
-    // The previous test published this one. Seeding the draft again must not
-    // take it back down.
-    const again = await db.withSystem((tx) => upsertCurriculum(tx, draft));
-    assert.equal(draft.published, false, "fixture should be seeding a draft");
-    assert.equal(again.published, true, "re-seeding reverted a published programme to a draft");
+  test("an open programme with no final examination awards nothing", async () => {
+    /*
+     * The safety the published flag used to provide, now asserted where it
+     * actually lives. The programme is open and its modules can be sat; the
+     * final examination has no questions, and the database refuses to grade
+     * an assessment with none rather than passing it vacuously.
+     *
+     * This is what makes publishing four modules of ten safe: a learner can
+     * read and be tested, and nobody — not the interface, not the API, not
+     * someone with a database connection — can produce a credential from it.
+     */
+    const learner = randomUUID();
+    await db.withSystem(async (tx) => {
+      await tx.query(
+        `INSERT INTO users (id, email, password_hash, full_name) VALUES ($1, $2, 'x', 'Final Hopeful')`,
+        [learner, `${learner}@example.test`]);
+      await tx.query(`UPDATE certification_programmes SET published = true WHERE key = $1`, [key]);
+    });
+
+    await assert.rejects(
+      () => db.withSystem((tx) =>
+        tx.query(`SELECT * FROM grade_assessment($1, $2, NULL, '[]'::jsonb)`, [learner, key])),
+      (err: { message?: string }) => /no questions/i.test(err.message ?? ""),
+      "the final examination graded with no questions in it",
+    );
+
+    await assert.rejects(
+      () => db.withSystem((tx) =>
+        tx.query(`SELECT * FROM issue_credential($1, $2, $3)`, [learner, key, "Final Hopeful"])),
+      (err: { message?: string }) => /no passing final assessment/i.test(err.message ?? ""),
+      "a credential was issued without a passing final attempt",
+    );
+  });
+
+  test("a deploy can open a programme the source marks published", async () => {
+    /*
+     * How a course goes live: from a reviewed commit, not from someone typing
+     * UPDATE against production.
+     */
+    const key2 = `curriculum-open-${randomUUID().slice(0, 8)}`;
+    const closed = await db.withSystem((tx) =>
+      upsertCurriculum(tx, { ...ADAM_FOUNDATIONS, key: key2, published: false }));
+    assert.equal(closed.published, false);
+
+    const opened = await db.withSystem((tx) =>
+      upsertCurriculum(tx, { ...ADAM_FOUNDATIONS, key: key2, published: true }));
+    assert.equal(opened.published, true, "the source marked it published and the seed did not open it");
+
+    await db.withSystem((tx) =>
+      tx.query(`DELETE FROM certification_programmes WHERE key = $1`, [key2]));
+  });
+
+  test("a deploy cannot close a programme that is open", async () => {
+    /*
+     * The direction that must never work. Taking a public course down with
+     * people part-way through it is a deliberate act, and a stale constant on
+     * an unrebased branch is not one.
+     */
+    await db.withSystem((tx) =>
+      tx.query(`UPDATE certification_programmes SET published = true WHERE key = $1`, [key]));
+    const again = await db.withSystem((tx) =>
+      upsertCurriculum(tx, { ...draft, published: false }));
+    assert.equal(again.published, true, "re-seeding closed a programme that was open");
   });
 
   test("the lesson text can be read without an account, once published", async () => {

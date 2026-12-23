@@ -18,11 +18,18 @@
  *
  * ## Status
  *
- * `published: false`, deliberately. One module of ten is not a programme, and
- * nobody should sit an assessment or earn a credential from it until the
- * content has been reviewed — by the founder, and ideally by a practitioner
- * who does this work. `grade_assessment` refuses an unpublished programme, so
- * this is enforced by the database rather than by intention.
+ * Published, on the founder's instruction, with four modules of a planned ten.
+ *
+ * What that opens: the lessons can be read by anyone, and a signed-in learner
+ * can sit the module assessments. What it does not open, and cannot: a
+ * credential. Issuance derives from a passing FINAL attempt, the final
+ * examination has no questions yet, and grading an assessment with no
+ * questions raises rather than passing. So nobody can be awarded anything
+ * from a half-written programme — not through the interface, not through the
+ * API, and not by us. The website says this in as many words on the
+ * programme's own page.
+ *
+ * The seeder can open a programme and cannot close one; see db/curriculum.ts.
  */
 
 export interface CurriculumQuestion {
@@ -1313,9 +1320,9 @@ export const ADAM_FOUNDATIONS: Curriculum = {
   // signs the curriculum off, not to whoever typed it.
   maxAttempts: null,
   validityMonths: 24,
-  // Draft. See the file header: one module of ten is not a programme, and the
-  // database refuses to grade an unpublished one.
-  published: false,
+  // Open. See the file header for what this does and does not permit — in
+  // particular that no credential can be issued while finalQuestions is empty.
+  published: true,
   modules: [MODULE_1, MODULE_2, MODULE_3, MODULE_4],
   // The final examination is written once the modules it examines exist.
   // Issuance derives from a passing final attempt, so until this has

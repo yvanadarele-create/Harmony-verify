@@ -38,9 +38,14 @@ export interface CurriculumSeedResult {
 
 export async function upsertCurriculum(tx: Queryable, c: Curriculum): Promise<CurriculumSeedResult> {
   /*
-   * `published` is set only on insert. On conflict it is deliberately absent
-   * from the SET list, so a programme someone published stays published and a
-   * draft stays a draft.
+   * `published` moves in one direction only: OR, never assignment.
+   *
+   * A deploy may OPEN a programme the source marks published — that is how a
+   * course goes live, from a reviewed commit rather than from someone typing
+   * UPDATE against production. A deploy may never CLOSE one. Taking a public
+   * course down is a deliberate act with people mid-way through it, and it
+   * should take a deliberate hand, not a stale constant in a branch somebody
+   * forgot to rebase.
    */
   const programme = await tx.query<{ id: string; published: boolean; inserted: boolean }>(
     `INSERT INTO certification_programmes
@@ -53,6 +58,7 @@ export async function upsertCurriculum(tx: Queryable, c: Curriculum): Promise<Cu
        passing_score   = EXCLUDED.passing_score,
        max_attempts    = EXCLUDED.max_attempts,
        validity_months = EXCLUDED.validity_months,
+       published       = certification_programmes.published OR EXCLUDED.published,
        updated_at      = now()
      RETURNING id, published, (xmax = 0) AS inserted`,
     [c.key, c.name, c.description, c.level, c.passingScore, c.maxAttempts, c.validityMonths, c.published],
