@@ -24,7 +24,9 @@ import { randomUUID } from "node:crypto";
 import { announceSkip } from "./needs-database.ts";
 import { ADAM_FOUNDATIONS, CURRICULA, type Curriculum } from "../src/certification/curriculum.ts";
 import { OUTCOMES, SIGNAL_STRENGTHS, type Signal } from "../src/adam/types.ts";
-import { decide, HIGH_BAND_HZ, LIMITS } from "../src/adam/verify.ts";
+import { confidenceFor, decide, HIGH_BAND_HZ, LIMITS, verifyImage } from "../src/adam/verify.ts";
+import { DETECTOR_VERSION } from "../src/adam/types.ts";
+import { plainPng, pngWithText } from "./adam-fixtures.ts";
 import { GENERATOR_MARKERS, TRAINED_ALGORITHMIC } from "../src/adam/detectors/provenance.ts";
 import { detectFormat } from "../src/adam/parse/containers.ts";
 import {
@@ -46,6 +48,7 @@ const MODULE_1 = ADAM_FOUNDATIONS.modules[0]!;
 const MODULE_2 = ADAM_FOUNDATIONS.modules[1]!;
 const MODULE_3 = ADAM_FOUNDATIONS.modules[2]!;
 const MODULE_4 = ADAM_FOUNDATIONS.modules[3]!;
+const MODULE_5 = ADAM_FOUNDATIONS.modules[4]!;
 
 /**
  * Lesson bodies are wrapped prose, so a phrase that reads as one sentence can
@@ -611,6 +614,121 @@ describe("module 4 describes the real containment of hostile evidence", () => {
     assert.ok(/nobody writes that sentence into a holiday photograph/i.test(body));
     // And keeps module 1's rule in force.
     assert.ok(/not proof the content is generated/i.test(body));
+  });
+});
+
+/* ===================== module 5: reading a result line by line ========== */
+
+const A1111 = "Steps: 28, Sampler: DPM++ 2M, CFG scale: 7";
+
+describe("module 5 describes a real result, field by field", () => {
+  test("every field it tabulates is a field a result actually has", () => {
+    const r = verifyImage(plainPng());
+    for (const field of ["kind", "outcome", "confidence", "summary", "signals", "notChecked", "limits", "detectorVersion"]) {
+      assert.ok(field in r, `a result has no "${field}", but module 5 tabulates it`);
+      assert.ok(
+        new RegExp("`" + field + "`").test(MODULE_5.body),
+        `module 5 stopped naming the "${field}" field`,
+      );
+    }
+  });
+
+  test("the confidence table it teaches is the table the code computes", () => {
+    /*
+     * Asserted against confidenceFor rather than against a description of it.
+     * This is the module's central claim and the place the asymmetry from
+     * module 1 finally becomes arithmetic.
+     */
+    const sig = (strength: Signal["strength"], direction: Signal["direction"]): Signal =>
+      ({ code: "t", strength, direction, summary: "", locator: "" });
+
+    assert.equal(confidenceFor("evidence-of-generation", [sig("conclusive", "toward")]).level, "high");
+    assert.equal(confidenceFor("evidence-of-generation", [sig("strong", "toward")]).level, "moderate");
+    assert.equal(confidenceFor("possible-indicators", [sig("weak", "toward")]).level, "low");
+    assert.equal(confidenceFor("insufficient-evidence", []).level, "none");
+
+    // The ceiling: finding nothing never rises, however many checks ran.
+    for (const n of [1, 5, 12, 40]) {
+      const many = Array.from({ length: n }, () => sig("informational", "neutral"));
+      assert.equal(
+        confidenceFor("no-indicators-found", many).level,
+        "low",
+        `${n} checks finding nothing produced something other than low confidence`,
+      );
+    }
+
+    const body = prose(MODULE_5.body);
+    assert.ok(/never higher — however many checks ran|and never higher/i.test(body));
+    assert.ok(/No amount of finding nothing ever produces high confidence/i.test(body));
+  });
+
+  test("the worked example it walks through produces what it says", () => {
+    // A generation recipe is STRONG, not conclusive, so the module's example
+    // ends at moderate. Getting that distinction wrong is the difference
+    // between understanding the model and repeating it.
+    const r = verifyImage(pngWithText("parameters", A1111));
+    assert.equal(r.outcome, "evidence-of-generation");
+    assert.equal(r.confidence.level, "moderate");
+    const recipe = r.signals.find((x) => x.code.startsWith("recipe."));
+    assert.ok(recipe, "the recipe fixture produced no recipe signal");
+    assert.equal(recipe.strength, "strong");
+    assert.ok(recipe.locator.length > 0, "the recipe signal carries no locator");
+
+    const body = prose(MODULE_5.body);
+    assert.ok(/`moderate` — \*the strong indicator was not conclusive\*|confidence.{0,40}moderate/i.test(body));
+  });
+
+  test("a clean result and an unreadable one differ exactly as it says", () => {
+    const clean = verifyImage(plainPng());
+    assert.equal(clean.outcome, "no-indicators-found");
+    assert.equal(clean.confidence.level, "low");
+    assert.ok(clean.signals.length > 0, "a clean result ran no checks at all");
+
+    const unreadable = verifyImage(Buffer.from("this is not an image at all"));
+    assert.equal(unreadable.outcome, "insufficient-evidence");
+    assert.equal(unreadable.confidence.level, "none");
+    assert.equal(unreadable.signals.length, 0, "an unreadable file produced signals");
+
+    // Both carry the limits and a version, which module 5 says always travel
+    // with a result.
+    for (const r of [clean, unreadable]) {
+      assert.equal(r.limits.length, LIMITS.length);
+      assert.equal(r.detectorVersion, DETECTOR_VERSION);
+      assert.ok(r.notChecked.length > 0, "nothing was recorded as not checked");
+    }
+  });
+
+  test("the summary really is assembled, not generated", () => {
+    /*
+     * Module 5 tells a practitioner they can quote the summary verbatim,
+     * which is only safe if it is deterministic. Asserted by running the same
+     * bytes twice and comparing: a model in this path would eventually differ.
+     */
+    const a = verifyImage(pngWithText("parameters", A1111));
+    const b = verifyImage(pngWithText("parameters", A1111));
+    assert.equal(a.summary, b.summary);
+    assert.deepEqual(a.signals.map((s) => s.code), b.signals.map((s) => s.code));
+    assert.equal(a.confidence.basis, b.confidence.basis);
+
+    // And the sentence it promises is in there.
+    assert.ok(
+      verifyImage(plainPng()).summary.includes("not a clean bill of health"),
+      "the clean-result summary no longer says it is not a clean bill of health",
+    );
+    assert.ok(/not a clean bill of health/i.test(prose(MODULE_5.body)));
+  });
+
+  test("the detector version it quotes is the version results carry", () => {
+    assert.ok(
+      prose(MODULE_5.body).includes(DETECTOR_VERSION),
+      `module 5 quotes a detector version that is not ${DETECTOR_VERSION}`,
+    );
+  });
+
+  test("it teaches the locator as the thing that makes a claim checkable", () => {
+    const body = prose(MODULE_5.body);
+    assert.ok(/The locator is the product/i.test(body));
+    assert.ok(/converted checkable evidence into assertion/i.test(body));
   });
 });
 

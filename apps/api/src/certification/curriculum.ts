@@ -1307,6 +1307,321 @@ const MODULE_4: CurriculumModule = {
   ],
 };
 
+const MODULE_5_BODY = `
+## The artefact
+
+Four modules of principle. This one is about the thing itself: the result you
+will actually be handed, field by field. Most people read two of its parts and
+ignore the rest, and the parts they ignore are where the honesty lives.
+
+Every verification produces the same eight pieces:
+
+| Field | What it is |
+|---|---|
+| \`kind\` | Which modality was run: image, video, audio or statement |
+| \`outcome\` | One of the four from module 1 |
+| \`confidence\` | A level and the reasoning behind it |
+| \`summary\` | One paragraph a non-expert can act on |
+| \`signals\` | Every observation, with where it was read |
+| \`notChecked\` | Every check that did not run, and why |
+| \`limits\` | What this result does not establish |
+| \`detectorVersion\` | Which version of the checks produced it |
+
+## The summary was not written by a model
+
+The paragraph at the top is assembled by the detector from fixed sentences
+chosen by the outcome. No language model writes it, which is why it says the
+same careful thing every time rather than something fresh and slightly worse.
+
+For a clean result it reads, in part:
+
+> This is not a clean bill of health: the checks read what the file declares
+> about itself, and a file that has been re-encoded or screenshotted declares
+> nothing.
+
+That sentence is in the product, not in a disclaimer somebody can forget to
+include. When you quote a result to a client, quote that with it.
+
+## Confidence is a word and its reasoning
+
+\`confidence\` has two parts and the second is the useful one.
+
+\`level\` is \`high\`, \`moderate\`, \`low\` or \`none\`. \`basis\` is a sentence saying
+what produced that level — for instance, *"1 check(s) ran and none pointed
+toward generation, which is weak evidence"*.
+
+The basis exists so you can disagree with the reasoning rather than only with
+the word. A level you cannot interrogate is an opinion; a level with its
+derivation attached is an argument. If you ever find yourself quoting the
+level without the basis, you have thrown away the half that can be checked.
+
+## The asymmetry, now in the confidence model
+
+Module 1 said finding a marker and finding nothing are not symmetrical. Here
+is where that is enforced in arithmetic:
+
+- \`evidence-of-generation\` with a **conclusive** marker — a file declaring
+  itself generated — reaches **high**.
+- \`evidence-of-generation\` from **strong** indicators only reaches
+  **moderate**. Generation parameters in a PNG are strong, not conclusive, so
+  a file carrying a full Stable Diffusion recipe produces moderate confidence,
+  not high.
+- \`possible-indicators\` is **low**.
+- \`no-indicators-found\` is **low**, and never higher — however many checks
+  ran. Twelve checks returning nothing is not more reassuring than one.
+- \`insufficient-evidence\` is **none**: nothing could be read, so there is no
+  basis for any confidence at all.
+
+Read down that list and notice what is missing. **No amount of finding nothing
+ever produces high confidence.** The ceiling is structural, not a judgement
+about any particular file.
+
+## A signal, field by field
+
+Each entry in \`signals\` has six parts:
+
+- **\`code\`** — a stable identifier such as \`recipe.stable-diffusion-webui\` or
+  \`exif.absent\`. Stable means two results can be compared, and a finding can
+  be discussed without quoting a paragraph.
+- **\`strength\`** — conclusive, strong, weak or informational.
+- **\`direction\`** — toward generation, away from it, or neither. Most findings
+  are neutral, and neutral is a real answer.
+- **\`summary\`** — one sentence, for a person.
+- **\`locator\`** — where in the file this was read: *"PNG tEXt record
+  'parameters' at offset 83"*.
+- **\`observed\`** — the raw value, when printing it is safe and useful. This is
+  the untrusted text from module 4.
+
+## The locator is the product
+
+Of those six, the locator is the one that makes this a forensic tool rather
+than an oracle.
+
+It names a byte offset and a record. That means you — or your client, or the
+expert hired to disagree with you — can open the file and look at the exact
+place the finding came from. A claim you can check is a different kind of
+claim from one you must accept.
+
+So two habits. **Use them yourself**: when a finding matters, go and look.
+**Pass them on**: a report that quotes findings without their locators has
+converted checkable evidence into assertion, which is the one transformation
+this discipline exists to prevent.
+
+## \`notChecked\` is part of the result
+
+The field nobody reads, and the one that most often changes what a result is
+worth.
+
+Every check that did not run is recorded with its reason. Some reasons are
+about the file: the statement had no distinctive terms left after common words
+were removed. Some are about the method: verifying a C2PA signature chain
+needs the trust list, which is not integrated. And some are about the server:
+the media tools were unavailable, so no video check ran at all.
+
+That last kind matters most, because it is **an operational fault on the
+provider's side, not a finding about the file**, and a result that was never
+performed can be misread as a result that found nothing. They are not the same
+and your report must not let them look the same.
+
+A result is \`outcome\` *and* \`notChecked\`. Quoting one without the other
+overstates what was done.
+
+## \`limits\` and \`detectorVersion\`
+
+\`limits\` is always populated and always says the same three things — the ones
+from module 1. They travel with every result so they cannot be separated from
+it.
+
+\`detectorVersion\` identifies the checks that produced the result; today
+\`adam.provenance@1.0.0\`. It matters for two reasons:
+
+- **Reproducibility.** The same file, under the same version, produces the
+  same result. Nothing is sampled and nothing is random, so a disagreement is
+  about the evidence rather than about luck.
+- **Re-running later.** A newer version may produce a different result on the
+  same file, because a check was added or corrected. That is the system
+  improving, not the system being unreliable — but it means a result is a
+  statement made by a particular version at a particular time, and your report
+  should say which.
+
+## Reading one, start to finish
+
+Take a file that carries Stable Diffusion generation parameters:
+
+- \`outcome\`: \`evidence-of-generation\`
+- \`confidence\`: \`moderate\` — *the strong indicator was not conclusive*
+- \`summary\`: evidence suggests this was generated or machine-edited, and
+  everything found is listed below with where it was read from
+- \`signals\`: the recipe, strong and toward, with its locator; plus EXIF
+  absent, informational and neutral
+- \`notChecked\`: one entry
+- \`limits\`: the three
+- \`detectorVersion\`: \`adam.provenance@1.0.0\`
+
+Now write the sentence you would send a client. It is not "this image is
+AI-generated". It is closer to:
+
+> The file carries the generation parameters a Stable Diffusion interface
+> writes into its own output, at a named offset you can check. That is strong
+> evidence that it was machine-generated, though not a declaration by the file
+> that it was, which is why our confidence is recorded as moderate rather than
+> high. It does not tell us who made it or whether what it shows is true.
+
+Every clause in that sentence comes from a field above. That is what reading a
+result line by line is for.
+`.trim();
+
+const MODULE_5: CurriculumModule = {
+  key: "reading-a-result",
+  position: 5,
+  title: "Reading a result line by line",
+  objectives: [
+    "Name every field of a verification result and say what each one is for.",
+    "Use a locator to check a finding against the original file, and pass locators on so others can.",
+    "Read notChecked as part of the result, and tell a check that found nothing from a check that never ran.",
+    "Explain why confidence can only be high in one direction, and what the detector version means for re-running a check later.",
+  ],
+  body: MODULE_5_BODY,
+  questions: [
+    {
+      key: "locator-purpose",
+      position: 1,
+      prompt:
+        "What is a finding's `locator`, and what is it for?",
+      kind: "single",
+      options: [
+        { key: "a", text: "An internal reference for support staff, not meant for clients." },
+        { key: "b", text: "Where in the file the finding was read — a record and a byte offset — so that you, your client or an opposing expert can open the file and check it." },
+        { key: "c", text: "A link to documentation explaining the signal code." },
+        { key: "d", text: "The URL of the source that was fetched." },
+      ],
+      correct: ["b"],
+      explanation:
+        "It is what makes this a forensic tool rather than an oracle. A report that quotes findings without their locators has converted checkable evidence into assertion.",
+      points: 2,
+    },
+    {
+      key: "recipe-confidence",
+      position: 2,
+      prompt:
+        "A PNG carries a complete Stable Diffusion generation recipe — steps, sampler, CFG scale. What outcome and confidence level does this produce?",
+      kind: "single",
+      options: [
+        { key: "a", text: "`evidence-of-generation`, confidence `high`." },
+        { key: "b", text: "`evidence-of-generation`, confidence `moderate` — the indicator is strong but not conclusive." },
+        { key: "c", text: "`possible-indicators`, confidence `low`." },
+        { key: "d", text: "`evidence-of-generation`, confidence `none`, because metadata can be edited." },
+      ],
+      correct: ["b"],
+      explanation:
+        "High confidence needs a conclusive marker — a file declaring itself generated, such as an IPTC digital source type. A recipe is strong: no camera or editor writes one, but it is still editable metadata. The distinction is exactly what separates someone who understands the model from someone repeating it.",
+      points: 2,
+    },
+    {
+      key: "clean-result-ceiling",
+      position: 3,
+      prompt:
+        "Twelve checks ran on a file and none pointed toward generation. What confidence level is recorded?",
+      kind: "single",
+      options: [
+        { key: "a", text: "`high` — twelve independent checks finding nothing is strong evidence." },
+        { key: "b", text: "`moderate`, rising with the number of checks that ran." },
+        { key: "c", text: "`low`, and never higher however many checks ran." },
+        { key: "d", text: "`none`, since nothing was found." },
+      ],
+      correct: ["c"],
+      explanation:
+        "The ceiling is structural. The checks read what a file declares about itself, and a re-encoded or screenshotted file declares nothing — so twelve checks returning nothing is not more reassuring than one. (d) describes `insufficient-evidence`, where nothing could be read at all.",
+      points: 2,
+    },
+    {
+      key: "confidence-none",
+      position: 4,
+      prompt:
+        "Which situation produces a confidence level of `none`?",
+      kind: "single",
+      options: [
+        { key: "a", text: "Any result where no indicators were found." },
+        { key: "b", text: "A result where only weak indicators were found." },
+        { key: "c", text: "`insufficient-evidence` — nothing could be read from the submission, so there is no basis for any confidence at all." },
+        { key: "d", text: "A result the analyst has disputed." },
+      ],
+      correct: ["c"],
+      explanation:
+        "`none` means there is no basis, not that the basis is bad. It belongs to the outcome where no check ran, which is a different claim from checks that ran and found nothing.",
+      points: 2,
+    },
+    {
+      key: "summary-not-generated",
+      position: 5,
+      prompt:
+        "Who or what writes the summary paragraph at the top of a result?",
+      kind: "single",
+      options: [
+        { key: "a", text: "A language model, from the findings." },
+        { key: "b", text: "The detector, assembled from fixed sentences chosen by the outcome. No model is involved." },
+        { key: "c", text: "The analyst, before the result is released." },
+        { key: "d", text: "It is copied from the file's own metadata." },
+      ],
+      correct: ["b"],
+      explanation:
+        "It says the same careful thing every time rather than something fresh and slightly worse — including the sentence that a clean result is not a clean bill of health, which is in the product rather than in a disclaimer somebody can forget.",
+      points: 2,
+    },
+    {
+      key: "confidence-basis",
+      position: 6,
+      prompt:
+        "Why does a result carry `confidence.basis` alongside the level?",
+      kind: "single",
+      options: [
+        { key: "a", text: "To satisfy a regulatory requirement for explainability." },
+        { key: "b", text: "So the reasoning can be disagreed with, rather than only the word. A level you cannot interrogate is an opinion; a level with its derivation attached is an argument." },
+        { key: "c", text: "To record which analyst assigned the level." },
+        { key: "d", text: "To provide text for the client-facing report so the analyst need not write one." },
+      ],
+      correct: ["b"],
+      explanation:
+        "Quoting the level without the basis throws away the half that can be checked — the same mistake, in a smaller frame, as quoting a finding without its locator.",
+      points: 2,
+    },
+    {
+      key: "not-checked-matters",
+      position: 7,
+      prompt:
+        "Which statements about `notChecked` are correct? Select all that apply.",
+      kind: "multiple",
+      options: [
+        { key: "a", text: "It records every check that did not run, together with the reason." },
+        { key: "b", text: "A check skipped because the server lacked its media tools is an operational fault on the provider's side, not a finding about the file." },
+        { key: "c", text: "It can be omitted from a client report, since it describes what was not done rather than what was found." },
+        { key: "d", text: "A result is its outcome and its notChecked together; quoting one without the other overstates what was done." },
+      ],
+      correct: ["a", "b", "d"],
+      explanation:
+        "Omitting it is the common failure. A check that never ran can be misread as a check that found nothing, and those are different claims — the second says something about the file, the first says something about the server.",
+      points: 2,
+    },
+    {
+      key: "detector-version",
+      position: 8,
+      prompt:
+        "A result recorded six months ago is re-run today under a newer detector version and comes back differently. How should this be understood?",
+      kind: "single",
+      options: [
+        { key: "a", text: "As evidence the product is unreliable, since the same file gave two answers." },
+        { key: "b", text: "As expected: nothing is sampled or random, so the same file under the SAME version always gives the same result — a newer version may differ because a check was added or corrected, which is why a report should state the version it quotes." },
+        { key: "c", text: "As a sign the file was altered between the two runs." },
+        { key: "d", text: "As a reason to always quote the older result, which was closer to the event." },
+      ],
+      correct: ["b"],
+      explanation:
+        "Reproducibility is per-version and absolute: no sampling, no randomness, so a disagreement about a result is a disagreement about evidence rather than about luck. Across versions, a changed answer is the system improving — but it makes a result a statement by a particular version at a particular time.",
+      points: 2,
+    },
+  ],
+};
+
 export const ADAM_FOUNDATIONS: Curriculum = {
   key: "adam-verification-foundations",
   name: "Adam Verification Foundations",
@@ -1323,7 +1638,7 @@ export const ADAM_FOUNDATIONS: Curriculum = {
   // Open. See the file header for what this does and does not permit — in
   // particular that no credential can be issued while finalQuestions is empty.
   published: true,
-  modules: [MODULE_1, MODULE_2, MODULE_3, MODULE_4],
+  modules: [MODULE_1, MODULE_2, MODULE_3, MODULE_4, MODULE_5],
   // The final examination is written once the modules it examines exist.
   // Issuance derives from a passing final attempt, so until this has
   // questions, no credential can be issued from this programme at all.

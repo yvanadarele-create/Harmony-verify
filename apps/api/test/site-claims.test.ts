@@ -72,7 +72,20 @@ describe("the site's counts match the code", () => {
     const modelJudgment = all.filter((a) => a.execution !== "deterministic").length;
     const allowed = new Set([String(total), WORDS[total], String(modelJudgment), WORDS[modelJudgment]]);
 
-    const re = /\b(five|six|seven|eight|nine|ten|eleven|\d+)\s+(?:specialised |specialized )?agents?\b/gi;
+    /*
+     * "agent" followed by a noun is a different claim.
+     *
+     * "about 20 agent decisions" counts DECISIONS, not agents, and the first
+     * version of this guard read it as a miscount and failed on a true
+     * sentence. That is the same failure the comment above warns about, found
+     * a second time — a checker that cries wolf teaches everyone to ignore it,
+     * which costs more than the thing it was guarding.
+     *
+     * So the count must be followed by "agent" or "agents" used as the noun:
+     * end of phrase, or a word that cannot be the head of the noun phrase.
+     */
+    const re =
+      /\b(five|six|seven|eight|nine|ten|eleven|\d+)\s+(?:specialised |specialized )?agents?\b(?!\s+[a-z]+(?:s\b|\b(?!\s)))/gi;
     const bad: string[] = [];
     for (const { name, html } of pages) {
       for (const m of html.matchAll(re)) {

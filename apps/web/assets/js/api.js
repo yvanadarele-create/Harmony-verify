@@ -293,6 +293,43 @@
       curriculum: function (programmeKey) {
         return request("/v1/certification/programmes/" + encodeURIComponent(programmeKey) + "/curriculum");
       },
+
+      /* --- these four need a signed-in person ---------------------------- */
+
+      /** The programme as it stands for THIS learner: attempts used and left. */
+      progress: function (programmeKey) {
+        return request("/v1/certification/programmes/" + encodeURIComponent(programmeKey));
+      },
+
+      /**
+       * The questions, without the answer key.
+       *
+       * `correct` is not a column the database function returns, so there is
+       * nothing here to accidentally serialise. Pass a module key for a
+       * module quiz, or nothing for the final examination.
+       */
+      assessment: function (programmeKey, moduleKey) {
+        return request(
+          "/v1/certification/programmes/" + encodeURIComponent(programmeKey) + "/assessment" +
+          qs({ module: moduleKey || "" }));
+      },
+
+      /**
+       * Submit answers. Marking happens inside the database.
+       *
+       * What comes back is a score and a pass or fail — never which questions
+       * were right. Per-question marking would let a few attempts rebuild the
+       * answer key, and the key is what makes the credential mean anything.
+       */
+      submit: function (programmeKey, moduleKey, responses) {
+        return request("/v1/certification/programmes/" + encodeURIComponent(programmeKey) + "/attempts", {
+          body: { module: moduleKey || null, responses: responses },
+        });
+      },
+
+      attempts: function (programmeKey) {
+        return request("/v1/certification/programmes/" + encodeURIComponent(programmeKey) + "/attempts");
+      },
     },
 
     credentials: {
