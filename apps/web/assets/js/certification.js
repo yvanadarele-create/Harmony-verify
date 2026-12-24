@@ -1,10 +1,12 @@
 /**
  * The certification programme, on the website.
  *
- * Two views in one page, chosen by the URL:
+ * Four views in one page, chosen by the URL:
  *
- *   /certification                  the programme and its modules
- *   /certification/<module-key>     one module's lesson, in full
+ *   /certification                      the programme and its modules
+ *   /certification/<module-key>         one module's lesson, in full
+ *   /certification/<module-key>/assessment   that module's questions
+ *   /certification/final                the final examination, and the claim
  *
  * Everything shown here comes from the live programme. Nothing about the
  * course is written into this file — not a module title, not a count, not the
@@ -21,7 +23,6 @@
 
   var API = window.HarmonyAPI;
   var PROGRAMME = "adam-verification-foundations";
-  var PLANNED_MODULES = 10;
   var slot = document.getElementById("cert-view");
   if (!slot || !API) return;
 
@@ -168,9 +169,48 @@
     if (ledeEl) ledeEl.textContent = lede;
   }
 
+  /**
+   * The final examination, as the overview advertises it.
+   *
+   * The count comes from the database, so this cannot claim an examination
+   * that is not there, and cannot keep saying the programme is unfinished
+   * after it has been finished. Both were true of the hard-coded "N of 10
+   * planned" note this replaces.
+   */
+  function finalCard(d) {
+    var p = d.programme;
+    if (d.finalQuestionCount === 0) {
+      return '<div class="note" style="margin-top:22px">' +
+        '<p class="note-head">The final examination is not open yet</p>' +
+        "<p>The modules above can be read now. The examination a certificate is derived from is not " +
+        "in the database yet, so no credential can be issued — to anyone, including by us.</p></div>";
+    }
+    return '<div class="record" style="margin-top:22px">' +
+      '<div class="record-bar">' +
+        '<span class="chip chip--verified">The credential</span>' +
+        '<span class="ref">' + esc(d.finalQuestionCount) + " questions</span>" +
+      "</div>" +
+      '<div class="record-body">' +
+        '<h3 style="margin:0 0 .5rem">The final examination</h3>' +
+        "<p>One paper over all " + esc(d.modules.length) + " modules. " + esc(p.passingScore) +
+        "% to pass, and a pass is the only thing that issues a credential — module quizzes are " +
+        "practice and are recorded, but they do not add up to a certificate.</p>" +
+        '<ul class="checklist" style="margin:14px 0 0">' +
+          "<li>" + (p.maxAttempts === null ? "Unlimited attempts" : esc(p.maxAttempts) + " attempts") +
+            ", so read the modules before you sit it</li>" +
+          "<li>Marked inside our database; the answer key never reaches your browser</li>" +
+          "<li>Needs an account, because a credential belongs to a person</li>" +
+        "</ul>" +
+        '<p style="margin-top:18px">' +
+          '<a class="btn btn--gold btn--sm" href="/certification/final">Sit the final examination</a>' +
+        "</p>" +
+      "</div></div>";
+  }
+
   function renderOverview(d) {
     var p = d.programme;
     var written = d.modules.length;
+    var final_ = d.finalQuestionCount;
 
     var cards = d.modules.map(function (m) {
       return '<a class="pcard" href="/certification/' + esc(m.key) + '" style="display:block;text-decoration:none">' +
@@ -202,17 +242,14 @@
               (p.maxAttempts === null ? "Unlimited" : esc(p.maxAttempts)) + "</dd></div>" +
             '<div class="sheet-row"><dt>Valid for</dt><dd>' +
               (p.validityMonths === null ? "Does not expire" : esc(p.validityMonths) + " months") + "</dd></div>" +
-            '<div class="sheet-row"><dt>Modules available</dt><dd>' +
-              esc(written) + " of " + PLANNED_MODULES + " planned</dd></div>" +
+            '<div class="sheet-row"><dt>Modules</dt><dd>' + esc(written) +
+              ", free to read without an account</dd></div>" +
+            '<div class="sheet-row"><dt>Final examination</dt><dd>' +
+              (final_ > 0 ? esc(final_) + " questions" : "Not open yet") + "</dd></div>" +
           "</dl>" +
         "</div>" +
       "</div>" +
-      (written < PLANNED_MODULES
-        ? '<div class="note" style="margin-top:22px"><p class="note-head">The programme is still being written</p>' +
-          "<p>" + esc(written) + " of " + PLANNED_MODULES + " modules are published and can be read now. " +
-          "The final examination — the one a certificate is derived from — opens when the programme is " +
-          "complete. Nobody can be awarded a credential before then, including by us.</p></div>"
-        : "") +
+      finalCard(d) +
       '<h2 class="h-sub" style="margin-top:38px">The modules</h2>' +
       '<div class="grid grid--2" style="margin-top:16px">' + cards + "</div>";
   }
@@ -244,8 +281,12 @@
         'key never reaches your browser.</p>' +
         '<p style="margin-top:14px">' +
           '<a class="btn btn--gold btn--sm" href="/certification/' + esc(m.key) + '/assessment">Sit the assessment</a>' +
-          (next ? ' <a class="btn btn--ghost btn--sm" href="/certification/' + esc(next.key) +
-                  '">Next: ' + esc(next.title) + "</a>" : "") +
+          (next
+            ? ' <a class="btn btn--ghost btn--sm" href="/certification/' + esc(next.key) +
+              '">Next: ' + esc(next.title) + "</a>"
+            : d.finalQuestionCount > 0
+              ? ' <a class="btn btn--ghost btn--sm" href="/certification/final">Last module — sit the final examination</a>'
+              : "") +
         "</p></div>" +
       "</div>" +
       '<p style="margin-top:26px"><a class="link-arrow" href="/certification">All modules</a></p>';
@@ -254,7 +295,33 @@
   /* --- the assessment --------------------------------------------------- */
 
   /**
-   * Sitting a module's questions.
+   * The final paper, shaped like a module so that one set of screens serves
+   * both. `key: null` is what the API means by "the final examination" — the
+   * same null the attempt records carry — so nothing below has to special-case
+   * the request itself, only the wording around it.
+   */
+  function finalPaperOf(d) {
+    return {
+      key: null,
+      title: "Final examination",
+      position: null,
+      questionCount: d.finalQuestionCount,
+      objectives: [],
+      body: "",
+    };
+  }
+
+  function isFinal(m) {
+    return m.key === null;
+  }
+
+  /** Where "back" goes from a paper: its module, or the programme. */
+  function backHref(m) {
+    return isFinal(m) ? "/certification" : "/certification/" + encodeURIComponent(m.key);
+  }
+
+  /**
+   * Sitting a module's questions, or the final examination.
    *
    * Three things this deliberately does not do:
    *
@@ -270,14 +337,12 @@
    *   It does not let you submit a half-finished paper by accident. Every
    *   question must be answered, and the count says how many remain.
    */
-  function renderAssessment(d, key) {
-    var m = null;
-    for (var i = 0; i < d.modules.length; i++) if (d.modules[i].key === key) m = d.modules[i];
-    if (!m) { renderNotFound(key); return; }
-
-    document.title = "Assessment — " + m.title;
-    setHero(d, m, "Assessment · module " + m.position,
+  function renderAssessment(d, m) {
+    document.title = (isFinal(m) ? "Final examination — " : "Assessment — ") + m.title;
+    setHero(d, m,
+      isFinal(m) ? "Final examination" : "Assessment · module " + m.position,
       m.questionCount + " questions. " + d.programme.passingScore + "% to pass. " +
+      (isFinal(m) ? "A pass here is what issues the credential. " : "") +
       "Marked in our database; the answer key never reaches your browser.");
 
     slot.innerHTML = '<p class="muted">Checking your account…</p>';
@@ -311,7 +376,8 @@
             "name — your own name is a fine answer if you are an individual.</p>" +
         "</div>" +
       "</div>" +
-      '<p style="margin-top:22px"><a class="link-arrow" href="/certification/' + esc(m.key) + '">Back to the module</a></p>';
+      '<p style="margin-top:22px"><a class="link-arrow" href="' + esc(backHref(m)) + '">' +
+        (isFinal(m) ? "Back to the programme" : "Back to the module") + "</a></p>";
 
     document.getElementById("cert-signin").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -339,10 +405,138 @@
     });
   }
 
+  /**
+   * A learner who has already passed the final examination.
+   *
+   * Reached two ways: straight after the passing attempt, and on any later
+   * visit to the examination, because once someone has passed, serving them
+   * the paper again would be asking them to re-earn something they hold.
+   *
+   * The claim itself sends no name and no score. The database reads the
+   * passing attempt from their record and the name from their account, so
+   * this screen cannot ask for a credential that was not earned. Claiming
+   * twice returns the same credential rather than issuing a second.
+   */
+  function renderClaim(d, m, past) {
+    document.title = "Your credential — " + d.programme.name;
+    setHero(d, { title: "You passed" }, "Final examination",
+      "The credential is issued from your passing attempt, in your account's name.");
+
+    slot.innerHTML =
+      '<div class="record">' +
+        '<div class="record-bar">' +
+          '<span class="chip chip--verified">Passed</span>' +
+          '<span class="ref">' + esc(d.programme.name) + "</span>" +
+        "</div>" +
+        '<div class="record-body">' +
+          "<p>You passed the final examination. The credential carries the full name on your " +
+          "account, because a certificate in someone else's name is worth nothing to either of " +
+          "you — add or correct your name in the workspace before you claim if it is wrong.</p>" +
+          '<div class="btn-row" style="margin-top:18px">' +
+            '<button class="btn btn--gold" type="button" id="cert-claim">Issue my credential</button> ' +
+            '<a class="btn btn--ghost btn--sm" href="/workspace.html">Check the name on my account</a>' +
+          "</div>" +
+          '<p class="field-error" id="cert-claim-err" role="alert"></p>' +
+        "</div>" +
+      "</div>" +
+      '<div id="cert-credential"></div>' +
+      '<p style="margin-top:22px"><a class="link-arrow" href="/certification">All modules</a></p>';
+
+    document.getElementById("cert-claim").addEventListener("click", function () {
+      var btn = document.getElementById("cert-claim");
+      var err = document.getElementById("cert-claim-err");
+      err.textContent = "";
+      btn.disabled = true;
+      btn.textContent = "Issuing…";
+      API.certification.claim(PROGRAMME).then(function (res) {
+        btn.textContent = "Issued";
+        renderCredential(res.credential);
+      }, function (e) {
+        btn.disabled = false;
+        btn.textContent = "Issue my credential";
+        err.textContent = (e && e.message) || "The credential could not be issued.";
+      });
+    });
+  }
+
+  /**
+   * The issued credential: its public address, and the certificate.
+   *
+   * Both links are public on purpose. A credential an employer has to sign up
+   * to check is a picture of a credential.
+   */
+  function renderCredential(c) {
+    var box = document.getElementById("cert-credential");
+    if (!box) return;
+    box.innerHTML =
+      '<div class="record" style="margin-top:22px">' +
+        '<div class="record-bar">' +
+          '<span class="chip chip--verified">' + (c.newlyIssued ? "Issued" : "Already issued") + "</span>" +
+          '<span class="ref">' + esc(c.publicId) + "</span>" +
+        "</div>" +
+        '<div class="record-body">' +
+          '<dl class="sheet-rows" style="margin:0 0 16px">' +
+            '<div class="sheet-row"><dt>Credential ID</dt><dd><code>' + esc(c.publicId) + "</code></dd></div>" +
+            '<div class="sheet-row"><dt>Anyone can verify it at</dt><dd><a href="' + esc(c.verificationUrl) +
+              '">' + esc(c.verificationUrl) + "</a></dd></div>" +
+          "</dl>" +
+          '<div class="btn-row">' +
+            '<a class="btn btn--gold btn--sm" href="' + esc(c.certificateUrl) + '">Download the certificate</a> ' +
+            '<a class="btn btn--ghost btn--sm" href="' + esc(c.verificationUrl) + '">See the public record</a>' +
+          "</div>" +
+          '<p class="form-note" style="margin-top:16px">The public record shows your name, the ' +
+          "programme and whether the credential is current. It does not show your examination " +
+          "score: a verifier needs to know you passed, not by how much.</p>" +
+        "</div>" +
+      "</div>";
+    // "nearest", not "start": the site header is sticky, and starting the
+    // scroll at the box puts its first line underneath it.
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
   function renderPaper(d, m, questions, past) {
+    // Someone who has already passed is not asked to sit it again.
+    if (isFinal(m) && past.some(function (a) { return a.passed; })) {
+      renderClaim(d, m, past);
+      return;
+    }
+
+    /*
+     * The attempt cap is enforced in the database, which is where it belongs.
+     * Checking it here as well is not duplication of the rule — it is the
+     * difference between telling someone their attempts are used up and
+     * letting them answer eighteen questions before the submit button tells
+     * them. If the two ever disagree, the database wins: the submit fails and
+     * its message is shown.
+     */
+    var cap = d.programme.maxAttempts;
+    if (cap !== null && past.length >= cap) {
+      var best = past.reduce(function (a, b) { return b.score > a.score ? b : a; }, past[0]);
+      slot.innerHTML =
+        '<div class="record">' +
+          '<div class="record-bar"><span class="chip chip--flagged">No attempts left</span>' +
+            '<span class="ref">' + esc(past.length) + " of " + esc(cap) + "</span></div>" +
+          '<div class="record-body">' +
+            "<p>You have used every attempt this programme allows for " +
+            (isFinal(m) ? "the final examination" : "this module") + ". Your best result was " +
+            esc(best.score) + "%" + (best.passed ? ", which passed." : ", which did not pass.") + "</p>" +
+            '<p class="form-note" style="margin-top:14px">The cap exists because unlimited attempts ' +
+            "against a fixed set of questions is not a generous policy, it is a brute-force budget. " +
+            "If you believe something went wrong, write to us and a person will look at it.</p>" +
+            '<p style="margin-top:14px"><a class="btn btn--ghost btn--sm" href="/contact.html">Contact us</a></p>' +
+          "</div>" +
+        "</div>" +
+        '<p style="margin-top:22px"><a class="link-arrow" href="' + esc(backHref(m)) + '">' +
+          (isFinal(m) ? "Back to the programme" : "Back to the module") + "</a></p>";
+      return;
+    }
+
     var history = past.length
       ? '<div class="record" style="margin-bottom:26px">' +
-          '<div class="record-bar"><span class="ref">Your attempts at this module</span></div>' +
+          '<div class="record-bar"><span class="ref">Your attempts at ' +
+            (isFinal(m) ? "the final examination" : "this module") + "</span>" +
+            (cap === null ? "" : '<span class="ref">' + esc(cap - past.length) + " left</span>") +
+          "</div>" +
           '<div class="record-body"><dl class="sheet-rows" style="margin:0">' +
             past.map(function (a) {
               return '<div class="sheet-row"><dt>Attempt ' + esc(a.attemptNumber) + "</dt><dd>" +
@@ -370,6 +564,13 @@
 
     slot.innerHTML =
       history +
+      (isFinal(m)
+        ? '<div class="note" style="margin-bottom:26px"><p class="note-head">This is the examination</p>' +
+          "<p>A pass here issues the credential; nothing else does. " +
+          (cap === null ? "" : "You have " + esc(cap - past.length) + " of " + esc(cap) + " attempts left. ") +
+          "The questions cover all " + esc(d.modules.length) +
+          " modules, including the parts that are easy to misread.</p></div>"
+        : "") +
       '<form id="cert-paper">' + paper +
         '<div class="record"><div class="record-body">' +
           '<p id="cert-remaining" class="form-note" style="margin:0 0 14px"></p>' +
@@ -377,7 +578,8 @@
           '<p class="field-error" id="cert-paper-err" role="alert"></p>' +
         "</div></div>" +
       "</form>" +
-      '<p style="margin-top:22px"><a class="link-arrow" href="/certification/' + esc(m.key) + '">Back to the module</a></p>';
+      '<p style="margin-top:22px"><a class="link-arrow" href="' + esc(backHref(m)) + '">' +
+        (isFinal(m) ? "Back to the programme" : "Back to the module") + "</a></p>";
 
     var form = document.getElementById("cert-paper");
     var remaining = document.getElementById("cert-remaining");
@@ -424,6 +626,16 @@
 
   function renderResult(d, m, attempt) {
     var passed = attempt.passed;
+
+    // A passing FINAL attempt leads straight to the claim: that is the whole
+    // point of the examination, and making someone navigate back to find it
+    // would be hiding the thing they just earned.
+    if (passed && isFinal(m)) {
+      renderClaim(d, m, [attempt]);
+      return;
+    }
+
+    var retry = isFinal(m) ? "/certification/final" : "/certification/" + encodeURIComponent(m.key) + "/assessment";
     slot.innerHTML =
       '<div class="record">' +
         '<div class="record-bar">' +
@@ -440,18 +652,26 @@
             : "You did not reach " + esc(d.programme.passingScore) + "% this time.") + "</p>" +
           '<p class="form-note" style="margin-top:14px">We do not tell you which questions you got ' +
           "wrong. Per-question marking would let a few attempts rebuild the answer key, and the key " +
-          "is what makes the credential worth holding. Re-read the module and try again.</p>" +
+          "is what makes the credential worth holding. Re-read " +
+          (isFinal(m) ? "the modules" : "the module") + " and try again.</p>" +
           '<div class="btn-row" style="margin-top:18px">' +
-            '<a class="btn btn--ghost btn--sm" href="/certification/' + esc(m.key) + '">Re-read the module</a> ' +
-            '<a class="btn btn--ghost btn--sm" href="/certification/' + esc(m.key) + '/assessment">Try again</a> ' +
+            '<a class="btn btn--ghost btn--sm" href="' + esc(backHref(m)) + '">' +
+              (isFinal(m) ? "Re-read the modules" : "Re-read the module") + "</a> " +
+            '<a class="btn btn--ghost btn--sm" href="' + esc(retry) + '">Try again</a> ' +
             '<a class="btn btn--gold btn--sm" href="/certification">All modules</a>' +
           "</div>" +
         "</div>" +
       "</div>" +
-      '<div class="note" style="margin-top:24px"><p class="note-head">About the certificate</p>' +
-      "<p>Module results are recorded, and a certificate is issued from the programme's FINAL " +
-      "examination rather than from any single module. That examination opens once all the modules " +
-      "are written; until then no credential can be issued, to anyone, by anyone.</p></div>";
+      (isFinal(m)
+        ? ""
+        : '<div class="note" style="margin-top:24px"><p class="note-head">About the certificate</p>' +
+          "<p>Module results are recorded, but a certificate is issued from the programme's FINAL " +
+          "examination rather than from any single module. " +
+          (d.finalQuestionCount > 0
+            ? 'It is open: <a href="/certification/final" style="color:var(--gold)">sit it here</a> ' +
+              "once you have read the modules."
+            : "It is not open yet, so no credential can be issued to anyone.") +
+          "</p></div>");
   }
 
   function renderNotFound(key) {
@@ -486,10 +706,44 @@
     return { module: q.get("m"), assess: q.get("assess") === "1" };
   }
 
+  /**
+   * Resolve the URL against the programme that actually came back.
+   *
+   * `/certification/final` is the examination, but a module is looked up
+   * first: if a programme ever ships a module whose key is literally "final",
+   * its lesson wins and the examination moves to the query form. A real
+   * module is content someone wrote; the word "final" is a convention of this
+   * file, and content outranks convention.
+   */
+  function dispatch(d, where) {
+    if (!where.module) { renderOverview(d); return; }
+
+    var m = null;
+    for (var i = 0; i < d.modules.length; i++) if (d.modules[i].key === where.module) m = d.modules[i];
+
+    if (m) {
+      if (where.assess) renderAssessment(d, m);
+      else renderModule(d, where.module);
+      return;
+    }
+
+    if (where.module === "final") {
+      if (d.finalQuestionCount === 0) {
+        slot.innerHTML =
+          '<div class="note"><p class="note-head">The final examination is not open yet</p>' +
+          "<p>There is no examination in the database for this programme, so there is nothing to " +
+          'sit and no credential to issue. <a href="/certification" style="color:var(--gold)">Read ' +
+          "the modules</a> in the meantime.</p></div>";
+        return;
+      }
+      renderAssessment(d, finalPaperOf(d));
+      return;
+    }
+
+    renderNotFound(where.module);
+  }
+
   API.certification.curriculum(PROGRAMME).then(function (d) {
-    var where = routeFromPath();
-    if (where.module && where.assess) renderAssessment(d, where.module);
-    else if (where.module) renderModule(d, where.module);
-    else renderOverview(d);
+    dispatch(d, routeFromPath());
   }, renderUnavailable);
 })();

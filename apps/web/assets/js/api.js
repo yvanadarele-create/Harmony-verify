@@ -330,6 +330,22 @@
       attempts: function (programmeKey) {
         return request("/v1/certification/programmes/" + encodeURIComponent(programmeKey) + "/attempts");
       },
+
+      /**
+       * Claim the credential a passing FINAL attempt earns.
+       *
+       * There is nothing to pass but the programme: not the score, not the
+       * name. The database reads the passing attempt from the learner's own
+       * record and the name from their account, so this request cannot ask
+       * for a credential that was not earned, or put someone else's name on
+       * one. Calling it twice returns the same credential rather than issuing
+       * a second.
+       */
+      claim: function (programmeKey) {
+        return request("/v1/certification/programmes/" + encodeURIComponent(programmeKey) + "/credential", {
+          body: {},
+        });
+      },
     },
 
     credentials: {

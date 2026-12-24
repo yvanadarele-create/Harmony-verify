@@ -91,7 +91,16 @@
     row("Level", c.level ? c.level.charAt(0).toUpperCase() + c.level.slice(1) : "");
     row("Issued", day(c.issuedAt));
     row("Expires", c.expiresAt ? day(c.expiresAt) : "Does not expire");
-    if (c.score !== null && c.score !== undefined) row("Assessment score", c.score + "%");
+    /*
+     * No score, and not by omission.
+     *
+     * The public lookup stopped returning one: a verifier needs to know the
+     * credential is valid, not how well its holder did, and an examination
+     * result is the holder's own record. They see theirs through their
+     * account. This asked for a field that is deliberately absent, so it
+     * rendered nothing — correct behaviour by accident, which is the kind
+     * that stops being correct the day the field comes back.
+     */
     row("Issued by", d.issuer);
 
     slot.innerHTML =

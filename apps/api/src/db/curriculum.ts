@@ -149,16 +149,28 @@ async function upsertQuestion(
 
   if (changesAnswerKey && hasMarkedAnswers) {
     /*
-     * Everything else about the question is still updated — a clearer wording
-     * helps the next learner and costs nobody anything. Only `correct` is held
-     * back, because that is the part previous attempts were marked against.
+     * The answer key is held back, because that is what previous attempts
+     * were marked against — and `options` is held back WITH it, because the
+     * two are one fact.
+     *
+     * This nearly shipped the other way. The first version updated the
+     * options and kept the old `correct`, on the reasoning that a clearer
+     * wording helps the next learner. Then the course's answers were
+     * redistributed across the four letters — the texts moved between keys,
+     * which is exactly an options change paired with a `correct` change — and
+     * applying one without the other would have left production serving the
+     * new arrangement and marking against the old key: every learner wrong on
+     * every question, with no error anywhere to say so.
+     *
+     * The prompt and the explanation are still updated. They describe the
+     * question rather than decide it, so a better wording costs nobody a mark.
      */
     await tx.query(
       `UPDATE assessment_questions
           SET module_id = $2, position = $3, prompt = $4, kind = $5,
-              options = $6::jsonb, explanation = $7, points = $8
+              explanation = $6, points = $7
         WHERE id = $1`,
-      [found.id, moduleId, q.position, q.prompt, q.kind, options, q.explanation, q.points],
+      [found.id, moduleId, q.position, q.prompt, q.kind, q.explanation, q.points],
     );
     return "answer-key-refused";
   }

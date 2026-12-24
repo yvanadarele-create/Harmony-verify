@@ -1203,6 +1203,41 @@ GET /v1/me/credentials                         → session; your own credentials
 ```bash
 curl https://<host>/v1/credentials/7f3a9c2e1b4d6a8f0c5e3b7d91
 ```
+
+```json
+{
+  "data": {
+    "credential": {
+      "publicId": "7f3a9c2e1b4d6a8f0c5e3b7d91",
+      "recipientName": "Awa Diallo",
+      "programmeName": "Adam Verification Foundations",
+      "level": "foundation",
+      "issuedAt": "2026-02-14T09:00:00.000Z",
+      "expiresAt": "2028-02-14T09:00:00.000Z",
+      "status": "valid"
+    },
+    "verificationUrl": "https://harmonyverify.org/credential/7f3a9c2e1b4d6a8f0c5e3b7d91",
+    "issuer": "Harmony Verify"
+  }
+}
+```
+
+`status` is one of `valid`, `expired`, `revoked` or `suspended`. It is
+**computed when you read it**, not stored: a credential whose validity period
+ended an hour ago reads `expired` an hour ago, and one revoked a minute ago
+reads `revoked` a minute ago. There is no cache to invalidate and no job to
+wait for.
+
+An identifier that does not exist, and one that is not even the right shape,
+both return the same `404 not_found` with the same message. That is
+deliberate: a different answer for a malformed identifier would let someone
+learn the format by probing.
+
+**There is no score here, and there is none in the database function either.**
+A verifier needs to know the credential is real and current; what the holder
+scored is the holder's own record, returned to them by `GET /v1/me/credentials`
+and to nobody else.
+
 ### The certificate
 
 ```bash
@@ -1270,9 +1305,10 @@ curl https://<host>/v1/certification/programmes/adam-verification-foundations/cu
       "description": "...",
       "level": "foundation",
       "passingScore": 70,
-      "maxAttempts": null,
+      "maxAttempts": 5,
       "validityMonths": 24
     },
+    "finalQuestionCount": 18,
     "modules": [
       {
         "key": "what-a-result-establishes",
@@ -1288,6 +1324,13 @@ curl https://<host>/v1/certification/programmes/adam-verification-foundations/cu
 ```
 
 `body` is Markdown. Modules come in `position` order.
+
+`finalQuestionCount` is how many questions the **final examination** holds, and
+it is the one number that says whether a credential is reachable at all: `0`
+means there is nothing to sit and nobody can be certified, any other number
+means the examination is open. It is read from the database rather than
+assumed, so a client cannot keep advertising a course as unfinished after it
+has been finished — or, worse, offer an examination that is not there.
 
 **Only a published programme is served.** A programme still in draft answers
 `404 not_found`, with the same message as a key that does not exist — so an
@@ -1368,18 +1411,6 @@ cannot currently be bought.
 ```json
 {
   "data": {
-    "credential": {
-      "publicId": "7f3a9c2e1b4d6a8f0c5e3b7d91",
-      "recipientName": "Awa Diallo",
-      "programmeName": "Adam Verification Foundations",
-      "level": "foundation",
-      "issuedAt": "2026-02-14T09:00:00.000Z",
-      "expiresAt": "2028-02-14T09:00:00.000Z",
-      "status": "valid",
-      "score": 86
-    },
-    "verificationUrl": "https://harmonyverify.org/credential/7f3a9c2e1b4d6a8f0c5e3b7d91",
-    "issuer": "Harmony Verify"
     "products": [
       {
         "productKey": "adam.image",
@@ -1401,17 +1432,6 @@ cannot currently be bought.
   }
 }
 ```
-
-`status` is one of `valid`, `expired`, `revoked` or `suspended`. It is
-**computed when you read it**, not stored: a credential whose validity period
-ended an hour ago reads `expired` an hour ago, and one revoked a minute ago
-reads `revoked` a minute ago. There is no cache to invalidate and no job to
-wait for.
-
-An identifier that does not exist, and one that is not even the right shape,
-both return the same `404 not_found` with the same message. That is
-deliberate: a different answer for a malformed identifier would let someone
-learn the format by probing.
 
 `availability` is the field to branch on, not the price:
 

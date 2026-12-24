@@ -189,6 +189,15 @@ export interface CurriculumModuleView {
 export interface CurriculumView {
   readonly programme: ProgrammeSummary;
   readonly modules: readonly CurriculumModuleView[];
+  /**
+   * How many questions the final examination holds; 0 when there is none.
+   *
+   * The website needs this to know whether a credential is reachable at all.
+   * It used to assume, from a hard-coded count of planned modules, which went
+   * stale the moment the course was finished. A number read from the database
+   * can only be wrong if the database is.
+   */
+  readonly finalQuestionCount: number;
 }
 
 /**
@@ -223,5 +232,6 @@ export async function curriculumFor(db: Db, programmeKey: string): Promise<Curri
       body: r["body"] as string,
       questionCount: Number(r["question_count"]),
     })),
+    finalQuestionCount: Number(first["final_question_count"]),
   };
 }

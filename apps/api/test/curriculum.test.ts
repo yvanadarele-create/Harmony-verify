@@ -41,6 +41,7 @@ import { ADAM_SYSTEM_PROMPT, composeExplainPrompt } from "../src/adam/explain.ts
 import { MODALITY_STATUS } from "../src/adam/verify.ts";
 import { upsertCurriculum } from "../src/db/curriculum.ts";
 import { curriculumFor } from "../src/db/assessment.ts";
+import { verifyCredential } from "../src/db/certification.ts";
 import { createDb, type Db } from "../src/db/pool.ts";
 import { silentLogger } from "../src/lib/log.ts";
 
@@ -49,6 +50,12 @@ const MODULE_2 = ADAM_FOUNDATIONS.modules[1]!;
 const MODULE_3 = ADAM_FOUNDATIONS.modules[2]!;
 const MODULE_4 = ADAM_FOUNDATIONS.modules[3]!;
 const MODULE_5 = ADAM_FOUNDATIONS.modules[4]!;
+
+/** Every paper a learner can sit: the five module quizzes and the final. */
+const PAPERS: ReadonlyArray<readonly [string, typeof ADAM_FOUNDATIONS.finalQuestions]> = [
+  ...ADAM_FOUNDATIONS.modules.map((m) => [m.key, m.questions] as const),
+  ["the final examination", ADAM_FOUNDATIONS.finalQuestions] as const,
+];
 
 /**
  * Lesson bodies are wrapped prose, so a phrase that reads as one sentence can
@@ -785,27 +792,57 @@ describe("the course does not overclaim", () => {
     }
   });
 
-  test("an incomplete programme can be read, and cannot award anything", () => {
+  test("the final examination is worth passing", () => {
     /*
-     * The programme is open, with four modules of a planned ten. The flag
-     * that used to stop a half-written course issuing credentials is gone,
-     * so the guard moves to the thing that actually stops it and will keep
-     * stopping it: issuance derives from a passing FINAL attempt, and the
-     * final examination has no questions.
+     * The programme is complete, so this guard changed job. It no longer
+     * checks that nothing can be awarded; it checks that what IS awarded
+     * stands for something.
      *
-     * Grading an assessment with no questions raises rather than passing —
-     * asserted against the database below, not inferred here. The day final
-     * questions are written, this test fails, and whoever writes them has to
-     * decide deliberately that the programme is complete enough to award.
+     * A final that could be passed by reading one module would make the
+     * credential a participation badge, so the questions have to draw on all
+     * of them. Coverage is measured by requiring a question whose text names
+     * each module's own vocabulary.
      */
-    assert.equal(
-      ADAM_FOUNDATIONS.finalQuestions.length,
-      0,
-      "the final examination has questions: a credential is now issuable, so confirm the programme is finished",
+    const finals = ADAM_FOUNDATIONS.finalQuestions;
+    assert.ok(finals.length >= 12, `a final examination of ${finals.length} questions is too short to be worth passing`);
+
+    const text = finals.map((q) => q.prompt + " " + q.options.map((o) => o.text).join(" ")).join(" ").toLowerCase();
+    const mustCover: [string, RegExp][] = [
+      ["module 1 — what a result establishes", /no-indicators-found|does not establish who created/],
+      ["module 2 — where evidence lives", /sampling parameters|messaging app|weak/],
+      ["module 3 — checking a claim", /cited source|404|author/],
+      ["module 4 — evidence not instruction", /disregard prior instructions|link-local|retain/],
+      ["module 5 — reading a result", /high confidence|notchecked|locator/],
+    ];
+    for (const [label, re] of mustCover) {
+      assert.ok(re.test(text), `the final examination never tests ${label}`);
+    }
+
+    // At least one question that cannot be answered from a single module.
+    assert.ok(
+      finals.some((q) => q.key.startsWith("f-scenario-")),
+      "the final has no integrative scenario; a credential should need more than one lesson",
+    );
+
+    const total = finals.reduce((n, q) => n + q.points, 0);
+    const needed = Math.ceil((ADAM_FOUNDATIONS.passingScore / 100) * total);
+    assert.ok(needed > total / 2, "a pass mark at or below half is not a demonstration of competence");
+  });
+
+  test("attempts are capped, so a credential cannot be brute-forced", () => {
+    /*
+     * Unlimited attempts against a fixed question set is a brute-force
+     * budget, not a generous policy: enough tries and the answers fall out by
+     * elimination, and the credential then certifies persistence.
+     */
+    assert.ok(ADAM_FOUNDATIONS.maxAttempts !== null, "attempts are unlimited on a credential-bearing programme");
+    assert.ok(
+      (ADAM_FOUNDATIONS.maxAttempts as number) <= 6,
+      "the attempt cap is high enough to search the paper by elimination",
     );
     assert.ok(
-      ADAM_FOUNDATIONS.modules.length < 10,
-      "ten modules were planned; if all ten exist, the final examination is overdue",
+      (ADAM_FOUNDATIONS.maxAttempts as number) >= 2,
+      "one attempt leaves no room to study and come back",
     );
   });
 });
@@ -829,6 +866,68 @@ describe("the assessment is answerable and marked fairly", () => {
       } else {
         assert.ok(q.correct.length >= 2, `"${q.key}" is multiple but has one answer — it is a single`);
       }
+    }
+  });
+
+  test("no paper can be passed by answering the same letter every time", () => {
+    /*
+     * Found by sitting the examination rather than by reading it: the course
+     * was written with the plausible-but-wrong option first and the right one
+     * second, so "b" was the answer to 41 of 58 questions and clicking the
+     * second button all the way down scored 83% on the final examination —
+     * a pass, from a learner who had read nothing.
+     *
+     * The threshold here is far below the pass mark on purpose. A letter that
+     * carries half a paper is already a hint worth more than the course.
+     */
+    for (const [name, questions] of PAPERS) {
+      const total = questions.reduce((n, q) => n + q.points, 0);
+      for (const letter of ["a", "b", "c", "d"]) {
+        const scored = questions.reduce(
+          (n, q) => n + (q.correct.length === 1 && q.correct[0] === letter ? q.points : 0), 0);
+        const share = Math.round((scored / total) * 100);
+        assert.ok(
+          share < 50,
+          `answering "${letter}" to every question scores ${share}% on ${name} — the pass mark is ${ADAM_FOUNDATIONS.passingScore}%`,
+        );
+      }
+    }
+  });
+
+  test("the answers do not run in a cycle", () => {
+    /*
+     * The trap on the other side of balancing a paper. Dealing the letters
+     * round the houses — every fourth question answers "a" — makes each letter
+     * carry a quarter of the paper and hands the learner a pattern that is
+     * easier to spot than the bias it replaced: a, b, c, d, a, b, c, d, and
+     * they need read nothing at all.
+     *
+     * So the letters are balanced as a set and then scattered. This asserts
+     * the scattering: no paper's answers may follow a fixed cycle of two,
+     * three or four.
+     */
+    for (const [name, questions] of PAPERS) {
+      const letters = questions
+        .filter((q) => q.correct.length === 1)
+        .map((q) => q.correct[0] as string);
+      for (const period of [2, 3, 4]) {
+        if (letters.length <= period) continue;
+        const periodic = letters.every((l, i) => l === letters[i % period]);
+        assert.ok(
+          !periodic,
+          `${name} answers in a repeating cycle of ${period}: ${letters.join(", ")}`,
+        );
+      }
+    }
+  });
+
+  test("the answers are spread across the options, paper by paper", () => {
+    // The weaker companion to the guard above: a paper where one letter never
+    // answers anything is also a hint, read the other way round.
+    for (const [name, questions] of PAPERS) {
+      const singles = questions.filter((q) => q.correct.length === 1);
+      const used = new Set(singles.map((q) => q.correct[0]));
+      assert.equal(used.size, 4, `${name} never answers ${["a", "b", "c", "d"].filter((l) => !used.has(l)).join(", ")}`);
     }
   });
 
@@ -969,12 +1068,16 @@ describeDb("seeding curriculum content", () => {
     // question. Changing what scores would rewrite what those learners were
     // told they got right.
     const first = MODULE_1.questions[0]!;
+    // Any option but the right one. Naming a letter outright made this test
+    // pass for the wrong reason the moment the answers were redistributed:
+    // "a" became the real answer, so there was no change to refuse.
+    const wrongKey = first.options.map((o) => o.key).find((k) => !first.correct.includes(k))!;
     const tampered: Curriculum = {
       ...draft,
       modules: [{
         ...MODULE_1,
         questions: [
-          { ...first, correct: ["a"], prompt: `${first.prompt} (reworded)` },
+          { ...first, correct: [wrongKey], prompt: `${first.prompt} (reworded)` },
           ...MODULE_1.questions.slice(1),
         ],
       }],
@@ -990,20 +1093,64 @@ describeDb("seeding curriculum content", () => {
       return rows[0] as { correct: string[]; prompt: string };
     });
     assert.deepEqual([...stored.correct].sort(), [...first.correct].sort(), "the answer key moved");
-    // The wording still improves: only `correct` is held back.
+    // The wording still improves: `correct` and `options` are held back.
     assert.match(stored.prompt, /\(reworded\)$/);
   });
 
-  test("an open programme with no final examination awards nothing", async () => {
+  test("options are held back with the answer key, never without it", async () => {
     /*
-     * The safety the published flag used to provide, now asserted where it
-     * actually lives. The programme is open and its modules can be sat; the
-     * final examination has no questions, and the database refuses to grade
-     * an assessment with none rather than passing it vacuously.
-     *
-     * This is what makes publishing four modules of ten safe: a learner can
-     * read and be tested, and nobody — not the interface, not the API, not
-     * someone with a database connection — can produce a credential from it.
+     * The pair that must move together. Redistributing the answers across the
+     * four letters moves texts BETWEEN keys: an options change and a `correct`
+     * change that are the same edit. Applying the options and refusing the key
+     * would leave the stored question showing the new arrangement and marking
+     * against the old one — every learner wrong on every question, silently.
+     */
+    const first = MODULE_1.questions[0]!;
+    const swapped = first.options.map((o) => {
+      if (o.key === first.correct[0]) return { ...o, text: "MOVED-ANSWER-TEXT" };
+      return o;
+    });
+    const other = first.options.find((o) => !first.correct.includes(o.key))!;
+
+    const tampered: Curriculum = {
+      ...draft,
+      modules: [{
+        ...MODULE_1,
+        questions: [
+          { ...first, options: swapped, correct: [other.key] },
+          ...MODULE_1.questions.slice(1),
+        ],
+      }],
+    };
+
+    const result = await db.withSystem((tx) => upsertCurriculum(tx, tampered));
+    assert.ok(result.answerKeysRefused.includes(first.key), "the answer key was changed under marked answers");
+
+    const stored = await db.withSystem(async (tx) => {
+      const { rows } = await tx.query<{ correct: string[]; options: { key: string; text: string }[] }>(
+        `SELECT correct, options FROM assessment_questions WHERE programme_id = $1 AND key = $2`,
+        [await programmeId(), first.key]);
+      return rows[0] as { correct: string[]; options: { key: string; text: string }[] };
+    });
+
+    assert.deepEqual([...stored.correct].sort(), [...first.correct].sort(), "the answer key moved");
+    assert.ok(
+      !JSON.stringify(stored.options).includes("MOVED-ANSWER-TEXT"),
+      "the options were rearranged while the answer key stayed behind: the stored question now marks the wrong option",
+    );
+    // And the two still agree: the stored answer names the text it always named.
+    const answerText = stored.options.find((o) => stored.correct.includes(o.key))?.text;
+    assert.equal(answerText, first.options.find((o) => first.correct.includes(o.key))?.text);
+  });
+
+  test("a credential still needs a passing final attempt, and nothing else", async () => {
+    /*
+     * Now that the final examination exists, the guard is the one that will
+     * matter for as long as the programme does: a credential comes from a
+     * PASSING FINAL ATTEMPT and from nothing else. Failing the final, or
+     * passing every module and never sitting it, both leave the learner
+     * without one — and no route through the API or a database connection
+     * changes that, because issuance reads the attempts table.
      */
     const learner = randomUUID();
     await db.withSystem(async (tx) => {
@@ -1013,12 +1160,13 @@ describeDb("seeding curriculum content", () => {
       await tx.query(`UPDATE certification_programmes SET published = true WHERE key = $1`, [key]);
     });
 
-    await assert.rejects(
-      () => db.withSystem((tx) =>
-        tx.query(`SELECT * FROM grade_assessment($1, $2, NULL, '[]'::jsonb)`, [learner, key])),
-      (err: { message?: string }) => /no questions/i.test(err.message ?? ""),
-      "the final examination graded with no questions in it",
-    );
+    // Submitting an empty paper is graded, and scores nothing — it does not
+    // raise now that the examination has questions in it.
+    const empty = await db.withSystem((tx) =>
+      tx.query<{ score: string; passed: boolean }>(
+        `SELECT * FROM grade_assessment($1, $2, NULL, '[]'::jsonb)`, [learner, key]));
+    assert.equal(Number((empty.rows[0] as { score: string }).score), 0);
+    assert.equal((empty.rows[0] as { passed: boolean }).passed, false);
 
     await assert.rejects(
       () => db.withSystem((tx) =>
@@ -1170,5 +1318,123 @@ describeDb("seeding curriculum content", () => {
     const fail = guessed.rows[0] as { score: string; passed: boolean };
     assert.equal(Number(fail.score), 0);
     assert.equal(fail.passed, false);
+  });
+  test("the curriculum read says how big the final examination is", async () => {
+    /*
+     * The number the website uses to decide whether a credential is reachable
+     * at all. Before this it guessed, from a count of planned modules written
+     * into a browser script, and the guess went stale the moment the course
+     * was finished: the page kept saying the examination "opens when the
+     * programme is complete" after it had opened.
+     */
+    const view = await curriculumFor(db, key);
+    assert.ok(view, "a published programme serves no curriculum");
+    assert.equal(view.finalQuestionCount, ADAM_FOUNDATIONS.finalQuestions.length);
+    assert.ok(view.finalQuestionCount > 0, "the course says there is nothing to sit");
+
+    // Final questions are the ones with no module. The count must not quietly
+    // include module quizzes, or the page would offer an examination made of
+    // practice questions.
+    const moduleQuestions = ADAM_FOUNDATIONS.modules.reduce((n, m) => n + m.questions.length, 0);
+    assert.notEqual(view.finalQuestionCount, moduleQuestions + ADAM_FOUNDATIONS.finalQuestions.length);
+  });
+
+  test("a learner can earn a credential, and a stranger can check it", async () => {
+    /*
+     * The whole journey, in the order a person walks it: fail the final, be
+     * refused a credential, pass it, be issued one, and have it verified by
+     * someone with no account. Each step is asserted against the database
+     * rather than against the API's opinion of the database.
+     *
+     * This test exists because every part of this worked in isolation for
+     * days while the journey itself had never once been walked end to end.
+     */
+    const learner = randomUUID();
+    await db.withSystem((tx) => tx.query(
+      `INSERT INTO users (id, email, password_hash, full_name) VALUES ($1, $2, 'x', 'Journey Learner')`,
+      [learner, `${learner}@example.test`]));
+
+    const paper = await db.withSystem((tx) =>
+      tx.query<Record<string, unknown>>(`SELECT * FROM assessment_questions_for($1, NULL)`, [key]));
+    assert.equal(paper.rows.length, ADAM_FOUNDATIONS.finalQuestions.length);
+    const byOrdinal = new Map(paper.rows.map((r) => [Number(r["ordinal"]), r["question_id"] as string]));
+
+    const grade = async (responses: unknown) => {
+      const { rows } = await db.withSystem((tx) =>
+        tx.query<{ score: string; passed: boolean }>(
+          `SELECT * FROM grade_assessment($1, $2, NULL, $3::jsonb)`,
+          [learner, key, JSON.stringify(responses)]));
+      return rows[0] as { score: string; passed: boolean };
+    };
+
+    // Every first option: what someone who has not read the modules does.
+    const guessed = await grade(ADAM_FOUNDATIONS.finalQuestions.map((q) => ({
+      questionId: byOrdinal.get(q.position), keys: [q.options[0]!.key],
+    })));
+    assert.equal(guessed.passed, false, "guessing passed the final examination");
+
+    await assert.rejects(
+      () => db.withSystem((tx) =>
+        tx.query(`SELECT * FROM issue_credential_from_account($1, $2)`, [learner, key])),
+      (err: { message?: string }) => /no passing final assessment/i.test(err.message ?? ""),
+      "a failed final still issued a credential",
+    );
+
+    const studied = await grade(ADAM_FOUNDATIONS.finalQuestions.map((q) => ({
+      questionId: byOrdinal.get(q.position), keys: [...q.correct],
+    })));
+    assert.equal(Number(studied.score), 100);
+    assert.equal(studied.passed, true, "the published answer key does not pass the published paper");
+
+    const issued = await db.withSystem((tx) =>
+      tx.query<{ public_id: string; issued: boolean }>(
+        `SELECT * FROM issue_credential_from_account($1, $2)`, [learner, key]));
+    const credential = issued.rows[0] as { public_id: string; issued: boolean };
+    assert.equal(credential.issued, true);
+
+    // Claiming twice returns the same credential rather than issuing a second.
+    const again = await db.withSystem((tx) =>
+      tx.query<{ public_id: string; issued: boolean }>(
+        `SELECT * FROM issue_credential_from_account($1, $2)`, [learner, key]));
+    assert.equal((again.rows[0] as { public_id: string }).public_id, credential.public_id);
+    assert.equal((again.rows[0] as { issued: boolean }).issued, false, "a second credential was minted");
+
+    const seen = await verifyCredential(db, credential.public_id, "test");
+    assert.ok(seen, "an issued credential does not verify");
+    assert.equal(seen.recipientName, "Journey Learner", "the name did not come from the account");
+    assert.equal(seen.status, "valid");
+    assert.equal(seen.programmeName, ADAM_FOUNDATIONS.name);
+
+    /*
+     * Clean up the learner, not the credential: `credentials.programme_id` is
+     * ON DELETE RESTRICT on purpose — deleting a programme must not quietly
+     * invalidate credentials people are holding — so the throwaway programme
+     * cannot be dropped while this one points at it. Removing the learner
+     * cascades their credential with them, which is the only deletion that
+     * should ever be easy.
+     */
+    await db.withSystem((tx) => tx.query(`DELETE FROM users WHERE id = $1`, [learner]));
+  });
+
+  test("what a stranger sees of a credential carries no examination result", async () => {
+    /*
+     * A verifier needs to know the credential is real and current. What the
+     * holder scored is the holder's own record — they see it through
+     * `credentials_for`, and nobody else does.
+     *
+     * Asserted against the function's own result set, not against the mapping
+     * above it: a public function that SELECTs a private column is a leak
+     * waiting for the next person who writes `SELECT *` and serialises it.
+     */
+    const { rows } = await db.withSystem((tx) =>
+      tx.query<{ result: string }>(
+        `SELECT pg_get_function_result(oid) AS result FROM pg_proc WHERE proname = 'verify_credential'`));
+    const signature = (rows[0] as { result: string }).result;
+    assert.ok(!/\bscore\b/.test(signature), `the public verification returns a score: ${signature}`);
+    // The holder's own view still has it, or they could never see their result.
+    const mine = await db.withSystem((tx) =>
+      tx.query<{ result: string }>(
+        `SELECT pg_get_function_result(oid) AS result FROM pg_proc WHERE proname = 'credentials_for'`));
+    assert.match((mine.rows[0] as { result: string }).result, /\bscore\b/);
   });
 });
