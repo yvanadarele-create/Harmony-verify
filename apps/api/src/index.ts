@@ -48,7 +48,17 @@ async function main(): Promise<void> {
         callbackUrl: config.billing.callbackUrl,
       })
     : null;
-  if (payments === null) {
+  if (payments === null && config.billing.misspelledKeyNames.length > 0) {
+    // An error, not a warning. Somebody has gone to the trouble of putting a
+    // Paystack key on this deployment and it is doing nothing, which is the
+    // one state where "billing is off" is certainly not what was intended.
+    log.error("billing: a Paystack key is set under a name this service does not read", {
+      found: config.billing.misspelledKeyNames.join(", "),
+      expected: "PAYSTACK_SECRET_KEY",
+      effect: "checkout answers 501 exactly as if no key had been set at all",
+      fix: "rename the variable; the value does not need to change",
+    });
+  } else if (payments === null) {
     log.info("billing: no payment provider configured", {
       effect: "checkout answers 501; the catalogue still reports prices",
     });

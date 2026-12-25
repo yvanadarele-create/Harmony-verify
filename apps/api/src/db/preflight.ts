@@ -377,6 +377,34 @@ export async function runPreflight(deps: { db: Db; config: Config }): Promise<Pr
     remedy: "A limit of zero blocks everything; no limit bills everything. Set a real one.",
   });
 
+  /*
+   * Billing is either off or on, and never accidentally off.
+   *
+   * A deployment with no Paystack key is a legitimate, supported state: the
+   * catalogue still reports prices and checkout answers 501. What is not
+   * legitimate is a key that is present but named something this service does
+   * not read — the deployment then looks exactly like the supported state, and
+   * the person who set the key has no way to tell the difference. That is a
+   * blocker rather than a warning: somebody intended to take payment and this
+   * deployment silently will not.
+   */
+  add({
+    id: "config.billing-key-name",
+    title: "No Paystack key is set under a name this service does not read",
+    severity: "blocker",
+    passed: config.billing.misspelledKeyNames.length === 0,
+    detail: config.billing.misspelledKeyNames.length === 0
+      ? config.billing.enabled
+        ? "Billing is configured."
+        : "Billing is off, and nothing suggests it was meant to be on."
+      : `${config.billing.misspelledKeyNames.join(", ")} is set; this service reads ` +
+        `PAYSTACK_SECRET_KEY. Checkout is answering 501 as though no key existed.`,
+    remedy:
+      "Rename the variable to PAYSTACK_SECRET_KEY. The value does not change. The spelling is " +
+      "not accepted as an alias on purpose: two names that both authorise charges would leave " +
+      "nobody able to say which one is in force.",
+  });
+
   add({
     id: "config.retention",
     title: "Retention is configured and the sweep is enabled",
