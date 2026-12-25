@@ -284,11 +284,17 @@ describe("a deployment with no provider key of its own", () => {
     assert.equal(deps.provider, null);
   });
 
-  test("a job with no provider anywhere fails permanently rather than retrying", () => {
-    // Permanent because the cause is configuration, which will not change by
-    // trying again; three attempts would only delay telling the customer.
+  test("the no-provider error says what to do about it", () => {
+    /*
+     * This test used to assert `err.permanent === true` — a property the
+     * class declared and NOTHING read. It passed while production retried
+     * the job three times and told the customer "our team has the details".
+     * A flag nobody reads is not a guard, and a test that reads it is not a
+     * test. What the worker does with this error is asserted against a real
+     * database in provider-credentials.test.ts; what is asserted here is only
+     * the message, which is this file's subject.
+     */
     const err = new NoProviderForOrganization();
-    assert.equal(err.permanent, true);
     assert.match(err.message, /Add your own provider key in the workspace/);
   });
 });

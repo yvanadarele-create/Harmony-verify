@@ -261,7 +261,6 @@ export class SpendLimitExceeded extends Error {
  * stored none. Permanent until configuration changes, so retrying is waste.
  */
 export class NoProviderForOrganization extends Error {
-  readonly permanent = true;
   constructor() {
     super(
       "No model provider is configured. Add your own provider key in the workspace, " +
@@ -562,6 +561,11 @@ async function handleFailure(
   const permanent =
     err instanceof AgentInputInvalid ||
     err instanceof CostCeilingExceeded ||
+    // No provider at all. The class declared `permanent = true` and nothing
+    // read it, so the job was retried three times for a fact that cannot
+    // change between attempts: a flag nobody reads looks exactly like a
+    // guard until you watch the log.
+    err instanceof NoProviderForOrganization ||
     // The rate will still be missing next time; retrying an unpriced model is
     // how a small misconfiguration becomes a large bill.
     err instanceof ModelRateUnknown ||
@@ -616,6 +620,20 @@ function customerFacing(err: unknown, message: string): string {
   if (err instanceof AgentInputInvalid) return message;
   if (err instanceof CostCeilingExceeded) return message;
   if (err instanceof SpendLimitExceeded) return message;
+  if (err instanceof NoProviderForOrganization) {
+    /*
+     * The one failure in this list the customer can fix in a minute, and it
+     * used to fall through to "our team has the details" — which is true, and
+     * useless: our team's detail is that THEY have not added a key. A message
+     * that hides the one actionable fact is worse than no message, because it
+     * sends someone to support for something no one else can do for them.
+     */
+    return (
+      "No model provider is configured for your organization, so nothing was scored. " +
+      "Add a model provider key under Workspace → Model provider, then resubmit this " +
+      "evaluation. Nothing was charged."
+    );
+  }
   if (err instanceof CredentialUnusable) {
     return (
       "The model-provider key stored for your organization could not be used, so nothing was " +

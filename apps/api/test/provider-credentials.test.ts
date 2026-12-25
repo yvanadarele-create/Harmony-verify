@@ -201,6 +201,67 @@ describeDb("Bring your own key", () => {
     }
   });
 
+  /**
+   * What a customer with no key actually gets.
+   *
+   * Found by submitting a real evaluation to production with an API key and
+   * reading the log: the job was retried three times for a configuration fact
+   * that cannot change between attempts, and the customer was then told "the
+   * evaluation could not be completed, our team has the details" — hiding the
+   * one thing only they can do.
+   */
+  test("with no provider anywhere, the customer is told to add a key, once", async () => {
+    const { cookie, organizationId } = await register();
+    const created = await fetch(`${base}/v1/evaluations`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify(EXAMPLE),
+    });
+    const createdBody = (await created.json()) as any;
+    assert.equal(created.status, 202, JSON.stringify(createdBody));
+    const evaluationId = createdBody.data.evaluation.id as string;
+
+    // No platform provider, and this organization stored no key of its own.
+    const handle = createWorker({
+      db,
+      config: { ...config, worker: { ...config.worker, enabled: false, pollIntervalMs: 10 } },
+      log: silentLogger,
+      provider: null,
+    });
+
+    let evaluation: { status: string; failureReason: string | null } = { status: "queued", failureReason: null };
+    try {
+      for (let i = 0; i < 100 && (evaluation.status === "queued" || evaluation.status === "running"); i += 1) {
+        await new Promise((r) => setTimeout(r, 50));
+        const res = await fetch(`${base}/v1/evaluations/${evaluationId}`, { headers: { cookie } });
+        evaluation = ((await res.json()) as any).data.evaluation;
+      }
+    } finally {
+      await handle.stop();
+    }
+
+    assert.equal(evaluation.status, "failed");
+    const reason = evaluation.failureReason ?? "";
+    assert.match(reason, /no model provider is configured/i, `the customer was told: ${reason}`);
+    assert.match(reason, /Model provider/, "the message does not say where to add the key");
+    assert.match(reason, /nothing was charged/i, "the message does not say whether they paid for it");
+
+    // Once, not three times. A job retried for a configuration fact burns
+    // three attempts and three log lines to say what one says.
+    // Read inside the organization: these tables are under FORCE row-level
+    // security, so a system-scoped read sees nothing and would report -1.
+    const job = await db.withOrg(organizationId, async (tx) => {
+      const { rows } = await tx.query<{ attempts: number; state: string }>(
+        `SELECT attempts, state FROM evaluation_jobs WHERE evaluation_request_id = $1`,
+        [evaluationId],
+      );
+      return rows[0] as { attempts: number; state: string } | undefined;
+    });
+    assert.ok(job, "no job row for this evaluation");
+    assert.equal(job.state, "dead");
+    assert.equal(job.attempts, 1, "the job was retried for a fact that cannot change between attempts");
+  });
+
   /* --- the promise the product makes ------------------------------------ */
 
   test("a key can be stored and is summarised, not echoed", async () => {
