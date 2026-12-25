@@ -27,7 +27,26 @@ export function createOpenAiProvider(opts: {
         body: {
           model: opts.model,
           max_completion_tokens: req.maxOutputTokens,
-          response_format: { type: "json_object" },
+          /*
+           * The schema the reply must satisfy, handed to the vendor rather
+           * than only described in the prompt.
+           *
+           * Why: the first real evaluation this deployment ever ran came back
+           * with five of nine agents unmeasured, every one of them because
+           * `findings[].summary` was not a string. The agents had always
+           * declared a JSON Schema; this adapter asked for "some JSON object"
+           * and left the shape to the prompt. A model free to choose the
+           * shape eventually chooses a different one, and the evaluation then
+           * reports nothing — correctly, and uselessly.
+           *
+           * We still validate the reply ourselves afterwards. A vendor's
+           * guarantee is a convenience; the check that decides whether a
+           * dimension was measured stays ours.
+           */
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: req.schemaName, schema: req.schema, strict: true },
+          },
           messages: [
             {
               role: "system",
