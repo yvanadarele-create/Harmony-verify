@@ -216,6 +216,17 @@ export interface Config {
      */
     adamRequiresEntitlement: boolean;
     /**
+     * Whether an evaluation spends a paid allowance.
+     *
+     * The counterpart of the flag above, and off for the same reason: an
+     * organization already running evaluations must not start getting 402s
+     * because a payment provider appeared in the environment. When on, a
+     * submission with no allowance left is refused with a 402 and nothing is
+     * created — which is what makes "fifty evaluations" a quantity rather than
+     * a decoration on a catalogue row.
+     */
+    evaluationRequiresEntitlement: boolean;
+    /**
      * Variables that look like a Paystack secret key under a name this service
      * does not read. Empty in a correctly configured deployment.
      *
@@ -332,6 +343,7 @@ export function loadConfig(): Config {
         callbackUrl: process.env["PAYSTACK_CALLBACK_URL"] || null,
         checkoutTtlMinutes: int("CHECKOUT_TTL_MINUTES", 60),
         adamRequiresEntitlement: bool("ADAM_REQUIRES_ENTITLEMENT", false),
+        evaluationRequiresEntitlement: bool("EVALUATION_REQUIRES_ENTITLEMENT", false),
         misspelledKeyNames: nearMiss,
       };
     })(),

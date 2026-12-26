@@ -146,7 +146,9 @@ export function shapeProduct(p: ProductRow): Record<string, unknown> {
           includedUnits: p.includedUnits,
           unit: p.usageUnit,
           // Configured, and not yet chargeable. `overage_cents_per_unit` is
-          // stored on three products and is read by NOTHING that bills: when
+          // stored on the monthly evaluation plan — migration 038 cleared it
+          // from the two agent top-ups, whose descriptions promise a hard
+          // stop — and is read by NOTHING that bills: when
           // an allowance runs out the customer is refused with a 402, not
           // charged the overage rate. Advertising "overage available" would
           // be a promise about money that the service cannot keep, so the

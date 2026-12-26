@@ -492,11 +492,27 @@ describeDb("Adam API against PostgreSQL", () => {
   /* --- money ----------------------------------------------------------- */
 
   describe("pricing", () => {
-    test("the recorded price is the configured one, and nothing is marked paid", async () => {
+    /**
+     * The price on the row is the CATALOGUE's price, not configuration's.
+     *
+     * This test used to compare it against `config.adam.basicPriceCents`, and
+     * passed only because the two numbers happened to agree. They stopped
+     * agreeing the moment the catalogue was repriced in francs, which is
+     * exactly the drift worth catching: the figure recorded on a verification
+     * has to be the figure a checkout for that product would charge.
+     * Configuration is only the fallback for a missing catalogue row.
+     */
+    test("the recorded price is the catalogue's price, and nothing is marked paid", async () => {
       const { cookie } = await register();
       const res = await upload(cookie, GENERATED);
       const price = res.body.data.verification.price;
-      assert.equal(price.cents, config.adam.basicPriceCents);
+
+      const listed = await owner.withSystem((tx) =>
+        tx.query<{ amount_cents: number }>(
+          `SELECT amount_cents FROM billing_products WHERE product_key = 'adam.image'`,
+        ));
+      assert.equal(listed.rows.length, 1, "the catalogue must price what Adam charges for");
+      assert.equal(price.cents, listed.rows[0]?.amount_cents);
       assert.equal(price.tier, "basic");
       assert.equal(price.paymentState, "not-collected");
     });

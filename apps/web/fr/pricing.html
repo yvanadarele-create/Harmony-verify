@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
 <title>Pricing — Harmony Verify and Adam</title>
-<meta name="description" content="Harmony Verify is priced per case — model it with the live calculator. Adam is a plan: $10 images and statements, $15 adds video, $25 adds audio.">
+<meta name="description" content="Every price in CFA francs: one evaluation 30,000 XOF, a pilot of fifty at 18,000 each, 300 a month at 5,000 each. Adam is charged per file.">
 <link rel="canonical" href="https://harmonyverify.org/fr/pricing">
 <link rel="alternate" hreflang="en" href="https://harmonyverify.org/pricing">
 <link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/pricing">
@@ -61,10 +61,10 @@
   "mainEntity": [
     {
       "@type": "Question",
-      "name": "How is clinical verification priced?",
+      "name": "What does an evaluation cost?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Per case, from three inputs: the specialty, how complex the case is, and how much harm a wrong answer could cause. A low-risk general medicine note and a high-risk oncology recommendation are not the same piece of clinical work, so they are not priced the same way. Batches earn a ten per cent volume discount."
+        "text": "One evaluation is 30,000 XOF. A pilot of fifty is 900,000 XOF, which is 18,000 each. Three hundred a month is 1,500,000 XOF, which is 5,000 each. Expert human review by a licensed clinician is a separate, quoted service, priced per case from the specialty, the complexity and the clinical risk, and arranged in writing rather than bought from the site."
       }
     },
     {
@@ -72,7 +72,7 @@
       "name": "What does Adam cost?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Adam has four plans. $10 a month covers image and statement verification. $15 a month adds video. $25 a month adds audio, so all four categories are included. Enterprise is priced on agreement for organisations verifying potentially misleading or manipulated content at volume. Each plan will include a fixed monthly number of verifications; that number is not yet set."
+        "text": "Adam is charged per file verified, not per month: 6,000 XOF for an image, 9,000 XOF for a video, 15,000 XOF for an audio recording. A file Adam cannot open is recorded and charged nothing, because no check ran. Enterprise is priced on agreement for organisations verifying potentially misleading or manipulated content at volume. The statement checker is not for sale while the model that would answer it is not connected."
       }
     },
     {
@@ -80,7 +80,7 @@
       "name": "Can we start small?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. A single case has no minimum beyond its own price. Most design partners start by routing twenty real outputs and reading what comes back."
+        "text": "Yes. One evaluation has no minimum beyond its own price, and there is no seat licence and no platform fee. A pilot of fifty exists for the point at which one is no longer enough to say anything defensible about a system."
       }
     },
     {
@@ -96,7 +96,7 @@
       "name": "How are payments handled?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Each accepted quotation generates its own payment page for that exact amount. Card details are handled by our payment provider and never touch our servers."
+        "text": "Everything with a list price is bought from the site: a checkout is opened for that exact product and quantity, the price comes from the catalogue rather than from the page, and card details are handled by our payment provider and never touch our servers. Expert review is quoted and arranged in writing, and is not yet a self-serve purchase."
       }
     },
     {
@@ -157,18 +157,131 @@
   <section class="page-head field">
     <div class="wrap">
       <p class="crumbs"><a href="index.html">Home</a> <span aria-hidden="true">/</span> Pricing</p>
-      <h1>Two products, two ways of paying.</h1>
+      <h1>Every price is on this page.</h1>
       <p class="lede">
-        <b>Harmony Verify</b> has no price list. Clinical verification is priced per case, because a
-        low-risk general medicine note and a high-risk oncology recommendation are not the same piece
-        of work — the specialty, the complexity and the clinical risk set the number, and the
-        calculator below runs the same engine that writes the invoice.
+        <b>Harmony Verify</b> evaluates clinical AI output against the seven-dimension rubric and
+        returns a report per evaluation. It is sold three ways — one evaluation, a pilot of fifty,
+        or three hundred a month — and the price per evaluation falls as the commitment rises.
       </p>
       <p class="lede">
-        <b>Adam</b> is a plan. Four of them, and the price is on the page.
+        <b>Adam</b> is charged per file verified, not per month. <b>Agent API access</b> is prepaid
+        calls, scoped to a key, with the balance as the ceiling.
+      </p>
+      <p class="lede">
+        <b>Expert human review</b> — a licensed clinician reading the case and signing the record —
+        is quoted per case by the calculator further down. No expert review has been delivered to a
+        customer yet, so that figure is an indicative quotation for work arranged in writing, not a
+        price you can pay today.
       </p>
       <p class="form-note">
-        <a href="#adam-plans">Skip to Adam's plans</a>
+        <a href="#evaluations">Evaluation prices</a> ·
+        <a href="#adam-plans">Adam</a> ·
+        <a href="#simulator">The expert-review calculator</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- Harmony Verify evaluations -->
+  <section class="section field" id="evaluations">
+    <div class="wrap">
+      <div class="section-head" data-reveal="0">
+        <p class="eyebrow">Harmony Verify</p>
+        <h2>Three ways to buy an evaluation.</h2>
+        <p>
+          One evaluation is the full agent panel reading one clinical output against the rubric and
+          returning a report: a score per dimension, the findings behind it, and an explicit list of
+          what could not be measured and why. The price per evaluation falls as the commitment
+          rises.
+        </p>
+      </div>
+
+      <div class="tiers" data-reveal="1">
+        <article class="tier">
+          <h3>One evaluation</h3>
+          <p>
+            For a first look: one real output, scored and reported, with nothing to commit to
+            afterwards.
+          </p>
+          <p class="tier-price">
+            <b>30,000 XOF</b>
+            <span>per evaluation</span>
+          </p>
+          <ul class="tier-list">
+            <li>The full agent panel, not a sample of it</li>
+            <li>A report per evaluation, with the findings and their locators</li>
+            <li>Every dimension that could not be measured is named, with the reason</li>
+            <li>The audit record of what ran, and on which model</li>
+          </ul>
+          <a class="btn btn--ghost" href="buy.html">Buy one</a>
+        </article>
+
+        <article class="tier">
+          <h3>Pilot</h3>
+          <p>
+            Fifty of your real outputs — enough of a system's actual behaviour to say something
+            defensible about it rather than something anecdotal.
+          </p>
+          <p class="tier-price">
+            <b>900,000 XOF</b>
+            <span>50 evaluations · 18,000 each</span>
+          </p>
+          <ul class="tier-list">
+            <li>The fifty do not expire — use them when your own release schedule allows</li>
+            <li>A report per evaluation, and the panel's reasoning behind each score</li>
+            <li>Submitted through the workspace or the API</li>
+            <li>Forty per cent less per evaluation than buying them one at a time</li>
+          </ul>
+          <a class="btn btn--ghost" href="buy.html">Buy the pilot</a>
+        </article>
+
+        <article class="tier">
+          <h3>Monthly plan</h3>
+          <p>
+            Three hundred evaluations a month, for a team putting clinical AI output in front of
+            people continuously.
+          </p>
+          <p class="tier-price">
+            <b>1,500,000 XOF</b>
+            <span>300 a month · 5,000 each</span>
+          </p>
+          <ul class="tier-list">
+            <li>Three hundred evaluations, through the API or the workspace</li>
+            <li>One charge for one month — nothing renews itself, so you are never charged twice
+              without asking</li>
+            <li>The same report and the same audit record as a single evaluation</li>
+            <li>A sixth of the price per evaluation of buying them one at a time</li>
+          </ul>
+          <a class="btn btn--ghost" href="buy.html">Buy a month</a>
+        </article>
+
+        <article class="tier">
+          <h3>Enterprise</h3>
+          <p>
+            For volume, agreed terms, and the retention and jurisdiction questions that procurement
+            asks in writing.
+          </p>
+          <p class="tier-price">
+            <b>Custom</b>
+            <span>talk to us</span>
+          </p>
+          <ul class="tier-list">
+            <li>Agreed volume and agreed turnaround</li>
+            <li>API access with credentials scoped to named agents</li>
+            <li>Retention and jurisdiction terms in writing</li>
+            <li>A named contact rather than a queue</li>
+          </ul>
+          <a class="btn btn--ghost" href="contact.html" data-book-demo>Talk to us</a>
+        </article>
+      </div>
+
+      <p class="form-note grid-note" data-reveal="2">
+        <b>What the price is set against.</b> At a quarter of an hour per output — an assumption,
+        stated so you can argue with it — three hundred clinical outputs reviewed by a clinician is
+        seventy-five hours of their time. The monthly plan is a fraction of that, and that is the
+        comparison it is priced against. It is not priced from what the compute costs — that
+        figure is a fraction of a cent per evaluation and pricing from it would produce a number
+        nobody could charge for serious work. Prices are in CFA francs because that is what the
+        payment account collects. Buying requires an account, which takes a minute to create.
       </p>
     </div>
   </section>
@@ -177,11 +290,14 @@
   <section class="section section--mid section--line" id="simulator">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Live calculation</p>
+        <p class="eyebrow">Expert review · indicative</p>
         <h2>Model your own case mix.</h2>
         <p>
-          These are not indicative figures. The calculator runs the same pricing engine that
-          produces your invoice, so what it quotes here is what you would be charged.
+          This prices <b>expert human review</b>, which is arranged in writing. The figures come
+          from the quotation engine and are shown in US dollars; the payment account collects CFA
+          francs, and no expert review has been invoiced yet, so treat a number here as the basis
+          of a conversation rather than a charge. Everything that <i>can</i> be paid for today is
+          priced in francs above.
         </p>
       </div>
 
@@ -289,7 +405,7 @@
           <ul class="checklist">
             <li>No seat licences and no platform minimum for per-case work</li>
             <li>No charge for cases we cannot staff — you are told, not billed</li>
-            <li>Every invoice reconstructs line by line from the same engine</li>
+            <li>Every quotation reconstructs line by line from the same engine</li>
             <li>Prices quoted before you commit, never after the work is done</li>
           </ul>
         </div>
@@ -311,8 +427,9 @@
                   Turnaround target quoted alongside the price.
                 </p>
                 <p>
-                  <ins>Accepted quotes create their own payment page. Prices are computed per
-                  submission, so there is no stale link to pay yesterday's rate.</ins>
+                  <ins>Quotations are computed per submission rather than read from a list, so a
+                  number is never yesterday's rate. Turning an accepted quotation into a payment
+                  is arranged with us: expert review is not yet a self-serve purchase.</ins>
                 </p>
               </div>
             </div>
@@ -327,71 +444,71 @@
     <div class="wrap">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Adam</p>
-        <h2>Four plans, and the price is on the page.</h2>
+        <h2>Per verification, not per month.</h2>
         <p>
-          Adam reads four kinds of content — images, written statements, video and audio — and
-          reports what the evidence supports, including when it supports nothing. Each plan adds a
-          category to the one before it. Every plan returns the same kind of answer: named signals,
-          where in the file each was found, and an explicit list of what was not checked.
+          Adam reads what a file declares and measures its structure, then reports the signals it
+          found, where in the file each one was read, and what it did not check. You pay for each
+          file you check. Nothing recurs, and a file Adam cannot open is recorded and charged
+          nothing, because no check ran.
         </p>
       </div>
 
       <div class="tiers" data-reveal="1">
         <article class="tier">
-          <h3>Images and statements</h3>
+          <h3>Image</h3>
           <p>
-            For photographs and written claims — the two categories most people actually need
-            checked.
+            For photographs: the two questions most people actually need answered about a picture
+            are where it came from and whether anything says it was generated.
           </p>
           <p class="tier-price">
-            <b>$10</b>
-            <span>per month</span>
+            <b>6,000 XOF</b>
+            <span>per image</span>
           </p>
           <ul class="tier-list">
-            <li>Image verification: provenance, C2PA, declared generators, container evidence</li>
-            <li>Statement verification: the cited source fetched, assessed and reported on</li>
+            <li>Provenance, C2PA, declared generators, container evidence</li>
             <li>Every signal carries the locator it was read from</li>
             <li>Every answer lists what Adam did not check, and why</li>
+            <li>No pixel classifier runs, and the report says so rather than implying one did</li>
           </ul>
-          <a class="btn btn--ghost" href="contact.html">Ask about this plan</a>
+          <a class="btn btn--ghost" href="buy.html">Buy a verification</a>
         </article>
 
         <article class="tier">
-          <h3>Adds video</h3>
+          <h3>Vidéo</h3>
           <p>
-            Everything above, plus moving pictures: the container, its streams and any audio track
-            inside it.
+            Moving pictures: the container, its streams and any audio track inside it, measured the
+            same way and reported with the same limits.
           </p>
           <p class="tier-price">
-            <b>$15</b>
-            <span>per month</span>
+            <b>9,000 XOF</b>
+            <span>per video</span>
           </p>
           <ul class="tier-list">
-            <li>Everything in the $10 plan</li>
-            <li>Video verification: declared generators, provenance markers, stream inconsistencies</li>
+            <li>Declared generators, provenance markers, stream inconsistencies</li>
             <li>A missing audio track is reported as a weak signal, with its confounders named</li>
             <li>Any audio inside the video is measured too</li>
+            <li>No frame classifier runs</li>
           </ul>
-          <a class="btn btn--ghost" href="contact.html">Ask about this plan</a>
+          <a class="btn btn--ghost" href="buy.html">Buy a verification</a>
         </article>
 
         <article class="tier">
-          <h3>Everything Adam reads</h3>
+          <h3>Audio</h3>
           <p>
-            All four categories. For newsrooms, investigators and anyone whose work depends on
-            knowing what a recording is.
+            For recordings, where the question is usually whether a voice was synthesised — and
+            where the honest answer is narrower than most tools admit.
           </p>
           <p class="tier-price">
-            <b>$25</b>
-            <span>per month</span>
+            <b>15,000 XOF</b>
+            <span>per recording</span>
           </p>
           <ul class="tier-list">
-            <li>Everything in the $15 plan</li>
-            <li>Audio verification: spectral ceiling, noise floor, synthesis-shaped containers</li>
+            <li>Spectral ceiling, noise floor, synthesis-shaped sample rates, declared generators</li>
             <li>Adam does not claim to identify a speaker, and says so in every audio result</li>
-            <li>Priority support</li>
+            <li>No trained anti-spoofing model runs</li>
+            <li>The same locators and the same list of what was not checked</li>
           </ul>
-          <a class="btn btn--ghost" href="contact.html">Ask about this plan</a>
+          <a class="btn btn--ghost" href="buy.html">Buy a verification</a>
         </article>
 
         <article class="tier">
@@ -405,7 +522,7 @@
             <span>talk to us</span>
           </p>
           <ul class="tier-list">
-            <li>All four categories, at agreed volume</li>
+            <li>All categories Adam reads, at agreed volume</li>
             <li>API access with scoped credentials</li>
             <li>Retention and jurisdiction terms in writing</li>
             <li>A named contact rather than a queue</li>
@@ -415,12 +532,13 @@
       </div>
 
       <p class="form-note grid-note" data-reveal="2">
-        <b>Two things these cards do not yet say, because the answers are not decided.</b>
-        Each plan will include a fixed number of verifications per month; that number is not set,
-        and a figure invented here would be the first thing a customer quoted back. And subscription
-        billing is not built — the platform's payment code prices Harmony Verify cases, not Adam
-        plans — so a plan is arranged by writing to us rather than by clicking a button that does
-        nothing.
+        <b>Two things these cards deliberately do not offer.</b>
+        There is no monthly Adam plan: these were monthly tiers until the pricing was set against
+        what a verification is worth rather than what it costs to run, and a plan whose included
+        volume had never been decided was a figure waiting to be quoted back at us. And the
+        statement checker, which fetches a cited source and reports on it, is not for sale — the
+        catalogue refuses to sell a modality whose model is not connected, so it is not on the buy
+        page either. Prices are in CFA francs because that is what the payment account collects.
       </p>
     </div>
   </section>

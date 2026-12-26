@@ -539,34 +539,36 @@
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Precios</p>
-        <h2>Four plans, stacked by what they read.</h2>
+        <h2>Per file, not per month.</h2>
       </div>
       <p class="lede">
-        Each plan adds a content category to the one below it. The full list, with what is in each,
-        is on the pricing page.
+        You pay for each file you check, and nothing recurs. The full list, with what is in each
+        category, is on the pricing page.
       </p>
 
       <ul class="checklist" data-reveal="0">
-        <li><b>$10 a month</b> — images and written statements</li>
-        <li><b>$15 a month</b> — adds video</li>
-        <li><b>$25 a month</b> — adds audio, so all four categories</li>
+        <li><b>6,000 XOF</b> — one image</li>
+        <li><b>9,000 XOF</b> — one video, including any audio track inside it</li>
+        <li><b>15,000 XOF</b> — one audio recording</li>
         <li><b>Enterprise</b> — priced on agreement, for organisations verifying potentially
           misleading or manipulated content at volume</li>
       </ul>
 
       <div class="callout callout--adam" data-reveal="0">
-        <p class="callout-head">Why a flat monthly price works here</p>
+        <p class="callout-head">Why it is priced per file</p>
         <p>
           Adam calls no paid detection API. Every signal it reports is measured locally with ffmpeg
           and ffprobe, or read out of the file&#39;s own metadata, so there is no per-analysis vendor
-          bill that a video has to be priced against. A video costs more compute than an image; it
-          does not cost more money to a third party.
+          bill behind the number. The price is set against what knowing the answer is worth to the
+          person asking, not against what the check costs to run — and a file you never submit
+          costs nothing, which a monthly plan cannot say.
         </p>
         <p>
-          <strong>Two things not yet settled.</strong> Each plan will include a fixed number of
-          verifications a month, and that number is not decided — it is not written here, because a
-          figure invented to fill a gap is the first thing a customer quotes back at you.
-          Subscription billing is also not built, so a plan is arranged by writing to us.
+          <strong>Two things this does not include.</strong> A file Adam cannot open is recorded
+          and charged nothing, because no check ran — an invoice for &ldquo;we could not read
+          this&rdquo; is where billing starts being dishonest. And the statement checker, which
+          fetches a cited source and reports on it, is not for sale: the catalogue refuses to sell
+          a modality whose model is not connected.
         </p>
       </div>
 

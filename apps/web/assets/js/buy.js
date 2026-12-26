@@ -57,7 +57,48 @@
 
   /* --- the catalogue ----------------------------------------------------- */
 
-  function renderCatalogue(data) {
+  /**
+   * Where the calls a customer buys actually land.
+   *
+   * An allowance is either the organization's — any key in it spends from the
+   * same balance — or one key's, and `consume_entitlement` enforces the
+   * difference in the database: a key-scoped allowance is spendable by that
+   * key and nothing else. Agent access is sold per agent, so the page has to
+   * offer that choice; without it every top-up was organization-wide and the
+   * per-agent model existed only in the API.
+   *
+   * A key carries the agents it may run (`agentScope`), so choosing a key is
+   * how a customer says "these calls are for this agent".
+   */
+  function keyChooser(product, keys) {
+    if (product.service !== "agent-services" || !keys || keys.length === 0) return "";
+    var id = "key-" + product.productKey;
+    var options = ['<option value="">The whole organization — any key can spend it</option>'];
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var scope = k.agentScope && k.agentScope.length
+        ? k.agentScope.join(", ")
+        : "every agent";
+      options.push(
+        '<option value="' + esc(k.id) + '">' +
+          esc(k.name) + " (" + esc(k.prefix) + ") — " + esc(scope) +
+        "</option>",
+      );
+    }
+    return '<div style="margin-top:14px">' +
+      '<label class="muted" for="' + esc(id) + '" style="font-size:.9rem;display:block;margin-bottom:.3rem">' +
+        "Put these calls on" +
+      "</label>" +
+      '<select id="' + esc(id) + '" style="padding:.4rem .6rem;max-width:100%">' +
+        options.join("") +
+      "</select>" +
+      '<p class="form-note" style="margin-top:.5rem">Choosing a key ties the calls to that key ' +
+        "alone, which is how one agent gets its own balance. You create keys, and choose which " +
+        'agents each one may run, in the <a href="/workspace.html">workspace</a>.</p>' +
+      "</div>";
+  }
+
+  function renderCatalogue(data, keys) {
     var products = data.products || [];
     var payable = data.paymentCollection === "active";
 
@@ -80,6 +121,16 @@
         ? esc(limits.includedUnits) + " " + esc(limits.unit || "unit") + (limits.includedUnits > 1 ? "s" : "")
         : null;
 
+      // What one unit costs, shown rather than left for the customer to work
+      // out. The ladder only means something if the arithmetic is visible:
+      // 18,000 a report inside the pilot against 30,000 for one on its own,
+      // and the same rate per call on both agent top-ups.
+      var perUnit = null;
+      if (p.amountCents !== null && limits.includedUnits > 1) {
+        perUnit = money(Math.round(p.amountCents / limits.includedUnits), p.currency) +
+          " per " + esc(limits.unit || "unit");
+      }
+
       return '<div class="record" data-product="' + esc(p.productKey) + '" style="margin-bottom:18px">' +
         '<div class="record-bar">' + chip +
           '<span class="ref">' + esc(p.service) + "</span></div>" +
@@ -89,9 +140,10 @@
             '<div class="sheet-row"><dt>Price</dt><dd>' +
               (price === null
                 ? (enterprise ? "Priced per agreement" : "No list price")
-                : price + (p.billingType === "subscription" ? " per " + esc(p.billingInterval || "month") : "")) +
+                : price + (p.billingType === "recurring" ? " per " + esc(p.billingInterval || "month") : "")) +
             "</dd></div>" +
             (included ? '<div class="sheet-row"><dt>Buys you</dt><dd>' + included + "</dd></div>" : "") +
+            (perUnit ? '<div class="sheet-row"><dt>Works out at</dt><dd>' + perUnit + "</dd></div>" : "") +
             (p.maxQuantityPerCheckout
               ? '<div class="sheet-row"><dt>Per checkout</dt><dd>up to ' + esc(p.maxQuantityPerCheckout) + "</dd></div>"
               : "") +
@@ -107,7 +159,7 @@
                   (p.maxQuantityPerCheckout ? ' max="' + esc(p.maxQuantityPerCheckout) + '"' : "") +
                   ' style="width:6rem;padding:.4rem .6rem"> ' +
                 '<button class="btn btn--gold btn--sm" type="button" data-buy="' + esc(p.productKey) + '">Buy</button>' +
-              "</div>"
+              "</div>" + keyChooser(p, keys)
             : enterprise
               ? '<p style="margin-top:16px"><a class="btn btn--ghost btn--sm" href="/contact.html">Talk to us</a></p>'
               : "") +
@@ -140,11 +192,15 @@
     var err = document.getElementById("buy-err");
     var field = document.getElementById("qty-" + productKey);
     var quantity = Math.max(1, parseInt((field && field.value) || "1", 10) || 1);
+    var target = document.getElementById("key-" + productKey);
+    var apiKeyId = target && target.value ? target.value : null;
     err.textContent = "";
     button.disabled = true;
     button.textContent = "Opening…";
 
-    API.checkout(productKey, quantity).then(function (res) {
+    // Still no amount, and now no price either way: the only things the page
+    // sends are what, how many, and which key it is for.
+    API.checkout(productKey, quantity, apiKeyId ? { apiKeyId: apiKeyId } : null).then(function (res) {
       var url = res.checkout && res.checkout.checkoutUrl;
       if (!url) {
         button.disabled = false;
@@ -301,7 +357,18 @@
 
   function loadCatalogue() {
     slot.innerHTML = '<p class="muted">Loading the catalogue…</p>';
-    API.products().then(renderCatalogue, function (e) {
+
+    // The keys are a convenience, not a requirement: if that call fails the
+    // catalogue still renders and a top-up still buys an organization-wide
+    // balance. A page that refuses to show prices because a secondary list
+    // did not load is worse than one that shows prices and one fewer choice.
+    var keys = API.apiKeys().then(function (res) {
+      return (res.apiKeys || []).filter(function (k) { return !k.revokedAt; });
+    }, function () { return []; });
+
+    Promise.all([API.products(), keys]).then(function (both) {
+      renderCatalogue(both[0], both[1]);
+    }, function (e) {
       slot.innerHTML = note(
         "The catalogue could not be loaded",
         esc((e && e.message) || "The service did not answer. Try again shortly."),

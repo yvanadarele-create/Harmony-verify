@@ -2,6 +2,8 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { createHmac, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 
 import { announceSkip } from "./needs-database.ts";
@@ -14,6 +16,7 @@ import { pngWithText } from "./adam-fixtures.ts";
 import { MODALITY_STATUS } from "../src/adam/verify.ts";
 import { catalogueOverclaims } from "../src/http/routes/billing.ts";
 import { listProducts } from "../src/db/billing.ts";
+import { formatAmount } from "../src/billing/money.ts";
 import type {
   InitializeInput,
   InitializedTransaction,
@@ -85,6 +88,29 @@ function createStubPaystack(state: StubState): PaystackClient {
 
 const WEBHOOK_SECRET = "sk_test_billing_suite_secret";
 
+/**
+ * The published catalogue, in the currency the merchant account collects.
+ *
+ * These are the seeded prices (migrations 029 and 037), restated here so that
+ * a reprice changes one block rather than thirty literals, and so that a
+ * reprice nobody intended fails a test. The CFA franc has no hundredth, so
+ * these integers are whole francs: 900_000 is nine hundred thousand francs,
+ * not nine thousand. src/billing/money.ts holds that ratio.
+ */
+const PRICES = {
+  "adam.image": 6_000,
+  "adam.video": 9_000,
+  "adam.audio": 15_000,
+  "agents.api.calls500": 15_000,
+  "agents.api.calls1000": 30_000,
+  "harmony.evaluation.single": 30_000,
+  "harmony.evaluation.pack50": 900_000,
+  "harmony.evaluation.monthly": 1_500_000,
+} as const;
+
+/** What the Ivorian merchant account can collect. Paystack refuses the rest. */
+const CATALOGUE_CURRENCY = "XOF";
+
 const sign = (body: string): string =>
   createHmac("sha512", WEBHOOK_SECRET).update(body, "utf8").digest("hex");
 
@@ -129,11 +155,19 @@ describeDb("Billing API against PostgreSQL", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-    // A second mount with Adam metered, so the two behaviours can both be
-    // tested without reloading configuration mid-suite.
+    // A second mount with metering on for both Adam and evaluations, so the
+    // two behaviours can both be tested without reloading configuration
+    // mid-suite.
     const meteredHandler = createRequestHandler({
       db,
-      config: { ...billingConfig, billing: { ...billingConfig.billing, adamRequiresEntitlement: true } },
+      config: {
+        ...billingConfig,
+        billing: {
+          ...billingConfig.billing,
+          adamRequiresEntitlement: true,
+          evaluationRequiresEntitlement: true,
+        },
+      },
       log: silentLogger,
       payments,
       limiter: createRateLimiter({ max: 10_000, windowMs: 60_000 }),
@@ -219,13 +253,17 @@ describeDb("Billing API against PostgreSQL", () => {
   ): Promise<{ reference: string; amountCents: number }> {
     const opened = await api(org, "/v1/billing/checkout", { body: { productKey, quantity } });
     assert.equal(opened.status, 201, JSON.stringify(opened.body));
-    const checkout = (opened.body as { data: { checkout: { reference: string; amountCents: number } } })
-      .data.checkout;
+    const checkout = (opened.body as {
+      data: { checkout: { reference: string; amountCents: number; currency: string } };
+    }).data.checkout;
     state.answers.set(checkout.reference, {
       reference: checkout.reference,
       status: "success",
       amountCents: checkout.amountCents,
-      currency: "USD",
+      // What the customer actually paid in is whatever the checkout quoted.
+      // A test that pays in a currency of its own is testing the mismatch
+      // guard, and says so where it does it.
+      currency: checkout.currency,
       paidAt: new Date().toISOString(),
       customerEmail: org.email,
       providerTransactionId: `ps_${checkout.reference}`,
@@ -333,7 +371,7 @@ describeDb("Billing API against PostgreSQL", () => {
           data: {
             products: {
               productKey: string; serviceItem: string | null; availability: string;
-              amountCents: number | null; unavailableReason: string | null;
+              amountCents: number | null; currency: string; unavailableReason: string | null;
             }[];
             catalogueWarnings?: string[];
           };
@@ -342,10 +380,17 @@ describeDb("Billing API against PostgreSQL", () => {
 
       const by = (key: string) => products.products.find((p) => p.productKey === key);
 
-      // The prices the brief specifies.
-      assert.equal(by("adam.image")?.amountCents, 1000, "image is $10");
-      assert.equal(by("adam.video")?.amountCents, 1500, "video is $15");
-      assert.equal(by("adam.audio")?.amountCents, 2500, "audio is $25");
+      // The prices the founder set, in francs.
+      assert.equal(by("adam.image")?.amountCents, PRICES["adam.image"], "image is 6,000 XOF");
+      assert.equal(by("adam.video")?.amountCents, PRICES["adam.video"], "video is 9,000 XOF");
+      assert.equal(by("adam.audio")?.amountCents, PRICES["adam.audio"], "audio is 15,000 XOF");
+      for (const product of products.products) {
+        assert.equal(
+          product.currency,
+          CATALOGUE_CURRENCY,
+          `${product.productKey} is priced in a currency the merchant account cannot collect`,
+        );
+      }
 
       // The invariant: anything on sale has a detector, and anything off sale
       // says why.
@@ -395,10 +440,13 @@ describeDb("Billing API against PostgreSQL", () => {
 
     test("the catalogue does not advertise an overage nothing charges", async () => {
       /*
-       * Three products carry an `overage_cents_per_unit`, and no code outside
-       * the migrations reads it to bill anybody. When an allowance runs out
-       * the customer is refused with a 402 — which is honest behaviour, and
-       * the opposite of what "overage available at 8c per call" tells them.
+       * The monthly evaluation plan carries an `overage_cents_per_unit`, and
+       * no code outside the migrations reads it to bill anybody. When an
+       * allowance runs out the customer is refused with a 402 — which is
+       * honest behaviour, and the opposite of what "overage available" tells
+       * them. The two agent top-ups had a rate too; migration 038 cleared it,
+       * because their descriptions now promise a hard stop and a promise and
+       * a column must not disagree.
        *
        * This fails the day someone implements metering and forgets to flip
        * the flag, and it fails the day someone flips the flag without
@@ -421,6 +469,120 @@ describeDb("Billing API against PostgreSQL", () => {
             "and exceeding the allowance is refused rather than billed",
         );
       }
+    });
+
+    /**
+     * How agent access is sold, stated as a test.
+     *
+     * The founder's decision: an agent is used, not subscribed to. A flat
+     * monthly fee for the agent panel invites the arithmetic that destroys
+     * it — divide it by the number of agents and each one looks nearly free,
+     * which is not what a clinical-grade agent is. So agent access is sold as
+     * prepaid calls, scoped to the key, with the balance as the ceiling, and
+     * the two sizes are the same rate per call: the smaller one exists so a
+     * customer can start small, not as a penalty for starting small.
+     *
+     * This fails the day a monthly agent plan reappears, and the day the two
+     * sizes stop costing the same per call without a reason recorded here.
+     */
+    test("agent access is sold as prepaid calls at one rate, not as a monthly fee", async () => {
+      const org = await register();
+      const res = await api(org, "/v1/billing/products?service=agent-services");
+      assert.equal(res.status, 200);
+      const products = (res.body as { data: { products: Record<string, any>[] } }).data.products
+        // The suite's own scratch products share this service.
+        .filter((p) => !String(p["productKey"]).startsWith("test.scratch-"));
+
+      const sellable = products.filter((p) => p["availability"] === "available");
+      assert.ok(sellable.length >= 2, "there is nothing here to check");
+
+      const rates: number[] = [];
+      for (const p of sellable) {
+        assert.equal(
+          p["billingType"],
+          "metered",
+          `${p["productKey"]} is sold as ${p["billingType"]}; agent access is prepaid, not recurring`,
+        );
+        assert.equal(p["billingInterval"], null, `${p["productKey"]} renews, and nothing should`);
+        const units = p["usageLimits"]?.includedUnits;
+        assert.ok(units > 0, `${p["productKey"]} grants no calls, so there is nothing to spend`);
+        assert.equal(p["usageLimits"].unit, "api-call");
+        assert.equal(
+          p["usageLimits"].overageAvailable,
+          false,
+          `${p["productKey"]} promises a hard stop and must not advertise an overage`,
+        );
+        rates.push((p["amountCents"] as number) / (units as number));
+      }
+
+      assert.equal(
+        new Set(rates).size,
+        1,
+        `the top-ups cost ${rates.join(" and ")} per call; one rate, or a recorded reason`,
+      );
+      assert.equal(rates[0], 30, "30 XOF a call — 15,000 for 500, 30,000 for 1,000");
+    });
+
+    /**
+     * The marketing page and the catalogue cannot drift apart.
+     *
+     * /pricing prints the prices as static text, because a prospect must be
+     * able to read them without an account, and /buy renders the catalogue
+     * live. Two copies of a price is two chances to be wrong, and the one a
+     * customer reads first is the static one. So the static one is checked
+     * against the database here: reprice a product and this fails, naming the
+     * page to change.
+     */
+    test("the pricing page prints the catalogue's prices, to the franc", async () => {
+      const page = readFileSync(
+        fileURLToPath(new URL("../../web/pricing.html", import.meta.url)),
+        "utf8",
+      );
+
+      const priced = await db.withSystem((tx) => listProducts(tx));
+      const onThePage = [
+        "adam.image", "adam.video", "adam.audio",
+        "harmony.evaluation.single", "harmony.evaluation.pack50", "harmony.evaluation.monthly",
+      ];
+
+      for (const key of onThePage) {
+        const product = priced.find((p) => p.productKey === key);
+        assert.ok(product, `${key} is on the pricing page but not in the catalogue`);
+        const printed = formatAmount(product.amountCents as number, product.currency);
+        assert.ok(
+          page.includes(printed),
+          `pricing.html does not print ${printed} for ${key}; the page and the catalogue disagree`,
+        );
+      }
+
+      // And the per-evaluation arithmetic the ladder is sold on.
+      for (const key of ["harmony.evaluation.pack50", "harmony.evaluation.monthly"] as const) {
+        const product = priced.find((p) => p.productKey === key);
+        const each = Math.round(
+          (product?.amountCents as number) / (product?.includedUnits as number),
+        );
+        const printed = each.toLocaleString("en-US");
+        assert.ok(
+          page.includes(printed),
+          `pricing.html does not print ${printed} as the per-evaluation price of ${key}`,
+        );
+      }
+
+      /*
+       * The monthly Adam tiers these replaced must not come back. Adam is
+       * charged per file, and a monthly dollar price is wrong twice over:
+       * the model is wrong and the account cannot collect the currency.
+       *
+       * A bare dollar figure is allowed, because the expert-review calculator
+       * genuinely quotes US dollars and says so — what is forbidden is a
+       * dollar figure sold as a recurring price.
+       */
+      const monthlyDollars = page.match(/\$\d[\d,.]*\s*(a|per)\s+month/gi);
+      assert.equal(
+        monthlyDollars,
+        null,
+        `pricing.html still sells a monthly dollar plan: ${String(monthlyDollars)}`,
+      );
     });
 
     test("an enterprise quote carries no list price, rather than a zero", async () => {
@@ -457,14 +619,14 @@ describeDb("Billing API against PostgreSQL", () => {
         data: { checkout: { amountCents: number; unitAmountCents: number; checkoutUrl: string; reference: string } };
       }).data.checkout;
 
-      assert.equal(checkout.unitAmountCents, 1000);
-      assert.equal(checkout.amountCents, 3000, "three at $10");
+      assert.equal(checkout.unitAmountCents, PRICES["adam.image"]);
+      assert.equal(checkout.amountCents, 3 * PRICES["adam.image"], "three at the catalogue price");
       assert.match(checkout.reference, /^hv_[a-z0-9_]+$/);
       assert.ok(checkout.checkoutUrl.length > 0);
 
       // The provider was asked for exactly the authorized amount.
       const sent = state.initialized.find((i) => i.reference === checkout.reference);
-      assert.equal(sent?.amountCents, 3000);
+      assert.equal(sent?.amountCents, 3 * PRICES["adam.image"]);
     });
 
     /**
@@ -492,8 +654,8 @@ describeDb("Billing API against PostgreSQL", () => {
       assert.equal(res.status, 201);
       const checkout = (res.body as { data: { checkout: { amountCents: number; currency: string } } })
         .data.checkout;
-      assert.equal(checkout.amountCents, 1000, "the catalogue's price, not the client's");
-      assert.equal(checkout.currency, "USD", "the catalogue's currency, not the client's");
+      assert.equal(checkout.amountCents, PRICES["adam.image"], "the catalogue's price, not the client's");
+      assert.equal(checkout.currency, CATALOGUE_CURRENCY, "the catalogue's currency, not the client's");
     });
 
     test("refuses a product that is priced but not for sale, and says why", async () => {
@@ -603,7 +765,7 @@ describeDb("Billing API against PostgreSQL", () => {
       }).data.transactions;
       assert.equal(transactions.length, 1);
       assert.equal(transactions[0]?.status, "success");
-      assert.equal(transactions[0]?.amountCents, 5000);
+      assert.equal(transactions[0]?.amountCents, 5 * PRICES["adam.image"]);
       assert.equal(transactions[0]?.verifiedWithProvider, true);
 
       const ents = await api(org, "/v1/billing/entitlements");
@@ -632,7 +794,7 @@ describeDb("Billing API against PostgreSQL", () => {
 
       // The provider's truth: it failed.
       state.answers.set(checkout.reference, {
-        reference: checkout.reference, status: "failed", amountCents: 0, currency: "USD",
+        reference: checkout.reference, status: "failed", amountCents: 0, currency: CATALOGUE_CURRENCY,
         paidAt: null, customerEmail: org.email, providerTransactionId: null, channel: "card",
       });
 
@@ -664,11 +826,12 @@ describeDb("Billing API against PostgreSQL", () => {
       });
       const checkout = (opened.body as { data: { checkout: { reference: string; amountCents: number } } })
         .data.checkout;
-      assert.equal(checkout.amountCents, 10_000);
+      assert.equal(checkout.amountCents, 10 * PRICES["adam.image"]);
 
       // Paid for one, authorized for ten.
       state.answers.set(checkout.reference, {
-        reference: checkout.reference, status: "success", amountCents: 1000, currency: "USD",
+        reference: checkout.reference, status: "success", amountCents: PRICES["adam.image"],
+        currency: CATALOGUE_CURRENCY,
         paidAt: new Date().toISOString(), customerEmail: org.email,
         providerTransactionId: "ps_short", channel: "card",
       });
@@ -696,7 +859,7 @@ describeDb("Billing API against PostgreSQL", () => {
       const checkout = (opened.body as { data: { checkout: { reference: string } } }).data.checkout;
 
       state.answers.set(checkout.reference, {
-        reference: checkout.reference, status: "success", amountCents: 1000, currency: "NGN",
+        reference: checkout.reference, status: "success", amountCents: PRICES["adam.image"], currency: "NGN",
         paidAt: new Date().toISOString(), customerEmail: org.email,
         providerTransactionId: "ps_ngn", channel: "card",
       });
@@ -708,7 +871,7 @@ describeDb("Billing API against PostgreSQL", () => {
       assert.deepEqual(
         (ents.body as { data: { entitlements: unknown[] } }).data.entitlements,
         [],
-        "1000 of a weaker unit is not 1000 cents",
+        "the right number in the wrong currency is not the right amount",
       );
     });
 
@@ -763,7 +926,7 @@ describeDb("Billing API against PostgreSQL", () => {
         () =>
           db.withSystem((tx) =>
             tx.query(
-              `SELECT * FROM settle_checkout_session($1,'success',1000,'USD',$2,now(),'x','card',false,'operator')`,
+              `SELECT * FROM settle_checkout_session($1,'success',${PRICES["adam.image"]},'${CATALOGUE_CURRENCY}',$2,now(),'x','card',false,'operator')`,
               [reference, org.email],
             ),
           ),
@@ -931,7 +1094,11 @@ describeDb("Billing API against PostgreSQL", () => {
       const error = (res.body as { error: { code: string; details: { productKey: string; unitPriceCents: number } } }).error;
       assert.equal(error.code, "payment_required");
       assert.equal(error.details.productKey, "adam.image");
-      assert.equal(error.details.unitPriceCents, 1000, "the refusal says what it would have cost");
+      assert.equal(
+        error.details.unitPriceCents,
+        PRICES["adam.image"],
+        "the refusal says what it would have cost",
+      );
 
       // The transaction rolled back, so there is no half-finished verification
       // sitting in the customer's history.
@@ -1045,9 +1212,9 @@ describeDb("Billing API against PostgreSQL", () => {
         };
       };
 
-      assert.equal(data.data.pricing.imageCents, 1000);
-      assert.equal(data.data.pricing.videoCents, 1500);
-      assert.equal(data.data.pricing.audioCents, 2500);
+      assert.equal(data.data.pricing.imageCents, PRICES["adam.image"]);
+      assert.equal(data.data.pricing.videoCents, PRICES["adam.video"]);
+      assert.equal(data.data.pricing.audioCents, PRICES["adam.audio"]);
 
       // And the two sources of truth agree about what can be bought: the
       // detector decides `supported`, the catalogue decides `purchasable`, and
@@ -1061,6 +1228,185 @@ describeDb("Billing API against PostgreSQL", () => {
   });
 
   /* ================================================== tenant isolation == */
+
+  /* ============================================ evaluations are metered == */
+
+  /**
+   * What makes "fifty evaluations" a quantity.
+   *
+   * Until this was wired, the three evaluation products could be bought and
+   * the allowance they granted was spent by nothing: a customer who bought a
+   * pilot of fifty could submit five hundred, and the pack's own description —
+   * "drawn down as they are used" — described a mechanism that did not exist.
+   * These tests are that mechanism.
+   */
+  describe("evaluations against a paid allowance", () => {
+    const OUTPUTS = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        prompt: `Summarise encounter ${i} for discharge.`,
+        output:
+          "Record the reason for review, the current medications and the agreed follow-up plan. " +
+          `Escalate if red flags appear. Encounter ${i}.`,
+        selfReportedConfidence: null, expectedReference: null, groundTruthCorrect: null,
+      }));
+
+    async function submit(
+      org: Org,
+      where: string,
+      idempotencyKey?: string,
+    ): Promise<{ status: number; body: unknown }> {
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        cookie: org.cookie,
+      };
+      if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
+      const res = await fetch(`${where}/v1/evaluations`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: "Discharge drafting",
+          systemUnderTest: "ExampleCDS 4.2",
+          taskContext: "Draft discharge summaries from structured encounter data.",
+          outputs: OUTPUTS(1),
+          references: [],
+        }),
+      });
+      return { status: res.status, body: (await res.json()) as unknown };
+    }
+
+    const remaining = async (org: Org, productKey: string): Promise<number | null> => {
+      const res = await api(org, "/v1/billing/entitlements");
+      const found = (res.body as {
+        data: { entitlements: { productKey: string; remainingUnits: number }[] };
+      }).data.entitlements.find((e) => e.productKey === productKey);
+      return found ? found.remainingUnits : null;
+    };
+
+    test("without an allowance a submission is refused with 402, and nothing is created", async () => {
+      const org = await register();
+      const res = await submit(org, meteredBase);
+
+      assert.equal(res.status, 402, JSON.stringify(res.body));
+      const error = (res.body as {
+        error: { code: string; details: { productKey: string; unitPriceCents: number; currency: string } };
+      }).error;
+      assert.equal(error.code, "payment_required");
+      assert.equal(error.details.productKey, "harmony.evaluation.single");
+      assert.equal(
+        error.details.unitPriceCents,
+        PRICES["harmony.evaluation.single"],
+        "the refusal says what the cheapest way to proceed costs",
+      );
+      assert.equal(error.details.currency, CATALOGUE_CURRENCY);
+
+      const list = await api(org, "/v1/evaluations");
+      assert.equal(
+        (list.body as { data: { pagination: { total: number } } }).data.pagination.total,
+        0,
+        "a refused submission leaves no evaluation behind",
+      );
+    });
+
+    test("the deployment that has not switched metering on still accepts a submission", async () => {
+      const org = await register();
+      const res = await submit(org, base);
+      assert.equal(res.status, 202, "turning billing on must not lock out an existing customer");
+    });
+
+    test("a paid pilot is drawn down, one evaluation at a time", async () => {
+      const org = await register();
+      const { reference } = await buy(org, "harmony.evaluation.pack50");
+      await deliverWebhook(reference);
+      assert.equal(await remaining(org, "harmony.evaluation.pack50"), 50);
+
+      const first = await submit(org, meteredBase);
+      assert.equal(first.status, 202, JSON.stringify(first.body));
+      assert.equal(await remaining(org, "harmony.evaluation.pack50"), 49, "one spent, forty-nine left");
+
+      const second = await submit(org, meteredBase);
+      assert.equal(second.status, 202);
+      assert.equal(await remaining(org, "harmony.evaluation.pack50"), 48);
+
+      // And the usage is attributed to the evaluation it paid for, so the
+      // billing history and the evaluation history are one history.
+      const id = (second.body as { data: { evaluation: { id: string } } }).data.evaluation.id;
+      const usage = await db.withOrg(org.organizationId, (tx) =>
+        tx.query<{ consumer_id: string }>(
+          `SELECT consumer_id FROM entitlement_usage
+            WHERE organization_id = $1 AND consumer_type = 'evaluation'`,
+          [org.organizationId],
+        ),
+      );
+      assert.equal(usage.rows.length, 2);
+      assert.ok(
+        usage.rows.some((r) => r.consumer_id === id),
+        "the second evaluation's id is on one of the two usage rows",
+      );
+    });
+
+    test("an allowance runs out, and the next submission is refused", async () => {
+      const org = await register();
+      const { reference } = await buy(org, "harmony.evaluation.single");
+      await deliverWebhook(reference);
+
+      const first = await submit(org, meteredBase);
+      assert.equal(first.status, 202);
+      const second = await submit(org, meteredBase);
+      assert.equal(second.status, 402, "one evaluation bought is one evaluation run");
+
+      const list = await api(org, "/v1/evaluations");
+      assert.equal(
+        (list.body as { data: { pagination: { total: number } } }).data.pagination.total,
+        1,
+        "the refused one was never created",
+      );
+    });
+
+    test("an idempotent retry spends nothing more", async () => {
+      const org = await register();
+      const { reference } = await buy(org, "harmony.evaluation.single");
+      await deliverWebhook(reference);
+
+      const key = `eval-metering-${randomUUID()}`;
+      const first = await submit(org, meteredBase, key);
+      assert.equal(first.status, 202);
+      const retry = await submit(org, meteredBase, key);
+      assert.equal(retry.status, 200, "a replay, not a second evaluation");
+      assert.equal(
+        (retry.body as { data: { evaluation: { id: string } } }).data.evaluation.id,
+        (first.body as { data: { evaluation: { id: string } } }).data.evaluation.id,
+      );
+
+      // One unit, not two. The replay returns before metering is reached.
+      const usage = await db.withOrg(org.organizationId, (tx) =>
+        tx.query(
+          `SELECT 1 FROM entitlement_usage
+            WHERE organization_id = $1 AND consumer_type = 'evaluation'`,
+          [org.organizationId],
+        ),
+      );
+      assert.equal(usage.rows.length, 1, "a retry of an accepted submission is not charged for twice");
+    });
+
+    /**
+     * The perishable allowance is spent first.
+     *
+     * A customer holding both a monthly plan and a pack would otherwise watch
+     * the month expire unused while the pack — which never expires — drained.
+     */
+    test("the monthly plan is spent before a pack that does not expire", async () => {
+      const org = await register();
+      for (const key of ["harmony.evaluation.pack50", "harmony.evaluation.monthly"]) {
+        const { reference } = await buy(org, key);
+        await deliverWebhook(reference);
+      }
+
+      const res = await submit(org, meteredBase);
+      assert.equal(res.status, 202, JSON.stringify(res.body));
+      assert.equal(await remaining(org, "harmony.evaluation.monthly"), 299, "the month paid");
+      assert.equal(await remaining(org, "harmony.evaluation.pack50"), 50, "the pack is untouched");
+    });
+  });
 
   describe("one customer cannot see another's billing", () => {
     test("purchases, allowances and checkouts are per organization", async () => {
@@ -1124,6 +1470,73 @@ describeDb("Billing API against PostgreSQL", () => {
       );
       assert.equal(spent.rows[0]?.allowed, false, "B has bought nothing, so B may spend nothing");
     });
+
+    /**
+     * The promise the buy page makes when a customer puts a top-up on a key.
+     *
+     * "Choosing a key ties the calls to that key alone, which is how one agent
+     * gets its own balance." That sentence is only true if one key cannot
+     * spend another's allowance inside the same organization — which is the
+     * point of agent-scoped keys and the reason agent access is sold per
+     * agent rather than as one pooled monthly fee. The organization owns both
+     * keys here, so nothing but the binding is standing in the way.
+     */
+    test("a top-up bought onto one key cannot be spent by another key of the same organization", async () => {
+      const org = await register();
+
+      const mk = async (name: string, agents: string[]): Promise<string> => {
+        const res = await api(org, "/v1/api-keys", { body: { name, agents } });
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+        return (res.body as { data: { apiKey: { id: string } } }).data.apiKey.id;
+      };
+      const safety = await mk("Safety-risk only", ["safety-risk"]);
+      const accuracy = await mk("Clinical-accuracy only", ["clinical-accuracy"]);
+
+      // Bought onto the safety key, the way the page sends it.
+      const opened = await api(org, "/v1/billing/checkout", {
+        body: { productKey: "agents.api.calls500", quantity: 1, apiKeyId: safety },
+      });
+      assert.equal(opened.status, 201, JSON.stringify(opened.body));
+      const checkout = (opened.body as {
+        data: { checkout: { reference: string; amountCents: number; currency: string } };
+      }).data.checkout;
+      state.answers.set(checkout.reference, {
+        reference: checkout.reference, status: "success",
+        amountCents: checkout.amountCents, currency: checkout.currency,
+        paidAt: new Date().toISOString(), customerEmail: org.email,
+        providerTransactionId: `ps_${checkout.reference}`, channel: "card",
+      });
+      await deliverWebhook(checkout.reference);
+
+      const ents = await api(org, "/v1/billing/entitlements");
+      const bound = (ents.body as {
+        data: { entitlements: { productKey: string; apiKeyId: string | null }[] };
+      }).data.entitlements.find((e) => e.productKey === "agents.api.calls500");
+      assert.equal(bound?.apiKeyId, safety, "the allowance belongs to the key it was bought for");
+
+      const spend = (apiKeyId: string | null) =>
+        db.withOrg(org.organizationId, (tx) =>
+          tx.query<{ allowed: boolean }>(
+            `SELECT allowed FROM consume_entitlement($1,'agents.api.calls500',1,'test',null,$2)`,
+            [org.organizationId, apiKeyId],
+          ),
+        );
+
+      const other = await spend(accuracy);
+      assert.equal(
+        other.rows[0]?.allowed,
+        false,
+        "the other agent's key must not spend calls bought for this one",
+      );
+      const unscoped = await spend(null);
+      assert.equal(
+        unscoped.rows[0]?.allowed,
+        false,
+        "nor may a request with no key at all drain a key's balance",
+      );
+      const mine = await spend(safety);
+      assert.equal(mine.rows[0]?.allowed, true, "and the key it was bought for can spend it");
+    });
   });
 
   /* ======================================================= administration */
@@ -1152,7 +1565,7 @@ describeDb("Billing API against PostgreSQL", () => {
       const catalogue = await api(org, "/v1/billing/products?service=adam");
       const image = (catalogue.body as { data: { products: { productKey: string; amountCents: number }[] } })
         .data.products.find((p) => p.productKey === "adam.image");
-      assert.equal(image?.amountCents, 1000);
+      assert.equal(image?.amountCents, PRICES["adam.image"]);
     });
 
     test("there is no route that grants platform administration", async () => {
