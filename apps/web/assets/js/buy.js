@@ -39,11 +39,16 @@
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
-  /** Cents to something a person reads. Never rounded into a prettier number. */
-  function money(cents, currency) {
-    if (cents === null || cents === undefined) return null;
-    var amount = (Number(cents) / 100).toFixed(2);
-    return amount + " " + esc(currency || "USD");
+  /**
+   * An amount a person reads, in that currency's own convention.
+   *
+   * Delegated to HarmonyMoney because the ratio is not always 100: the CFA
+   * franc has no hundredth, so dividing by 100 would print a price a hundred
+   * times smaller than the one about to be charged.
+   */
+  function money(minor, currency) {
+    var text = window.HarmonyMoney ? window.HarmonyMoney.format(minor, currency) : null;
+    return text === null ? null : esc(text);
   }
 
   function note(head, body) {

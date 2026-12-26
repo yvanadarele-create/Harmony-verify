@@ -74,7 +74,7 @@ async function requirePlatformAdmin(deps: Deps, principal: Principal): Promise<P
 const priceBody = obj({
   productKey: str({ min: 2, max: 80 }),
   amountCents: num({ int: true, min: 0, max: 100_000_000 }),
-  currency: nullable(oneOf(["USD", "NGN", "GHS", "ZAR", "KES"] as const)),
+  currency: nullable(oneOf(["USD", "NGN", "GHS", "ZAR", "KES", "XOF"] as const)),
   reason: str({ min: 1, max: 300 }),
 });
 
@@ -92,7 +92,7 @@ const productBody = obj({
   serviceItem: nullable(str({ min: 1, max: 120 })),
   pricingModel: oneOf(["fixed", "usage", "subscription", "enterprise-quote"] as const),
   amountCents: nullable(num({ int: true, min: 0, max: 100_000_000 })),
-  currency: nullable(oneOf(["USD", "NGN", "GHS", "ZAR", "KES"] as const)),
+  currency: nullable(oneOf(["USD", "NGN", "GHS", "ZAR", "KES", "XOF"] as const)),
   billingType: oneOf(["one-time", "recurring", "metered"] as const),
   billingInterval: nullable(oneOf(["month", "year"] as const)),
   availability: nullable(oneOf(["available", "unavailable", "enterprise-only"] as const)),

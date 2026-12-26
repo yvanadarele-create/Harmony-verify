@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import type { Currency as MoneyCurrency } from "./money.ts";
+
 /**
  * The Paystack client, as this service uses it.
  *
@@ -26,7 +28,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const PAYSTACK_API = "https://api.paystack.co";
 
-export type Currency = "USD" | "NGN" | "GHS" | "ZAR" | "KES";
+/* The currency list lives in money.ts with the ratio each one needs; a second
+   copy here would be the thing that disagrees with it later. */
+export type Currency = MoneyCurrency;
 
 export class PaystackError extends Error {
   readonly status: number;
@@ -152,7 +156,10 @@ export function createPaystackClient(config: PaystackConfig): PaystackClient {
   return {
     async initialize(input) {
       if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
-        throw new PaystackError("The amount must be a positive whole number of cents.", 400);
+        throw new PaystackError(
+          "The amount must be a positive whole number of the currency's minor unit.",
+          400,
+        );
       }
       const data = await call<{ authorization_url: string; access_code: string; reference: string }>(
         config,
