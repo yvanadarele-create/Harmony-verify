@@ -3,13 +3,22 @@ import { randomUUID } from "node:crypto";
 import { authenticate } from "./authenticate.ts";
 import { sendError, sendJson } from "./respond.ts";
 import { Router, type Method, type RequestContext } from "./router.ts";
+import { registerAdamRoutes } from "./routes/adam.ts";
+import { registerAdamExplainRoutes } from "./routes/adam-explain.ts";
+import { registerAdminBillingRoutes } from "./routes/admin-billing.ts";
+import { registerDocumentRoutes } from "./routes/documents.ts";
 import { registerAgentRoutes } from "./routes/agents.ts";
+import { registerBillingRoutes } from "./routes/billing.ts";
+import { registerDashboardRoutes } from "./routes/dashboard.ts";
 import { registerMemberRoutes } from "./routes/members.ts";
 import { registerApiKeyRoutes } from "./routes/api-keys.ts";
+import { registerProviderCredentialRoutes } from "./routes/provider-credentials.ts";
 import { registerAuthRoutes } from "./routes/auth.ts";
 import { registerEvaluationRoutes } from "./routes/evaluations.ts";
 import { registerHealthRoutes } from "./routes/health.ts";
 import { registerExpertRoutes } from "./routes/experts.ts";
+import { registerCredentialRoutes } from "./routes/credentials.ts";
+import { registerCertificationRoutes } from "./routes/certification.ts";
 import { registerOrganizationRoutes } from "./routes/organization.ts";
 import { NotFound } from "../lib/errors.ts";
 import type { Deps } from "./deps.ts";
@@ -19,16 +28,40 @@ export function buildRouter(deps: Deps, startedAt = Date.now()): Router {
   registerHealthRoutes(router, deps, startedAt);
   registerAuthRoutes(router, deps);
   registerApiKeyRoutes(router, deps);
+  registerProviderCredentialRoutes(router, deps);
   registerEvaluationRoutes(router, deps);
   registerOrganizationRoutes(router, deps);
   registerAgentRoutes(router, deps);
   registerMemberRoutes(router, deps);
   registerExpertRoutes(router, deps);
+  registerCredentialRoutes(router, deps);
+  registerCertificationRoutes(router, deps);
+  registerAdamRoutes(router, deps);
+  registerAdamExplainRoutes(router, deps);
+  registerDocumentRoutes(router, deps);
+  registerDashboardRoutes(router, deps);
+  registerBillingRoutes(router, deps);
+  registerAdminBillingRoutes(router, deps);
   return router;
 }
 
 /** Paths that never attempt authentication, so a health probe costs no query. */
-const UNAUTHENTICATED = new Set(["/health", "/health/ready", "/v1/auth/register", "/v1/auth/session"]);
+const UNAUTHENTICATED = new Set([
+  "/health",
+  "/health/ready",
+  "/v1/auth/register",
+  "/v1/auth/session",
+  // What Adam can do and what it costs. Public product facts, already on the
+  // website; the Adam page renders its categories from this, and a visitor
+  // who is not signed in should see them rather than a 401.
+  "/v1/adam/capabilities",
+  // Paystack's event delivery. There is no principal to find and there must
+  // not be one: the caller is a payment provider, not a customer, and its
+  // credential is the HMAC signature over the raw body — checked inside the
+  // handler before the body is parsed. Attempting authentication here would
+  // only cost a query that can never succeed.
+  "/v1/billing/webhook",
+]);
 
 export function createRequestHandler(deps: Deps, router = buildRouter(deps)) {
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {

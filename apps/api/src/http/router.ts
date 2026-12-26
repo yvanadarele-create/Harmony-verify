@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { BadRequest, NotFound } from "../lib/errors.ts";
+import { BadRequest, NotFound, PayloadTooLarge } from "../lib/errors.ts";
 
 /**
  * A router over handlers.
@@ -114,3 +114,79 @@ export async function readJsonBody(req: IncomingMessage, limit = MAX_BODY_BYTES)
 export const notFound = (): never => {
   throw new NotFound("No route matches this path.");
 };
+
+/**
+ * Reads a body as the exact bytes that arrived, without parsing it.
+ *
+ * This exists for one reason: a signed webhook. Paystack computes HMAC-SHA512
+ * over the raw body, and `JSON.parse` followed by `JSON.stringify` reorders
+ * keys and normalises whitespace — so verifying against a re-serialised object
+ * fails for well-formed requests, in a way that looks exactly like an attack
+ * and is not. The signature must be checked against these bytes, and only then
+ * may the body be parsed.
+ *
+ * Unlike readJsonBody this does not require a Content-Type: the sender is a
+ * payment provider, and refusing its delivery over a header would mean a
+ * payment confirmed by Paystack and never recorded here.
+ */
+export async function readRawBody(req: IncomingMessage, limit = MAX_BODY_BYTES): Promise<string> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    if (size > limit) throw new BadRequest(`Request body exceeds the ${String(limit)} byte limit.`);
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
+ * Reads a raw binary body: an uploaded file, sent as the request body with its
+ * own media type rather than wrapped in JSON or multipart.
+ *
+ * Three deliberate choices.
+ *
+ * Raw, not base64 in JSON: base64 costs a third more bytes on the wire and a
+ * second full copy in memory, for no benefit — a browser can POST a File
+ * directly and so can curl --data-binary.
+ *
+ * Raw, not multipart/form-data: multipart would mean writing a boundary
+ * parser, and a hand-rolled parser pointed at untrusted uploads is exactly the
+ * attack surface worth not having. One file per request needs no envelope.
+ *
+ * Content-Length is checked first so an oversized upload is refused before a
+ * byte of it is buffered — but it is a header, so the caller can lie about it,
+ * and the running total below is what actually binds.
+ */
+export async function readBinaryBody(
+  req: IncomingMessage,
+  limit: number,
+): Promise<{ bytes: Buffer; contentType: string }> {
+  const contentType = (req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (contentType === "" || contentType === "application/json") {
+    throw new BadRequest(
+      "Send the file as the request body with its own Content-Type, for example image/jpeg. " +
+        "This endpoint does not take JSON.",
+    );
+  }
+
+  const declared = Number.parseInt(req.headers["content-length"] ?? "", 10);
+  if (Number.isFinite(declared) && declared > limit) {
+    throw new PayloadTooLarge(`The file is ${String(declared)} bytes; the limit is ${String(limit)}.`);
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    // Checked as it arrives, not after: a lying Content-Length must not be
+    // able to make this buffer the whole upload first and complain second.
+    if (size > limit) throw new PayloadTooLarge(`The file exceeds the ${String(limit)} byte limit.`);
+    chunks.push(buf);
+  }
+  if (size === 0) throw new BadRequest("The request body is empty; send the file as the body.");
+
+  return { bytes: Buffer.concat(chunks), contentType };
+}

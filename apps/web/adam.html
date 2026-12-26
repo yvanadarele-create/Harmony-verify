@@ -34,6 +34,7 @@
 <link rel="preload" href="assets/fonts/cinzel-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -71,25 +72,28 @@
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
+<li><a href="workspace.html">Workspace</a></li>
 <li class="nav-group"><a href="platform.html" class="nav-group-label">Products</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Clinical AI evaluation</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Digital content verification</span></a></li>
+<li><a href="platform.html"><span>Harmony Verify<span class="nav-sub-note">Clinical AI evaluation</span></span></a></li>
+<li><a href="adam.html"><img class="nav-sub-mark" src="assets/img/adam-mark.webp" width="20" height="20" alt=""><span>Adam<span class="nav-sub-note">Digital content verification</span></span></a></li>
 </ul></li>
 <li><a href="agents.html">AI Agents</a></li>
 <li><a href="solutions.html">Solutions</a></li>
 <li><a href="pricing.html">Pricing</a></li>
+<li><a href="buy.html">Buy</a></li>
 <li><a href="experts.html">Experts</a></li>
+<li><a href="certification.html">Certification</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Company</a>
 <ul class="nav-sub">
-<li><a href="company.html">About</a></li>
-<li><a href="founder.html">Founder</a></li>
-<li><a href="partners.html">Partners</a></li>
-<li><a href="investors.html">Investors</a></li>
-<li><a href="trust.html">Trust</a></li>
-<li><a href="faq.html">FAQ</a></li>
-<li><a href="support.html">Support</a></li>
-<li><a href="contact.html">Contact</a></li>
+<li><a href="company.html"><span>About</span></a></li>
+<li><a href="founder.html"><span>Founder</span></a></li>
+<li><a href="partners.html"><span>Partners</span></a></li>
+<li><a href="investors.html"><span>Investors</span></a></li>
+<li><a href="trust.html"><span>Trust</span></a></li>
+<li><a href="faq.html"><span>FAQ</span></a></li>
+<li><a href="support.html"><span>Support</span></a></li>
+<li><a href="contact.html"><span>Contact</span></a></li>
 </ul></li>
 <li><a class="btn btn--ghost btn--sm" href="request-verification.html">Request verification</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Book a demo</a></li>
@@ -99,20 +103,88 @@
 
 <main id="main">
 
+  <!-- Adam, the product. Everything below this point is driven by the live
+       /v1/adam API: the categories come from its capabilities endpoint, the
+       verdict and every signal come from a real verification, and nothing is
+       simulated. If the backend is unreachable the panel says so. -->
+  <section class="hv-stage hv-stage--tall" id="app">
+    <div class="hv-wrap">
+      <div class="hv-panel">
+        <div style="display:flex;align-items:center;gap:.9rem;margin-bottom:1rem">
+          <img src="assets/img/adam-mark.webp" width="52" height="52" alt=""
+               style="border-radius:14px;flex:0 0 auto">
+          <div>
+            <p class="hv-eyebrow" id="adam-conn" aria-live="polite" style="margin:0">Checking Adam…</p>
+            <h2 style="margin:.1rem 0 0;font-size:1.4rem">What would you like to verify?</h2>
+          </div>
+        </div>
+
+        <div class="hv-cats" id="adam-cats" role="group" aria-label="What kind of content"></div>
+
+        <div style="margin-top:1rem" id="adam-drop">
+          <!-- File input: images, audio, video -->
+          <div data-input="file">
+            <label class="hv-field" for="adam-file" style="cursor:pointer">
+              <span aria-hidden="true" style="flex:0 0 auto;display:grid;place-items:center">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21.4 11.1 12.3 20a5 5 0 0 1-7.1-7.1l9.2-9.2a3.3 3.3 0 1 1 4.7 4.7l-9.2 9.2a1.7 1.7 0 0 1-2.4-2.4l8.5-8.4"/></svg>
+              </span>
+              <input type="file" id="adam-file" accept="image/png,image/jpeg,image/webp" class="hv-sr">
+              <span id="adam-filename" style="flex:1 1 auto;color:var(--hv-ink-3);font-size:.9375rem">
+                Choose an image to verify — JPEG, PNG or WebP
+              </span>
+            </label>
+          </div>
+
+          <!-- Statement input: the claim, and optionally where it came from -->
+          <div data-input="text" hidden>
+            <label class="hv-sr" for="adam-claim">The statement to check</label>
+            <textarea id="adam-claim" class="hv-field" rows="3"
+                      style="display:block;width:100%;resize:vertical;font:inherit;font-size:.9375rem"
+                      placeholder="Paste the statement you want checked."></textarea>
+            <label class="hv-sr" for="adam-url">Source URL (optional)</label>
+            <input type="url" id="adam-url" class="hv-field" inputmode="url"
+                   style="display:block;width:100%;margin-top:.5rem;font:inherit;font-size:.9375rem"
+                   placeholder="https://… where you saw it (optional)">
+          </div>
+
+          <button class="hv-btn hv-btn--gold" id="adam-go" style="margin-top:.75rem" disabled>Verify</button>
+          <p id="adam-why-disabled" class="hv-note" style="margin-top:.6rem;display:none"></p>
+        </div>
+
+        <div id="adam-out" aria-live="polite"></div>
+
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1.1rem">
+          <span class="hv-status hv-status--fail">Evidence of generation</span>
+          <span class="hv-status hv-status--warn">Possible indicators</span>
+          <span class="hv-status hv-status--pass">No indicators found</span>
+          <span class="hv-status hv-status--none">Insufficient evidence</span>
+        </div>
+        <p style="margin:.6rem 0 0;font-size:.8125rem;color:var(--hv-ink-2)">
+          Four outcomes, and only four. <strong>None of them means &ldquo;authentic&rdquo;</strong> — a screenshot
+          strips every marker there was, so finding nothing proves nothing.
+        </p>
+      </div>
+
+      <div class="hv-panel" style="margin-top:1rem">
+        <p class="hv-eyebrow">Your verification history</p>
+        <div id="adam-history">Sign in to keep a history.</div>
+      </div>
+    </div>
+  </section>
+
+
   <section class="page-head adam-head field">
     <div class="wrap">
-      <!-- Logo slot. The wordmark below is set in type so the page is complete
-           today. To use the existing Adam mark instead, drop the file at
-           assets/img/adam-mark.svg and replace .adam-lockup-mark with an <img>. -->
-      <p class="adam-lockup">
-        <span class="adam-lockup-mark" aria-hidden="true"></span>
-        <span class="adam-lockup-type">Adam</span>
-        <span class="adam-lockup-by">from Harmony Verify</span>
-      </p>
+      <!-- The supplied Adam artwork, unmodified. adam-mark.webp is the same
+           file cropped square for small contexts; neither was redrawn. -->
+      <figure class="adam-lockup">
+        <img src="assets/img/adam-lockup.webp" width="1312" height="1199"
+             alt="Adam — a chrome robot head with rabbit ears and an antenna, above the word ADAM">
+      </figure>
 
       <p class="adam-status" role="status">
         <span class="adam-status-dot" aria-hidden="true"></span>
-        In development · not yet available · audio first
+        All four run · Images and video: metadata and container · Audio: spectral measurement · Statements: source retrieval
       </p>
 
       <h1>Evidence about digital content, reported honestly.</h1>
@@ -352,9 +424,10 @@
         <h2>What Adam examines, and when.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
-        One product, several kinds of content, built in order of what can be done well. Audio is
-        first because the harm is immediate, the files are small, and the gap between what people
-        need and what they can get today is widest there.
+        One product, four kinds of content, all four running. What separates them is not whether
+        they work but how much they can honestly tell you: a container holds far less evidence
+        than a waveform, and the table says so rather than implying every category is equally
+        strong.
       </p>
 
       <div class="table-scroll" data-reveal="0">
@@ -365,29 +438,29 @@
           </thead>
           <tbody>
             <tr>
-              <th scope="row">Audio — possible synthetic speech</th>
-              <td><span class="st st--part">First build</span></td>
-              <td>Signal-level indicators of synthesis, encoding history, and whether the recording is consistent with the capture it claims. The honest output names indicators; it never names a person.</td>
-            </tr>
-            <tr>
-              <th scope="row">Audio — possible manipulation</th>
-              <td><span class="st st--part">First build</span></td>
-              <td>Splice boundaries, inconsistent noise floor, re-encoding that does not match the claimed provenance.</td>
-            </tr>
-            <tr>
               <th scope="row">Images</th>
-              <td><span class="st st--off">Planned</span></td>
-              <td>Provenance and signing data where present, editing history, and generation indicators. Better-served by existing tooling than audio is, which is why it is not first.</td>
+              <td><span class="st st--on">Running</span></td>
+              <td>Provenance and signing data where present, C2PA manifests, editing history and declared generators, read from the file itself. No pixel-level model runs, so a re-saved image carries less evidence than an original and the result says which it was.</td>
+            </tr>
+            <tr>
+              <th scope="row">Written statements</th>
+              <td><span class="st st--on">Running</span></td>
+              <td>The cited source is fetched and assessed: whether it resolves, when it was published, whether anyone is accountable for it, and whether it discusses the claim at all. Whether the page <em>supports</em> the claim is a semantic judgement that needs a language model, which is not connected — so that step is reported as not performed rather than guessed.</td>
             </tr>
             <tr>
               <th scope="row">Video</th>
-              <td><span class="st st--off">Planned</span></td>
-              <td>The same questions as images and audio, at substantially higher cost per analysis. Sequenced after both, so the cost is understood before it is priced.</td>
+              <td><span class="st st--on">Running</span></td>
+              <td>The container and its streams are read with ffprobe: declared generators, provenance markers, missing audio tracks, frame-count inconsistencies and multiple video streams. Any audio track inside is measured too. No frame classifier runs — the published ones collapse on re-encoded video and return a number nobody can audit.</td>
             </tr>
             <tr>
-              <th scope="row">Claims and cited sources</th>
-              <td><span class="st st--off">Planned</span></td>
-              <td>Whether a cited source exists, resolves, and supports the claim made of it. A retrieval and comparison problem rather than a detection one, which is why it can be done honestly.</td>
+              <th scope="row">Audio</th>
+              <td><span class="st st--on">Running</span></td>
+              <td>The spectrum and container are measured with ffmpeg: a spectral ceiling above 10 kHz, digital silence with no noise floor, synthesis-shaped sample rates and declared generators. Each measured value is printed with the result, so anyone holding the same file can reproduce it.</td>
+            </tr>
+            <tr>
+              <th scope="row">Identifying who is speaking</th>
+              <td><span class="st st--never">Excluded</span></td>
+              <td>Adam never claims to identify a person from their voice. Every audio result says so explicitly, in the same list that names what else was not checked.</td>
             </tr>
             <tr>
               <th scope="row">Whether text was written by AI</th>
@@ -470,37 +543,42 @@
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
         <p class="eyebrow">Pricing</p>
-        <h2>No prices yet, and a reason.</h2>
+        <h2>Per file, not per month.</h2>
       </div>
       <p class="lede">
-        We have not published a price for Adam because we do not yet know what an analysis
-        costs us. That depends on which detection vendors we use and how they perform on
-        realistic material, and we are measuring that before we price it rather than after.
+        You pay for each file you check, and nothing recurs. The full list, with what is in each
+        category, is on the pricing page.
       </p>
 
+      <ul class="checklist" data-reveal="0">
+        <li><b>6,000 XOF</b> — one image</li>
+        <li><b>9,000 XOF</b> — one video, including any audio track inside it</li>
+        <li><b>15,000 XOF</b> — one audio recording</li>
+        <li><b>Enterprise</b> — priced on agreement, for organisations verifying potentially
+          misleading or manipulated content at volume</li>
+      </ul>
+
       <div class="callout callout--adam" data-reveal="0">
-        <p class="callout-head">The shape we expect</p>
+        <p class="callout-head">Why it is priced per file</p>
         <p>
-          <strong>Credits, not a subscription tier.</strong> Demand for this is spiky: a person
-          needs one answer urgently and then nothing for six months, while a fraud team needs a
-          steady flow. A monthly plan serves the second badly and the first not at all.
+          Adam calls no paid detection API. Every signal it reports is measured locally with ffmpeg
+          and ffprobe, or read out of the file&#39;s own metadata, so there is no per-analysis vendor
+          bill behind the number. The price is set against what knowing the answer is worth to the
+          person asking, not against what the check costs to run — and a file you never submit
+          costs nothing, which a monthly plan cannot say.
         </p>
         <p>
-          A video analysis costs materially more to run than an audio one, so a single flat
-          price would mean overcharging for audio to subsidise video. Credits priced by what an
-          analysis actually consumes avoids that.
-        </p>
-        <p>
-          <strong>What has to be true before any number is published:</strong> detection vendors
-          chosen and measured on a test set we built ourselves; cost per analysis measured rather
-          than estimated, per medium; and enough conversations with each of the groups above to
-          know what the problem costs them today.
+          <strong>Two things this does not include.</strong> A file Adam cannot open is recorded
+          and charged nothing, because no check ran — an invoice for &ldquo;we could not read
+          this&rdquo; is where billing starts being dishonest. And the statement checker, which
+          fetches a cited source and reports on it, is not for sale: the catalogue refuses to sell
+          a modality whose model is not connected.
         </p>
       </div>
 
       <p class="btn-row" data-reveal="0">
-        <a class="btn btn--ghost" href="pricing.html">Harmony Verify pricing</a>
-        <a class="btn btn--adam" href="contact.html">Tell us what you would use it for</a>
+        <a class="btn btn--ghost" href="pricing.html#adam-plans">See the plans in full</a>
+        <a class="btn btn--adam" href="contact.html">Ask about a plan</a>
       </p>
     </div>
   </section>
@@ -621,6 +699,7 @@
       <div>
         <h3>Harmony Verify</h3>
         <ul>
+          <li><a href="workspace.html">Workspace</a></li>
           <li><a href="platform.html">Platform</a></li>
           <li><a href="agents.html">AI agents</a></li>
           <li><a href="agents.html#orchestration">How orchestration works</a></li>
@@ -637,6 +716,7 @@
           <li><a href="adam.html#how">How it works</a></li>
           <li><a href="adam.html#results">Results and limits</a></li>
           <li><a href="adam.html#content">What it examines</a></li>
+          <li><a href="certification.html">Certification (free)</a></li>
         </ul>
       </div>
       <div>
@@ -673,6 +753,8 @@
 <div data-assistant hidden></div>
 
 <script src="assets/js/consent.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/adam-app.js" defer></script>
 <script src="assets/js/main.js" defer></script>
 <script src="assets/js/calendly.js" defer></script>
 <script src="assets/js/knowledge.js" defer></script>

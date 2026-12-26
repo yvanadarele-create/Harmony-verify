@@ -56,6 +56,49 @@ export class Conflict extends ApiError {
     super(409, "conflict", message, details);
   }
 }
+
+/**
+ * The upload is larger than the service will read.
+ *
+ * 413 rather than 400, because the request is well formed and the caller's
+ * only useful response is to send something smaller — which a 400 does not
+ * tell them.
+ */
+export class PayloadTooLarge extends ApiError {
+  constructor(message: string) {
+    super(413, "payload_too_large", message);
+  }
+}
+
+/**
+ * The endpoint exists, the request is valid, and the capability is not built.
+ *
+ * Deliberately a distinct code. Adam can read images and cannot yet read
+ * video, audio or a claim, and a customer asking for one of those deserves to
+ * know that the answer is "not built yet" rather than "you did it wrong" —
+ * and must never be handed an invented verdict instead.
+ */
+export class NotImplemented extends ApiError {
+  constructor(message: string, details?: unknown) {
+    super(501, "not_implemented", message, details);
+  }
+}
+/**
+ * The request is valid, the capability exists, and it has not been paid for.
+ *
+ * Distinct from 403 on purpose. A 403 says "you may not do this", which sends a
+ * customer to look at their role and their permissions. The truth here is "you
+ * may do this, and your allowance is empty" — a different problem with a
+ * different fix, and 402 is the status that says so. The details carry what was
+ * needed and what is left, because a customer who cannot see which allowance
+ * ran out cannot act on it.
+ */
+export class PaymentRequired extends ApiError {
+  constructor(message: string, details?: unknown) {
+    super(402, "payment_required", message, details);
+  }
+}
+
 export class TooManyRequests extends ApiError {
   readonly retryAfterSeconds: number;
   constructor(retryAfterSeconds: number) {

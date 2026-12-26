@@ -1,3 +1,10 @@
+> **Historical.** This is a point-in-time report from 8 December 2026 and parts
+> of it are now wrong: the commit named below is long superseded, and "Railway
+> deploys from any branch you point it at" turned out to be only half true —
+> the branch was accepted and never stored, so the service kept building
+> `main`. For how deployment actually works, see
+> [`apps/api/docs/deploying.md`](apps/api/docs/deploying.md).
+
 # Harmony Verify backend on Railway — findings and report
 
 7 December 2026. Written for a non-engineer; the technical detail is in

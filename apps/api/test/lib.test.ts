@@ -5,6 +5,7 @@ import { arr, email, nullable, num, obj, oneOf, orElse, parse, str, tryParse, uu
 import { createRateLimiter } from "../src/http/rate-limit.ts";
 import { TooManyRequests } from "../src/lib/errors.ts";
 import { createLogger, redact } from "../src/lib/log.ts";
+import { describeConfig, loadConfig, misspelledPaystackKeys } from "../src/config.ts";
 
 describe("request validation", () => {
   const body = obj({
@@ -157,3 +158,108 @@ describe("logging keeps sensitive values out", () => {
     assert.equal(lines.length, 1);
   });
 });
+
+/**
+ * A Paystack key under the wrong name.
+ *
+ * This is here because of a deployment that looked healthy and could not take
+ * payment. The key was set as PAYSTACKSECRETKEY; the service reads
+ * PAYSTACK_SECRET_KEY; and "no key" and "key under a name we ignore" produced
+ * byte-for-byte the same behaviour — a clean boot, a passing health check, and
+ * a 501 from checkout. Nothing anywhere said why.
+ *
+ * The detector exists to make those two states tell themselves apart. These
+ * tests pin the part that matters: that it finds the near-miss, that it stays
+ * quiet when configuration is correct, and above all that it is NOT a fallback.
+ */
+describe("a Paystack key set under a name the service does not read", () => {
+  test("the real near-miss is found, by name only", () => {
+    const found = misspelledPaystackKeys({ PAYSTACKSECRETKEY: "sk_test_abc" });
+    assert.deepEqual(found, ["PAYSTACKSECRETKEY"]);
+  });
+
+  test("separators are ignored, so the usual manglings are all caught", () => {
+    for (const name of ["PAYSTACKSECRETKEY", "paystack-secret-key", "Paystack.Secret.Key", "paystack_secretkey"]) {
+      assert.deepEqual(
+        misspelledPaystackKeys({ [name]: "sk_test_abc" }),
+        [name],
+        `${name} should be recognised as the key under the wrong name`,
+      );
+    }
+  });
+
+  test("the correct name is not reported as a mistake", () => {
+    assert.deepEqual(misspelledPaystackKeys({ PAYSTACK_SECRET_KEY: "sk_test_abc" }), []);
+  });
+
+  test("an empty value is not a key", () => {
+    // Railway and most dashboards keep a variable after its value is cleared.
+    assert.deepEqual(misspelledPaystackKeys({ PAYSTACKSECRETKEY: "" }), []);
+  });
+
+  test("unrelated variables are left alone", () => {
+    assert.deepEqual(
+      misspelledPaystackKeys({ PAYSTACK_CALLBACK_URL: "https://example.test", GROQAPIKEY: "x" }),
+      [],
+      "the callback URL and other services' keys are not near-misses",
+    );
+  });
+
+  test("it never returns a value, only a name", () => {
+    const secret = "sk_test_this_must_not_escape";
+    const found = misspelledPaystackKeys({ PAYSTACKSECRETKEY: secret });
+    assert.ok(!JSON.stringify(found).includes(secret), "the detector must not carry the value anywhere");
+  });
+
+  /**
+   * The load-bearing one.
+   *
+   * It would be a one-line kindness to accept the misspelling and move on, and
+   * it would be wrong: two spellings that both authorise charges leave nobody
+   * able to say which is in force, and a stale one outliving a rotation would
+   * be invisible. The misspelling is reported and never honoured.
+   */
+  test("the misspelling is reported, never used as the key", () => {
+    const config = loadConfigWith({ PAYSTACKSECRETKEY: "sk_test_abc" });
+    assert.equal(config.billing.enabled, false, "a misnamed key does not turn billing on");
+    assert.equal(config.billing.paystackSecretKey, null);
+    assert.deepEqual(config.billing.misspelledKeyNames, ["PAYSTACKSECRETKEY"]);
+  });
+
+  test("the correct name turns billing on and reports no mistake", () => {
+    const config = loadConfigWith({ PAYSTACK_SECRET_KEY: "sk_test_abc" });
+    assert.equal(config.billing.enabled, true);
+    assert.deepEqual(config.billing.misspelledKeyNames, []);
+  });
+
+  test("describeConfig says what is wrong without printing the key", () => {
+    const described = describeConfig(loadConfigWith({ PAYSTACKSECRETKEY: "sk_test_abc" }));
+    const billing = String(described["billing"]);
+    assert.match(billing, /PAYSTACKSECRETKEY/, "it names the offending variable");
+    assert.match(billing, /PAYSTACK_SECRET_KEY/, "and the name it should have");
+    assert.ok(!JSON.stringify(described).includes("sk_test_abc"), "and never the value");
+  });
+});
+
+/** Loads configuration with some extra environment, restoring it afterwards. */
+function loadConfigWith(extra: Record<string, string>) {
+  const saved = new Map<string, string | undefined>();
+  for (const key of [...Object.keys(extra), "PAYSTACK_SECRET_KEY", "PAYSTACKSECRETKEY"]) {
+    saved.set(key, process.env[key]);
+    delete process.env[key];
+  }
+  const savedDb = process.env["DATABASE_URL"];
+  process.env["DATABASE_URL"] ??= "postgres://unused:unused@127.0.0.1:1/unused";
+  process.env["AI_PROVIDER"] ??= "mock";
+  process.env["AI_MODEL"] ??= "mock-deterministic-v1";
+  try {
+    for (const [k, v] of Object.entries(extra)) process.env[k] = v;
+    return loadConfig();
+  } finally {
+    for (const [k, v] of saved) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    if (savedDb === undefined) delete process.env["DATABASE_URL"];
+  }
+}

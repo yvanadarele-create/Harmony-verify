@@ -453,6 +453,89 @@ describeDb("the expert network", () => {
         "a reviewer who disagrees produces a second record, not an edit of the first");
     });
 
+    /**
+     * The stored report gains a version carrying the sign-off.
+     *
+     * Served reports already merge reviews, so this is about the record
+     * rather than the view: a document that is versioned and reproducible
+     * should have a version that CONTAINS the sign-off, so an auditor asking
+     * what the report said on a given date gets it from storage.
+     */
+    test("a submitted review queues a rebuild of the customer's report", async () => {
+      const ctx = await assigned();
+      const before = await api(`/v1/evaluations/${ctx.evaluationId}/report/versions`, { cookie: ctx.customer.cookie });
+      const versionsBefore = (before.body.data.versions as unknown[]).length;
+
+      const review = await api(`/v1/experts/me/assignments/${ctx.assignmentId}/review`, {
+        cookie: ctx.account.cookie,
+        body: {
+          agreement: "agree-with-reservations",
+          recommendedStatus: "partially-meets-criteria",
+          comment: "Defensible overall, but the monitoring advice is thin for this dosing.",
+          minutesSpent: 20,
+          findings: [],
+        },
+      });
+      assert.equal(review.status, 201, JSON.stringify(review.body));
+
+      const { rows } = await owner.withSystem((tx) =>
+        tx.query<{ kind: string }>(
+          `SELECT kind FROM evaluation_jobs
+            WHERE evaluation_request_id = $1 AND kind = 'report-refresh'`,
+          [ctx.evaluationId]));
+      assert.equal(rows.length, 1, "exactly one refresh queued for one review");
+
+      await drain();
+
+      const after = await api(`/v1/evaluations/${ctx.evaluationId}/report/versions`, { cookie: ctx.customer.cookie });
+      assert.equal((after.body.data.versions as unknown[]).length, versionsBefore + 1,
+        "the rebuild is a new version, not an edit of the old one");
+
+      const report = await api(`/v1/evaluations/${ctx.evaluationId}/report`, { cookie: ctx.customer.cookie });
+      assert.equal(report.body.data.report.clinicalReview.status, "reviewed");
+      assert.equal(report.body.data.report.clinicalReview.reviewerCount, 1);
+    });
+
+    test("a repeated refresh does not pad the audit trail with identical copies", async () => {
+      const ctx = await assigned();
+      await api(`/v1/experts/me/assignments/${ctx.assignmentId}/review`, {
+        cookie: ctx.account.cookie,
+        body: {
+          agreement: "agree", recommendedStatus: "meets-criteria",
+          comment: "Reads correctly for the stated task.", minutesSpent: 10, findings: [],
+        },
+      });
+      await drain();
+      const first = await api(`/v1/evaluations/${ctx.evaluationId}/report/versions`, { cookie: ctx.customer.cookie });
+      const count = (first.body.data.versions as unknown[]).length;
+
+      // Queue the same work again by hand and run it: the handler must see
+      // the stored version already carries this review and write nothing.
+      await owner.withSystem((tx) =>
+        tx.query(
+          `INSERT INTO evaluation_jobs (evaluation_request_id, organization_id, kind, dedupe_key)
+           VALUES ($1, $2, 'report-refresh', $3)`,
+          [ctx.evaluationId, ctx.customer.organizationId, `report-refresh:manual:${randomUUID()}`]));
+      await drain();
+
+      const again = await api(`/v1/evaluations/${ctx.evaluationId}/report/versions`, { cookie: ctx.customer.cookie });
+      assert.equal((again.body.data.versions as unknown[]).length, count,
+        "versions are an audit trail; padding it with identical copies makes it harder to read");
+    });
+
+    test("an expert cannot queue a rebuild for someone else's assignment", async () => {
+      const mine = await assigned();
+      const theirs = await assigned();
+
+      await assert.rejects(
+        () => owner.withSystem((tx) =>
+          tx.query(`SELECT enqueue_report_refresh($1, $2, $3)`,
+            [mine.account.userId, theirs.assignmentId, randomUUID()])),
+        /assignment not found/,
+        "an assignment that is not yours grants nothing",
+      );
+    });
+
     test("the customer sees the review, with the reviewer's credentials but not their name", async () => {
       const ctx = await assigned();
       await api(`/v1/experts/me/assignments/${ctx.assignmentId}/review`, {

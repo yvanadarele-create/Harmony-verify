@@ -44,7 +44,7 @@ const webRoot = resolve(here, "../apps/web");
 const NAV_GROUPS = {
   products: [
     ["platform.html", "Harmony Verify", "Clinical AI evaluation"],
-    ["adam.html", "Adam", "Digital content verification"],
+    ["adam.html", "Adam", "Digital content verification", "assets/img/adam-mark.webp"],
   ],
   company: [
     ["company.html", "About", null],
@@ -61,10 +61,12 @@ const NAV_GROUPS = {
 const sub = (items) =>
   `\n<ul class="nav-sub">\n` +
   items
-    .map(
-      ([href, label, note]) =>
-        `<li><a href="${href}">${label}${note ? `<span class="nav-sub-note">${note}</span>` : ""}</a></li>`,
-    )
+    .map(([href, label, note, icon]) => {
+      // The mark is decoration beside its own name, so it carries no alt text.
+      const mark = icon ? `<img class="nav-sub-mark" src="${icon}" width="20" height="20" alt="">` : "";
+      const text = note ? `<span class="nav-sub-note">${note}</span>` : "";
+      return `<li><a href="${href}">${mark}<span>${label}${text}</span></a></li>`;
+    })
     .join("\n") +
   `\n</ul>`;
 
@@ -79,6 +81,7 @@ const HEADER = `<header class="nav">
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
+<li><a href="workspace.html">Workspace</a></li>
 <li class="nav-group"><a href="platform.html" class="nav-group-label">Products</a>${sub(NAV_GROUPS.products)}</li>
 <li><a href="agents.html">AI Agents</a></li>
 <li><a href="solutions.html">Solutions</a></li>
@@ -105,6 +108,7 @@ const FOOTER = `<footer class="footer">
       <div>
         <h3>Harmony Verify</h3>
         <ul>
+          <li><a href="workspace.html">Workspace</a></li>
           <li><a href="platform.html">Platform</a></li>
           <li><a href="agents.html">AI agents</a></li>
           <li><a href="agents.html#orchestration">How orchestration works</a></li>

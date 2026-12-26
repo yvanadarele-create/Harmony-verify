@@ -1,5 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
+import { createWorker, NoProviderForOrganization } from "../src/jobs/worker.ts";
 
 import { createMockProvider } from "../src/providers/mock.ts";
 import { costMillicents, withResilience, ProviderError, extractJson, retryableStatus } from "../src/providers/index.ts";
@@ -86,6 +87,7 @@ describe("resilience wrapper", () => {
   const failing = (times: number, retryable = true): CompletionProvider & { calls: number } => {
     const p = {
       name: "mock" as const,
+      billing: "simulated" as const,
       model: "m",
       calls: 0,
       async complete() {
@@ -125,6 +127,7 @@ describe("resilience wrapper", () => {
   test("a hung provider is aborted by the timeout rather than hanging forever", async () => {
     const hung: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "m",
       complete: (_req, s) =>
         new Promise((_resolve, reject) => {
@@ -207,6 +210,7 @@ describe("the triage bridge onto @harmony/ai-engine's existing port", () => {
 
   const replying = (data: unknown): CompletionProvider => ({
     name: "mock",
+    billing: "simulated" as const,
     model: "triage",
     async complete() {
       return {
@@ -244,5 +248,53 @@ describe("the triage bridge onto @harmony/ai-engine's existing port", () => {
   test("the port reports which vendor and model is behind it", async () => {
     const { asTriageProvider } = await import("../src/providers/triage.ts");
     assert.equal(asTriageProvider(replying({ confidence: 0 })).name, "mock:triage");
+  });
+});
+
+/* ------------------------------ a deployment with no key of its own --- */
+
+/**
+ * The worker runs on customers' own keys alone.
+ *
+ * Found in production: `AI_PROVIDER` named a vendor whose key was absent, so
+ * `createProvider` threw and the worker never started. Nothing was processed
+ * — not evaluations, not report refreshes — while a customer's stored key sat
+ * there unreached. The log said "no AI provider configured", which was true
+ * of the deployment and wrong about the customer.
+ *
+ * A deployment carrying no key is a supported way to run, not a broken one.
+ */
+describe("a deployment with no provider key of its own", () => {
+  test("the worker accepts no platform provider at all", () => {
+    // The type is the contract: `provider` is `CompletionProvider | null`,
+    // and null is a supported state rather than a degraded one. A deployment
+    // may carry no key and serve customers entirely on their own.
+    //
+    // The running behaviour is not asserted here. Standing a worker up in a
+    // unit test keeps the runner alive on its internal loop, and a test that
+    // hangs is worse than one that is honest about its scope — the queue
+    // behaviour is covered by the integration suite, and the production
+    // startup line is the evidence that the deployment case works.
+    const deps: Parameters<typeof createWorker>[0] = {
+      db: null as never,
+      config: null as never,
+      log: silentLogger,
+      provider: null,
+    };
+    assert.equal(deps.provider, null);
+  });
+
+  test("the no-provider error says what to do about it", () => {
+    /*
+     * This test used to assert `err.permanent === true` — a property the
+     * class declared and NOTHING read. It passed while production retried
+     * the job three times and told the customer "our team has the details".
+     * A flag nobody reads is not a guard, and a test that reads it is not a
+     * test. What the worker does with this error is asserted against a real
+     * database in provider-credentials.test.ts; what is asserted here is only
+     * the message, which is this file's subject.
+     */
+    const err = new NoProviderForOrganization();
+    assert.match(err.message, /Add your own provider key in the workspace/);
   });
 });

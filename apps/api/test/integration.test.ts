@@ -181,6 +181,116 @@ describeDb("API and worker against PostgreSQL", () => {
       assert.ok(me.body.data.permissions.includes("evaluation:create"));
     });
 
+    /**
+     * The bug that made the product look like it kept no data at all.
+     *
+     * `register_organization` upserts the user, so registering twice with one
+     * address reused the account and built a NEW, EMPTY organization around
+     * it — while signing in still returned to the first. A founder coming
+     * back to the site, using the form that asks for an organization name,
+     * landed in a workspace with none of her work in it and concluded the
+     * database was not keeping anything. It was; she was in another tenant,
+     * and each repeat left one more orphan organization nothing would reopen.
+     */
+    /**
+     * Signing up must not ask for a URL slug.
+     *
+     * It did, and it was required: the form between a prospect and their first
+     * result asked them to invent an address for an organization that does not
+     * have one. The server derives it now, and two clinics are allowed to be
+     * called the same thing.
+     */
+    test("an organization can be created without naming its own address", async () => {
+      const id = randomUUID().slice(0, 8);
+      const res = await api("/v1/auth/register", {
+        body: {
+          organizationName: `Clinique Médicale ${id}`,
+          email: `noslug-${id}@example.test`,
+          fullName: "Sans Slug",
+          password: "a-sufficiently-long-password",
+        },
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      assert.match(
+        res.body.data.organizationSlug,
+        /^clinique-medicale-/,
+        "the accent is folded, not cut at",
+      );
+    });
+
+    test("two organizations with the same name both get an address", async () => {
+      const name = `Clinique Jumelle ${randomUUID().slice(0, 8)}`;
+      const made: string[] = [];
+      for (let i = 0; i < 2; i += 1) {
+        const res = await api("/v1/auth/register", {
+          body: {
+            organizationName: name,
+            email: `twin-${randomUUID().slice(0, 8)}@example.test`,
+            fullName: "Twin",
+            password: "a-sufficiently-long-password",
+          },
+        });
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+        made.push(res.body.data.organizationSlug as string);
+      }
+      assert.notEqual(made[0], made[1], "a collision must not be the customer's problem");
+      assert.ok(made[1]?.startsWith(made[0]?.slice(0, 10) ?? ""), "the second is still recognisable");
+    });
+
+    test("a slug the customer chose is never silently changed", async () => {
+      const slug = `mine-${randomUUID().slice(0, 8)}`;
+      const first = await api("/v1/auth/register", {
+        body: {
+          organizationName: "Chose Their Own", organizationSlug: slug,
+          email: `own-${randomUUID().slice(0, 8)}@example.test`,
+          fullName: "Own", password: "a-sufficiently-long-password",
+        },
+      });
+      assert.equal(first.status, 201);
+      assert.equal(first.body.data.organizationSlug, slug);
+
+      const second = await api("/v1/auth/register", {
+        body: {
+          organizationName: "Wants The Same", organizationSlug: slug,
+          email: `own2-${randomUUID().slice(0, 8)}@example.test`,
+          fullName: "Own2", password: "a-sufficiently-long-password",
+        },
+      });
+      assert.equal(second.status, 409, "being given a different URL without being told is worse");
+    });
+
+    test("registering again with the same email is refused, not given a second empty organization", async () => {
+      const id = randomUUID().slice(0, 8);
+      const email = `returning-${id}@example.test`;
+      const credentials = {
+        email,
+        fullName: "Returning Founder",
+        password: "a-sufficiently-long-password",
+      };
+
+      const first = await api("/v1/auth/register", {
+        body: { organizationName: `First ${id}`, organizationSlug: `first-${id}`, ...credentials },
+      });
+      assert.equal(first.status, 201);
+      const realOrg = first.body.data.organizationId;
+
+      const second = await api("/v1/auth/register", {
+        body: { organizationName: `Second ${id}`, organizationSlug: `second-${id}`, ...credentials },
+      });
+      assert.equal(second.status, 409, "a second registration silently created another organization");
+      assert.match(second.body.error.message, /already has an account/i);
+      assert.match(second.body.error.message, /sign in/i, "the refusal does not say what to do instead");
+
+      // And the account still opens the organization that holds the work.
+      const signedIn = await api("/v1/auth/session", {
+        body: { email, password: credentials.password },
+      });
+      assert.equal(signedIn.status, 200);
+      const cookie = (signedIn.headers.getSetCookie?.()[0] ?? signedIn.headers.get("set-cookie") ?? "").split(";")[0];
+      const me = await api("/v1/auth/me", { cookie });
+      assert.equal(me.body.data.organizationId, realOrg, "signing in did not return to the original organization");
+    });
+
     test("the session cookie is HttpOnly and SameSite=Lax", async () => {
       const id = randomUUID().slice(0, 8);
       const res = await api("/v1/auth/register", {
@@ -609,6 +719,75 @@ describeDb("API and worker against PostgreSQL", () => {
       // The panel's identity, not one agent's. Each agent's own version is in
       // the execution trace; this is what the report prints on its face.
       assert.match(after.body.data.result.agentVersion, /^harmony\.orchestrator@\d+\.\d+\.\d+ \(\d+ agents\)$/);
+    });
+
+    /**
+     * A key generated from one agent's card runs that agent and no other.
+     *
+     * The ten agents run together, in one provider call, so a key "for" an
+     * agent is only meaningful if it RESTRICTS what the key can run — ten
+     * keys that each do the same thing would be decoration. This asserts the
+     * restriction reaches the trace: the scoped agent is there, and the ones
+     * the key was not granted are absent.
+     */
+    test("an agent-scoped key runs only its own agent", async () => {
+      const a = await register();
+      const made = await api("/v1/api-keys", {
+        cookie: a.cookie,
+        body: { name: "safety-only", agents: ["safety-risk"] },
+      });
+      assert.equal(made.status, 201, JSON.stringify(made.body));
+      assert.deepEqual(made.body.data.apiKey.agentScope, ["safety-risk"]);
+      const secret = made.body.data.secret ?? made.body.data.key ?? made.body.data.token;
+      assert.ok(secret, "the created key did not return a secret to use");
+
+      const created = await api("/v1/evaluations", { bearer: secret, body: EXAMPLE });
+      assert.equal(created.status, 202, JSON.stringify(created.body));
+      await drainOne();
+
+      const runs = await db.withOrg(a.organizationId, (tx) =>
+        agentRunsFor(tx, created.body.data.evaluation.id),
+      );
+      assert.equal(runs.length, 1, "the scoped submission did not run");
+      const names = (runs[0] as (typeof runs)[number]).steps.map((st) => st.step);
+
+      assert.ok(names.includes("agent:safety-risk"), "the agent the key was scoped to did not run");
+      for (const other of ["clinical-accuracy", "clinical-relevance", "consistency", "robustness"]) {
+        assert.ok(
+          !names.includes(`agent:${other}`),
+          `${other} ran under a key scoped to safety-risk only`,
+        );
+      }
+    });
+
+    test("a key cannot be scoped to an agent that does not exist", async () => {
+      const a = await register();
+      const made = await api("/v1/api-keys", {
+        cookie: a.cookie,
+        body: { name: "nonsense", agents: ["no-such-agent"] },
+      });
+      assert.equal(made.status, 400, "an unknown agent id was accepted into a scope");
+      assert.match(made.body.error.message, /no such agent/i);
+    });
+
+    test("a key with no scope still runs every agent", async () => {
+      const a = await register();
+      const made = await api("/v1/api-keys", { cookie: a.cookie, body: { name: "unscoped" } });
+      assert.equal(made.status, 201);
+      assert.equal(made.body.data.apiKey.agentScope, null);
+      const secret = made.body.data.secret ?? made.body.data.key ?? made.body.data.token;
+
+      const created = await api("/v1/evaluations", { bearer: secret, body: EXAMPLE });
+      assert.equal(created.status, 202);
+      await drainOne();
+
+      const runs = await db.withOrg(a.organizationId, (tx) =>
+        agentRunsFor(tx, created.body.data.evaluation.id),
+      );
+      const names = (runs[0] as (typeof runs)[number]).steps.map((st) => st.step);
+      for (const agentId of ["clinical-accuracy", "safety-risk", "reporting"]) {
+        assert.ok(names.includes(`agent:${agentId}`), `${agentId} did not run under an unscoped key`);
+      }
     });
 
     test("the orchestration is recorded in agent_runs and agent_steps", async () => {
@@ -1283,6 +1462,7 @@ describeDb("API and worker against PostgreSQL", () => {
         log: silentLogger,
         provider: {
           name: "mock",
+          billing: "simulated" as const,
           // Must be a model with a rate row in model_profiles. The cost
           // ceiling now fails closed on an unpriced model, so a made-up name
           // here would be refused before the provider was ever called — and

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword, WeakPassword } from "../../auth/passwords.ts";
 import { newSessionToken, sha256 } from "../../auth/tokens.ts";
 import {
@@ -21,11 +22,43 @@ import type { Deps } from "../deps.ts";
 
 const registerBody = obj({
   organizationName: str({ min: 2, max: 200 }),
-  organizationSlug: str({ min: 2, max: 63, pattern: /^[a-z0-9][a-z0-9-]{1,62}$/ }),
+  /**
+   * Optional, and derived from the name when it is not given.
+   *
+   * It used to be required, so the form between a prospect and their first
+   * result asked them to invent a URL slug for an organization that does not
+   * have one yet. That is a question nobody outside software can answer and
+   * the first thing a cold visitor abandons. A slug is our identifier, not
+   * their decision, so we make one — and still accept theirs when a customer
+   * with an opinion about their own URL sends it.
+   */
+  organizationSlug: nullable(str({ min: 2, max: 63, pattern: /^[a-z0-9][a-z0-9-]{1,62}$/ })),
   email: emailCheck(),
   fullName: nullable(str({ max: 200 })),
   password: str({ min: 12, max: 1024, trim: false }),
 });
+
+/**
+ * A URL-safe identifier from whatever the customer typed as their name.
+ *
+ * Accents and apostrophes are common in the names this company will see —
+ * "Clinique Médicale d'Abidjan" — so the string is normalised and stripped
+ * rather than rejected. If nothing usable survives (a name written entirely
+ * in a script this does not transliterate), it falls back to a generic stem
+ * rather than failing the signup: the slug is plumbing, and plumbing must not
+ * be the reason somebody cannot become a customer.
+ */
+export function slugFromName(name: string): string {
+  const base = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  return base.length >= 2 ? base : "org";
+}
 
 const loginBody = obj({
   email: emailCheck(),
@@ -40,6 +73,36 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
     deps.limiter.check(`register:${clientAddress(ctx.req, deps.config.rateLimit)}`);
     const body = parse(registerBody, await readJsonBody(ctx.req));
 
+    /*
+     * An email that already has an account is refused here.
+     *
+     * It used to succeed. `register_organization` upserts the user, so
+     * registering a second time with the same address reused the account and
+     * built a NEW, EMPTY organization around it — while signing in still
+     * returned to the first one. Someone coming back to the site, filling in
+     * the form that asks for an organization name, landed in a workspace with
+     * none of their work in it, and reasonably concluded the product had not
+     * kept their data. It had; they were in the wrong tenant. Every repeat
+     * left another orphan organization behind that nothing would ever open
+     * again.
+     *
+     * This does tell an unauthenticated caller whether an address has an
+     * account, which is a real if minor exposure and the reason registration
+     * endpoints often stay vague. It is the better trade here: the vague
+     * version silently separates a customer from their data, and a product
+     * that appears to lose work is worse than one that confirms an address is
+     * in use. A second organization for an existing account is a deliberate
+     * action from inside the product, not something an anonymous POST should
+     * do by accident.
+     */
+    const existing = await deps.db.withSystem((tx) => findUserByEmail(tx, body.email));
+    if (existing) {
+      throw new Conflict(
+        "That email already has an account. Sign in instead — registering again would create a " +
+          "second, empty organization and leave your existing one behind.",
+      );
+    }
+
     let stored;
     try {
       stored = await hashPassword(body.password);
@@ -48,24 +111,65 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
       throw err;
     }
 
-    const result = await deps.db
-      .withSystem((tx) =>
+    /*
+     * A derived slug may collide with one already taken, and a collision must
+     * not be the customer's problem: two clinics are allowed to be called the
+     * same thing. So a derived slug is retried with a short suffix, while a
+     * slug the customer chose themselves is never silently changed — they
+     * asked for that URL, and being given a different one without being told
+     * is worse than being told it is taken.
+     */
+    const chosenSlug = body.organizationSlug;
+    const stem = chosenSlug ?? slugFromName(body.organizationName);
+
+    const attempt = (slug: string) =>
+      deps.db.withSystem((tx) =>
         registerOrganization(tx, {
           orgName: body.organizationName,
-          orgSlug: body.organizationSlug,
+          orgSlug: slug,
           email: body.email,
           fullName: body.fullName,
           passwordHash: stored.hash,
           passwordSalt: stored.salt,
         }),
-      )
-      .catch((err: unknown) => {
-        const message = (err as Error).message ?? "";
-        if (message.includes("organizations_slug_key")) {
-          throw new Conflict("That organization slug is already taken.");
+      );
+
+    const taken = (err: unknown) =>
+      ((err as Error).message ?? "").includes("organizations_slug_key");
+
+    let result;
+    // The address actually used, which is what the response must report: a
+    // customer who sent no slug still needs to be told which one they got.
+    let usedSlug = stem;
+    try {
+      result = await attempt(stem);
+    } catch (err: unknown) {
+      if (!taken(err)) throw err;
+      if (chosenSlug !== null) {
+        throw new Conflict("That organization slug is already taken.");
+      }
+      // Up to five tries, then give up rather than loop: five collisions on a
+      // random four-character suffix means something is wrong that another
+      // attempt will not fix.
+      let placed;
+      for (let i = 0; i < 5 && placed === undefined; i += 1) {
+        const suffix = randomUUID().replace(/-/g, "").slice(0, 4);
+        const candidate = `${stem.slice(0, 58)}-${suffix}`;
+        try {
+          placed = await attempt(candidate);
+          usedSlug = candidate;
+        } catch (retryErr: unknown) {
+          if (!taken(retryErr)) throw retryErr;
         }
-        throw err;
-      });
+      }
+      if (placed === undefined) {
+        throw new Conflict(
+          "We could not create a workspace address for that name. Try a different name, or " +
+            "send organizationSlug to choose one yourself.",
+        );
+      }
+      result = placed;
+    }
 
     const { token, tokenHash } = newSessionToken();
     // One scoped transaction for both: the session row and the audit line
@@ -92,7 +196,7 @@ export function registerAuthRoutes(router: Router, deps: Deps): void {
       201,
       {
         organizationId: result.organizationId,
-        organizationSlug: body.organizationSlug,
+        organizationSlug: usedSlug,
         userId: result.userId,
         role: result.roleKey,
       },
