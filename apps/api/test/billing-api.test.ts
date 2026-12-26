@@ -393,6 +393,36 @@ describeDb("Billing API against PostgreSQL", () => {
       );
     });
 
+    test("the catalogue does not advertise an overage nothing charges", async () => {
+      /*
+       * Three products carry an `overage_cents_per_unit`, and no code outside
+       * the migrations reads it to bill anybody. When an allowance runs out
+       * the customer is refused with a 402 — which is honest behaviour, and
+       * the opposite of what "overage available at 8c per call" tells them.
+       *
+       * This fails the day someone implements metering and forgets to flip
+       * the flag, and it fails the day someone flips the flag without
+       * implementing the metering. Both are the point.
+       */
+      const org = await register();
+      const res = await api(org, "/v1/billing/products");
+      assert.equal(res.status, 200);
+      const products = (res.body as { data: { products: Record<string, any>[] } }).data.products;
+
+      const withRate = products.filter(
+        (p) => p["usageLimits"] !== null && p["usageLimits"]?.overageCentsPerUnit !== null,
+      );
+      assert.ok(withRate.length > 0, "no product carries an overage rate; this guard checks nothing");
+      for (const p of withRate) {
+        assert.equal(
+          p["usageLimits"].overageAvailable,
+          false,
+          `${p["productKey"]} advertises overage at ${p["usageLimits"].overageCentsPerUnit} per unit, ` +
+            "and exceeding the allowance is refused rather than billed",
+        );
+      }
+    });
+
     test("an enterprise quote carries no list price, rather than a zero", async () => {
       const org = await register();
       const res = await api(org, "/v1/billing/products");

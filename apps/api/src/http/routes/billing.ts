@@ -115,6 +115,15 @@ export function catalogueOverclaims(
   return problems;
 }
 
+export /**
+ * Whether exceeding an allowance is billed rather than refused.
+ *
+ * False, and it is a one-line change on the day metered overage is
+ * implemented — together with the test that fails while this says true and
+ * nothing charges.
+ */
+const OVERAGE_IS_BILLED = false;
+
 export function shapeProduct(p: ProductRow): Record<string, unknown> {
   return {
     productKey: p.productKey,
@@ -136,8 +145,15 @@ export function shapeProduct(p: ProductRow): Record<string, unknown> {
       : {
           includedUnits: p.includedUnits,
           unit: p.usageUnit,
+          // Configured, and not yet chargeable. `overage_cents_per_unit` is
+          // stored on three products and is read by NOTHING that bills: when
+          // an allowance runs out the customer is refused with a 402, not
+          // charged the overage rate. Advertising "overage available" would
+          // be a promise about money that the service cannot keep, so the
+          // rate is reported as the plan it is and availability stays false
+          // until something meters and bills it.
           overageCentsPerUnit: p.overageCentsPerUnit,
-          overageAvailable: p.overageCentsPerUnit !== null,
+          overageAvailable: OVERAGE_IS_BILLED && p.overageCentsPerUnit !== null,
         },
     maxQuantityPerCheckout: p.maxQuantityPerCheckout,
   };
