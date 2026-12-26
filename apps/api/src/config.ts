@@ -215,7 +215,47 @@ export interface Config {
      * a verification without an allowance is refused with a 402.
      */
     adamRequiresEntitlement: boolean;
+    /**
+     * Variables that look like a Paystack secret key under a name this service
+     * does not read. Empty in a correctly configured deployment.
+     *
+     * This exists because of a real afternoon. A key was set on staging as
+     * `PAYSTACKSECRETKEY`, the service reads `PAYSTACK_SECRET_KEY`, and the two
+     * states — "no key configured" and "a key configured under the wrong name"
+     * — were indistinguishable from outside. Everything booted, every health
+     * check passed, and checkout answered 501 exactly as it does when nobody
+     * has tried to turn payment on at all.
+     *
+     * Names only, and only ever names: the value is never read, logged or
+     * carried anywhere.
+     */
+    misspelledKeyNames: string[];
   };
+}
+
+/**
+ * Environment variables whose names are a Paystack key with the separators
+ * rubbed off, or a plausible near-miss.
+ *
+ * Deliberately NOT used as a fallback. Accepting `PAYSTACKSECRETKEY` as though
+ * it were the real name would mean two spellings both work, and then the
+ * question "which of these two variables is authorising charges" has no answer
+ * anyone can give by reading the code. A configuration name is a contract. What
+ * this does instead is make breaking the contract loud.
+ *
+ * Matching is on the normalised name — letters and digits only, uppercased — so
+ * PAYSTACKSECRETKEY, paystack-secret-key and Paystack.Secret.Key are all
+ * caught, while the correct name is excluded by the caller before this runs.
+ */
+export function misspelledPaystackKeys(env: NodeJS.ProcessEnv = process.env): string[] {
+  const targets = new Set(["PAYSTACKSECRETKEY", "PAYSTACKKEY", "PAYSTACKAPIKEY", "PAYSTACKSK"]);
+  const found: string[] = [];
+  for (const [name, value] of Object.entries(env)) {
+    if (name === "PAYSTACK_SECRET_KEY") continue;
+    if (value === undefined || value === "") continue;
+    if (targets.has(name.replace(/[^A-Za-z0-9]/g, "").toUpperCase())) found.push(name);
+  }
+  return found.sort();
 }
 
 export function loadConfig(): Config {
@@ -276,6 +316,7 @@ export function loadConfig(): Config {
     },
     billing: (() => {
       const secret = process.env["PAYSTACK_SECRET_KEY"] || null;
+      const nearMiss = secret === null ? misspelledPaystackKeys() : [];
       // A public pk_ key cannot authorise a charge, and accepting one here
       // would mean discovering it at the first checkout rather than at boot.
       if (secret !== null && !/^sk_(test|live)_/.test(secret)) {
@@ -291,6 +332,7 @@ export function loadConfig(): Config {
         callbackUrl: process.env["PAYSTACK_CALLBACK_URL"] || null,
         checkoutTtlMinutes: int("CHECKOUT_TTL_MINUTES", 60),
         adamRequiresEntitlement: bool("ADAM_REQUIRES_ENTITLEMENT", false),
+        misspelledKeyNames: nearMiss,
       };
     })(),
   };
@@ -309,7 +351,12 @@ export function describeConfig(c: Config): Record<string, string | number | bool
     bringYourOwnKey: c.ai.credentialEncryptionKeys.length > 0 ? "available" : "off",
     workerEnabled: c.worker.enabled,
     // Whether payment can be taken, never the key that would take it.
-    billing: c.billing.enabled ? "enabled" : "not configured",
+    billing: c.billing.enabled
+      ? "enabled"
+      : c.billing.misspelledKeyNames.length > 0
+        ? `NOT CONFIGURED — but ${c.billing.misspelledKeyNames.join(", ")} is set, which this ` +
+          `service does not read. Rename it to PAYSTACK_SECRET_KEY.`
+        : "not configured",
     paystackKey: c.billing.paystackSecretKey ? "configured" : "absent",
   };
 }
