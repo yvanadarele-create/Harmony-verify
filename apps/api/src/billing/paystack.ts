@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import type { Currency as MoneyCurrency } from "./money.ts";
+import { fromProviderAmount, toProviderAmount, type Currency as MoneyCurrency } from "./money.ts";
 
 /**
  * The Paystack client, as this service uses it.
@@ -168,7 +168,9 @@ export function createPaystackClient(config: PaystackConfig): PaystackClient {
         {
           reference: input.reference,
           email: input.email,
-          amount: input.amountCents,
+          // Hundredths of the major unit, which is what Paystack counts in for
+          // every currency — the franc included, despite having no hundredth.
+          amount: toProviderAmount(input.amountCents, input.currency),
           currency: input.currency,
           label: input.label.slice(0, 100),
           callback_url: input.callbackUrl ?? config.callbackUrl ?? undefined,
@@ -197,7 +199,7 @@ export function createPaystackClient(config: PaystackConfig): PaystackClient {
       return {
         reference: data.reference,
         status: data.status,
-        amountCents: data.amount,
+        amountCents: fromProviderAmount(data.amount, data.currency),
         currency: data.currency,
         paidAt: data.paid_at ?? null,
         customerEmail: data.customer?.email ?? null,

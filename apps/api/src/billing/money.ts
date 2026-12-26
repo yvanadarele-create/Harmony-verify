@@ -18,14 +18,18 @@
  * So the ratio is written down, once, and every place that formats or sends an
  * amount reads it from here.
  *
- * THE ONE THING THIS FILE CANNOT DECIDE. Whether the provider expects XOF in
- * francs or in hundredths of a franc is the provider's convention, not ours.
- * We send minor units as defined below — francs — which is the ordinary
- * treatment of a zero-decimal currency. Before a price in XOF is shown to a
- * customer, that has to be confirmed against a real authorization page: open
- * a checkout for a known amount and read what the provider's page displays.
- * It is a one-minute check and it is not optional, because the failure it
- * guards against is charging someone a hundred times the price.
+ * THE THING THIS FILE COULD NOT DECIDE, NOW DECIDED. Whether the provider
+ * expects XOF in francs or in hundredths of a franc is the provider's
+ * convention, not ours, and it had to be read off a real authorization page
+ * rather than assumed. It was, on 26 December 2026: a checkout opened for
+ * 6,000 XOF with `amount: 6000` rendered as **"Pay XOF 60"**.
+ *
+ * So Paystack counts in hundredths for EVERY currency it supports, including
+ * the ones that have no hundredth in circulation. That is the provider's
+ * quirk and not a fact about the franc, so it is converted at the provider
+ * boundary — see toProviderAmount and fromProviderAmount below — and nothing
+ * else in the service has to know about it. A price stays a whole number of
+ * francs everywhere a person or a column can see it.
  */
 
 export type Currency = "USD" | "NGN" | "GHS" | "ZAR" | "KES" | "XOF";
@@ -60,6 +64,46 @@ export function isZeroDecimal(currency: string): boolean {
  * Never "6000.00 XOF" and never "60.00 XOF": the first invents a precision the
  * currency does not have, and the second is wrong by two orders of magnitude.
  */
+/**
+ * The integer to hand the payment provider for an amount we hold in minor units.
+ *
+ * Paystack's `amount` is always hundredths of the major unit: 1000 is ten
+ * dollars, and six thousand francs is 600000. For a currency whose minor unit
+ * is already the hundredth this changes nothing; for the franc it multiplies
+ * by a hundred. Getting this wrong in either direction is the worst bug this
+ * codebase could ship — a hundredfold undercharge or overcharge at the moment
+ * money moves — which is why it is one function, used on both sides, with
+ * tests that pin the exact numbers.
+ */
+export function toProviderAmount(minor: number, currency: string): number {
+  if (!Number.isInteger(minor)) {
+    throw new RangeError(`An amount must be a whole number of minor units, not ${String(minor)}.`);
+  }
+  return minor * (100 / minorUnitsPerMajor(currency));
+}
+
+/**
+ * The inverse: what the provider reports, in our minor units.
+ *
+ * A provider amount that does not convert to a whole number of minor units
+ * means the two sides disagree about the currency's shape. That throws rather
+ * than rounds: rounding here would turn a convention mismatch into a silent
+ * few-franc discrepancy on every settlement, and the settlement guard that
+ * compares what was paid against what was quoted would start passing things it
+ * should refuse.
+ */
+export function fromProviderAmount(providerAmount: number, currency: string): number {
+  const ratio = 100 / minorUnitsPerMajor(currency);
+  const minor = providerAmount / ratio;
+  if (!Number.isInteger(minor)) {
+    throw new RangeError(
+      `The provider reported ${String(providerAmount)} ${currency}, which is not a whole ` +
+        "number of that currency's minor units.",
+    );
+  }
+  return minor;
+}
+
 export function formatAmount(minor: number, currency: string): string {
   const per = minorUnitsPerMajor(currency);
   if (per === 1) {
