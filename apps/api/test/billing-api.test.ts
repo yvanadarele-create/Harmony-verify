@@ -17,6 +17,7 @@ import { MODALITY_STATUS } from "../src/adam/verify.ts";
 import { catalogueOverclaims } from "../src/http/routes/billing.ts";
 import { listProducts } from "../src/db/billing.ts";
 import { formatAmount } from "../src/billing/money.ts";
+import { PaystackError } from "../src/billing/paystack.ts";
 import type {
   InitializeInput,
   InitializedTransaction,
@@ -65,7 +66,15 @@ function createStubPaystack(state: StubState): PaystackClient {
   return {
     async initialize(input: InitializeInput): Promise<InitializedTransaction> {
       state.initialized.push(input);
-      if (state.failInitialize) throw new Error("the provider is unreachable");
+      // A PaystackError, not a plain Error: the route distinguishes them, and a
+      // stub that throws the wrong type tests the wrong path. This is what the
+      // real client throws when Paystack answers 500.
+      if (state.failInitialize) {
+        throw new PaystackError(
+          'The payment provider refused POST /transaction/initialize (500): An error occurred',
+          502,
+        );
+      }
       return {
         authorizationUrl: `https://checkout.paystack.test/${input.reference}`,
         accessCode: `access_${input.reference}`,
@@ -656,6 +665,50 @@ describeDb("Billing API against PostgreSQL", () => {
         .data.checkout;
       assert.equal(checkout.amountCents, PRICES["adam.image"], "the catalogue's price, not the client's");
       assert.equal(checkout.currency, CATALOGUE_CURRENCY, "the catalogue's currency, not the client's");
+    });
+
+    /**
+     * Whose fault the customer is told it is.
+     *
+     * Paystack answered 500 "An error occurred" to a real initialize on 26
+     * December 2026 and served the next request for the same product a second
+     * later. The customer got "Something went wrong on our side. Quote the
+     * request id if you contact support." — wrong about whose side it was, and
+     * pointing at the one action that does not help. A provider that is having
+     * a moment should produce "try again", not a support ticket.
+     */
+    test("a provider failure says nothing was charged and to try again, not that we broke", async () => {
+      const org = await register();
+      state.failInitialize = true;
+      try {
+        const res = await api(org, "/v1/billing/checkout", {
+          body: { productKey: "adam.image", quantity: 1 },
+        });
+        assert.equal(res.status, 503, JSON.stringify(res.body));
+        const error = (res.body as { error: { code: string; message: string } }).error;
+        assert.equal(error.code, "service_unavailable");
+        assert.match(error.message, /nothing was charged/i);
+        assert.match(error.message, /try again/i);
+        assert.doesNotMatch(
+          error.message,
+          /on our side|quote the request id/i,
+          "a provider outage must not be reported as our fault",
+        );
+        // The provider's own words are written for us, not for a customer.
+        assert.doesNotMatch(error.message, /An error occurred|initialize/i);
+      } finally {
+        state.failInitialize = false;
+      }
+
+      // Nothing was created: no allowance, and no transaction claiming to be one.
+      const ents = await api(org, "/v1/billing/entitlements");
+      assert.deepEqual((ents.body as { data: { entitlements: unknown[] } }).data.entitlements, []);
+      const purchases = await api(org, "/v1/billing/purchases");
+      assert.deepEqual(
+        (purchases.body as { data: { transactions: unknown[] } }).data.transactions,
+        [],
+        "a checkout that never opened is not a purchase",
+      );
     });
 
     test("refuses a product that is priced but not for sale, and says why", async () => {

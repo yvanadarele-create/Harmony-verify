@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { hashPassword, needsRehash, verifyPassword, WeakPassword, assertPasswordAcceptable, MIN_PASSWORD_LENGTH } from "../src/auth/passwords.ts";
 import { newApiKey, newSessionToken, readApiKeyPrefix, sha256, hashesMatch } from "../src/auth/tokens.ts";
 import { can, type Principal } from "../src/auth/principal.ts";
+import { slugFromName } from "../src/http/routes/auth.ts";
 
 describe("password hashing", () => {
   test("a hash verifies against its own password", async () => {
@@ -142,5 +143,50 @@ describe("permissions", () => {
     assert.equal(can(p, "evaluation:read"), true);
     assert.equal(can(p, "evaluation:create"), false);
     assert.equal(can(p, "apikey:manage"), false);
+  });
+});
+
+/**
+ * The workspace address made from whatever the customer typed.
+ *
+ * Signing up used to require the customer to invent a URL slug for an
+ * organization that did not have one yet — a question nobody outside software
+ * can answer, standing between a cold prospect and their first result. The
+ * server makes one now. These tests cover the names this company will
+ * actually meet, which carry accents and apostrophes.
+ */
+describe("the workspace address derived from an organization name", () => {
+  test("an ordinary name becomes an ordinary slug", () => {
+    assert.equal(slugFromName("Acme Clinic"), "acme-clinic");
+    assert.equal(slugFromName("ACME   CLINIC"), "acme-clinic");
+  });
+
+  test("accents and apostrophes survive as letters, not as separators", () => {
+    // The browser form used to send "clinique-m-dicale" for this, because it
+    // treated é as a character to cut at rather than one to fold.
+    assert.equal(slugFromName("Clinique Médicale"), "clinique-medicale");
+    assert.equal(slugFromName("Clinique Médicale d'Abidjan"), "clinique-medicale-d-abidjan");
+    assert.equal(slugFromName("Hôpital Général"), "hopital-general");
+  });
+
+  test("punctuation and edges never leak into the address", () => {
+    assert.equal(slugFromName("  --Acme, Inc.--  "), "acme-inc");
+    assert.doesNotMatch(slugFromName("Acme!!!"), /^-|-$/);
+  });
+
+  test("a name this cannot transliterate still yields a usable address", () => {
+    // Better a generic address than a signup that fails: the slug is plumbing.
+    assert.equal(slugFromName("診療所"), "org");
+    assert.equal(slugFromName("!!!"), "org");
+  });
+
+  test("the result always satisfies the column's own rule", () => {
+    const pattern = /^[a-z0-9][a-z0-9-]{1,62}$/;
+    for (const name of [
+      "Acme Clinic", "Clinique Médicale d'Abidjan", "診療所", "A B",
+      "The Very Long Name Of A Hospital That Goes On And On And On And On Forever",
+    ]) {
+      assert.match(slugFromName(name), pattern, name);
+    }
   });
 });

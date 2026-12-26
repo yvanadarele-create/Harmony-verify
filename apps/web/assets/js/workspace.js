@@ -191,7 +191,10 @@
       box.innerHTML = '<p class="hv-eyebrow">Creating…</p>';
       API.register({
         organizationName: name,
-        organizationSlug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60),
+        // No slug: the server derives one from the name, strips accents the
+        // way a French or Ivorian name needs, and resolves a collision by
+        // itself. This line used to send "clinique-m-dicale" for Clinique
+        // Médicale, and handed the customer a 409 they could do nothing with.
         email: document.getElementById("su-email").value,
         fullName: null,
         password: document.getElementById("su-pass").value,

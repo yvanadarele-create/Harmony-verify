@@ -25,6 +25,7 @@ import {
   Conflict,
   NotFound,
   NotImplemented,
+  ServiceUnavailable,
   Unauthorized,
   ValidationFailed,
 } from "../../lib/errors.ts";
@@ -301,6 +302,25 @@ export function registerBillingRoutes(router: Router, deps: Deps): void {
       });
       // The session stays pending and expires on its own. It granted nothing,
       // so there is nothing to roll back.
+      //
+      // WHOSE FAULT THE CUSTOMER IS TOLD IT IS. A PaystackError carries a
+      // status but no code, so it fell through to the generic handler and the
+      // customer read "Something went wrong on our side. Quote the request id
+      // if you contact support." Two things wrong with that at the moment
+      // somebody is trying to give us money: it was not our side, and it tells
+      // them to write to us when the right action is to try again. Seen for
+      // real — Paystack answered 500 "An error occurred" to one initialize and
+      // served the next one for the same product a second later.
+      //
+      // The provider's own message is not passed on. It is written for us, not
+      // for a customer, and "An error occurred" explains nothing to either.
+      if (err instanceof PaystackError) {
+        throw new ServiceUnavailable(
+          "The payment provider did not complete the request, so no payment page was created. " +
+            "Nothing was charged and nothing was reserved. Try again in a moment — if it keeps " +
+            "failing, tell us and we will look at it from our side.",
+        );
+      }
       throw err;
     }
 

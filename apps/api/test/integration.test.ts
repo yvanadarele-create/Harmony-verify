@@ -192,6 +192,73 @@ describeDb("API and worker against PostgreSQL", () => {
      * database was not keeping anything. It was; she was in another tenant,
      * and each repeat left one more orphan organization nothing would reopen.
      */
+    /**
+     * Signing up must not ask for a URL slug.
+     *
+     * It did, and it was required: the form between a prospect and their first
+     * result asked them to invent an address for an organization that does not
+     * have one. The server derives it now, and two clinics are allowed to be
+     * called the same thing.
+     */
+    test("an organization can be created without naming its own address", async () => {
+      const id = randomUUID().slice(0, 8);
+      const res = await api("/v1/auth/register", {
+        body: {
+          organizationName: `Clinique Médicale ${id}`,
+          email: `noslug-${id}@example.test`,
+          fullName: "Sans Slug",
+          password: "a-sufficiently-long-password",
+        },
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      assert.match(
+        res.body.data.organizationSlug,
+        /^clinique-medicale-/,
+        "the accent is folded, not cut at",
+      );
+    });
+
+    test("two organizations with the same name both get an address", async () => {
+      const name = `Clinique Jumelle ${randomUUID().slice(0, 8)}`;
+      const made: string[] = [];
+      for (let i = 0; i < 2; i += 1) {
+        const res = await api("/v1/auth/register", {
+          body: {
+            organizationName: name,
+            email: `twin-${randomUUID().slice(0, 8)}@example.test`,
+            fullName: "Twin",
+            password: "a-sufficiently-long-password",
+          },
+        });
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+        made.push(res.body.data.organizationSlug as string);
+      }
+      assert.notEqual(made[0], made[1], "a collision must not be the customer's problem");
+      assert.ok(made[1]?.startsWith(made[0]?.slice(0, 10) ?? ""), "the second is still recognisable");
+    });
+
+    test("a slug the customer chose is never silently changed", async () => {
+      const slug = `mine-${randomUUID().slice(0, 8)}`;
+      const first = await api("/v1/auth/register", {
+        body: {
+          organizationName: "Chose Their Own", organizationSlug: slug,
+          email: `own-${randomUUID().slice(0, 8)}@example.test`,
+          fullName: "Own", password: "a-sufficiently-long-password",
+        },
+      });
+      assert.equal(first.status, 201);
+      assert.equal(first.body.data.organizationSlug, slug);
+
+      const second = await api("/v1/auth/register", {
+        body: {
+          organizationName: "Wants The Same", organizationSlug: slug,
+          email: `own2-${randomUUID().slice(0, 8)}@example.test`,
+          fullName: "Own2", password: "a-sufficiently-long-password",
+        },
+      });
+      assert.equal(second.status, 409, "being given a different URL without being told is worse");
+    });
+
     test("registering again with the same email is refused, not given a second empty organization", async () => {
       const id = randomUUID().slice(0, 8);
       const email = `returning-${id}@example.test`;

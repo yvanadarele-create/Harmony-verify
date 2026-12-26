@@ -306,11 +306,12 @@
   function renderSignIn(then) {
     slot.innerHTML =
       '<div class="record">' +
-        '<div class="record-bar"><span class="ref">Sign in to see prices and buy</span></div>' +
+        '<div class="record-bar"><span class="ref">Sign in to buy</span></div>' +
         '<div class="record-body">' +
-          "<p>A purchase belongs to an organization — it is what the allowance is granted to and " +
-          "what the receipt names — so the catalogue is read against your account rather than " +
-          "shown to anyone who passes by.</p>" +
+          '<p>Every price is public — they are all on the <a href="/pricing.html" ' +
+          'style="color:var(--gold)">pricing page</a>. What needs an account is the purchase ' +
+          'itself: an allowance is granted to an organization, and that is what the receipt ' +
+          'names.</p>' +
           '<form class="form" id="buy-signin" style="margin-top:18px" novalidate>' +
             '<div class="field-group"><label for="buy-email">Email</label>' +
               '<input id="buy-email" type="email" autocomplete="email" required></div>' +
