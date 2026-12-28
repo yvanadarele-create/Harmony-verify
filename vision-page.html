@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The limit of detection</title>
+<meta name="claude:search" content="A one-page investor memo for Harmony Verify, a clinical AI assurance company. It argues that the dangerous gap in clinical AI is not accuracy but the absence of a stated limit, borrowing the limit of detection from laboratory medicine. Navy and gold, single column, with a comparison figure and an honest ledger of what is live and what is not. Reads like a founder's vision memo or seed-stage one-pager.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+  /* Layout: one measured column, a gold rule marking each movement of the argument. */
+  :root {
+    --ink:        #0A1325;
+    --ink-soft:   #3C4a63;
+    --paper:      #FBFAF7;
+    --paper-sunk: #F2EFE8;
+    --gold:       #A8812F;
+    --gold-soft:  #D9C089;
+    --rule:       #DED8CA;
+    --critical:   #8C2F2F;
+    --display: "Cinzel", "Iowan Old Style", Georgia, serif;
+    --serif:   "Newsreader", Georgia, "Times New Roman", serif;
+    --body:    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --ink:        #ECEAE3;
+      --ink-soft:   #A6AEC0;
+      --paper:      #080E1B;
+      --paper-sunk: #101A2C;
+      --gold:       #D9AE55;
+      --gold-soft:  #6B5526;
+      --rule:       #1E2A3F;
+      --critical:   #D98585;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ink:        #ECEAE3;
+    --ink-soft:   #A6AEC0;
+    --paper:      #080E1B;
+    --paper-sunk: #101A2C;
+    --gold:       #D9AE55;
+    --gold-soft:  #6B5526;
+    --rule:       #1E2A3F;
+    --critical:   #D98585;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 17px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 44rem;
+    margin: 0 auto;
+    padding: 56px 20px 96px;
+  }
+
+  /* masthead */
+  .mast { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline;
+          padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
+  .mast-name { font-family: var(--display); font-size: .95rem; letter-spacing: .14em;
+               text-transform: uppercase; color: var(--gold); font-weight: 600; }
+  .mast-meta { font-size: .82rem; color: var(--ink-soft); letter-spacing: .02em; }
+
+  h1 {
+    font-family: var(--display);
+    font-weight: 500;
+    font-size: clamp(2.1rem, 6.2vw, 3.1rem);
+    line-height: 1.12;
+    text-wrap: balance;
+    margin: 40px 0 0;
+  }
+  .standfirst {
+    font-family: var(--serif);
+    font-size: clamp(1.1rem, 2.6vw, 1.3rem);
+    line-height: 1.5;
+    color: var(--ink-soft);
+    margin: 18px 0 0;
+    text-wrap: balance;
+  }
+
+  h2 {
+    font-family: var(--body);
+    font-size: .78rem;
+    font-weight: 600;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin: 56px 0 14px;
+    padding-top: 22px;
+    border-top: 2px solid var(--gold-soft);
+  }
+  h3 {
+    font-family: var(--serif);
+    font-weight: 500;
+    font-size: 1.22rem;
+    margin: 30px 0 8px;
+    text-wrap: balance;
+  }
+  p { margin: 0 0 1.05em; }
+  strong { font-weight: 600; }
+  em { font-style: italic; }
+
+  .lede { font-family: var(--serif); font-size: 1.12rem; }
+
+  /* the comparison figure */
+  .figure {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    overflow: hidden;
+    margin: 28px 0 10px;
+  }
+  .figure > div { background: var(--paper-sunk); padding: 18px 20px; }
+  .figure-label {
+    font-size: .7rem; font-weight: 600; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--ink-soft); margin-bottom: 12px;
+  }
+  .specimen {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: .82rem; line-height: 1.7;
+    font-variant-numeric: tabular-nums;
+  }
+  .specimen .flag { color: var(--gold); font-weight: 600; }
+  .specimen .absent { color: var(--critical); font-style: italic; font-family: var(--serif); font-size: .95rem; }
+  .figcaption { font-size: .85rem; color: var(--ink-soft); margin: 0 0 1.4em; }
+  @media (max-width: 560px) { .figure { grid-template-columns: 1fr; } }
+
+  /* pull quote */
+  .pull {
+    font-family: var(--serif);
+    font-size: clamp(1.2rem, 3.4vw, 1.5rem);
+    line-height: 1.4;
+    border-left: 3px solid var(--gold);
+    padding: 4px 0 4px 20px;
+    margin: 30px 0;
+    text-wrap: balance;
+  }
+
+  /* numbered build list */
+  ol.build { list-style: none; counter-reset: b; padding: 0; margin: 20px 0 0; }
+  ol.build li { counter-increment: b; position: relative; padding-left: 42px; margin-bottom: 18px; }
+  ol.build li::before {
+    content: counter(b);
+    position: absolute; left: 0; top: 1px;
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 1px solid var(--gold-soft); color: var(--gold);
+    font-size: .8rem; font-weight: 600;
+    display: grid; place-items: center;
+  }
+
+  /* the ledger */
+  .ledger { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 22px 0 0; }
+  .ledger h4 {
+    font-size: .74rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--rule);
+  }
+  .ledger ul { list-style: none; margin: 0; padding: 0; font-size: .94rem; }
+  .ledger li { padding: 5px 0 5px 20px; position: relative; color: var(--ink-soft); }
+  .ledger li::before { position: absolute; left: 0; font-weight: 600; }
+  .is-live li::before  { content: "\2713"; color: var(--gold); }
+  .is-not li::before   { content: "\2014"; color: var(--critical); }
+  .is-live h4 { color: var(--gold); }
+  .is-not  h4 { color: var(--critical); }
+  @media (max-width: 560px) { .ledger { grid-template-columns: 1fr; } }
+
+  .ask { background: var(--paper-sunk); border: 1px solid var(--rule); border-left: 3px solid var(--gold);
+         border-radius: 3px; padding: 22px 24px; margin-top: 24px; }
+  .ask p:last-child { margin-bottom: 0; }
+
+  footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--rule);
+           font-size: .88rem; color: var(--ink-soft);
+           display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: space-between; }
+  a { color: var(--gold); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="mast">
+    <span class="mast-name">Harmony Verify</span>
+    <span class="mast-meta">Clinical AI assurance &middot; December 2026 &middot; Affriee Darele Yvana, founder</span>
+  </div>
+
+  <h1>The limit of detection for machine judgement</h1>
+  <p class="standfirst">Every evaluation company measures how good an output is. We measure what could not be established &mdash; and refuse to score what we cannot stand behind.</p>
+
+  <h2>The observation nobody has acted on</h2>
+
+  <p class="lede">Clinical laboratories solved this a century ago.</p>
+
+  <p>Every assay publishes its <strong>limit of detection</strong>. A result below that limit is not reported as zero. It is reported as <em>below detectable limits</em>, with the limit stated. No competent laboratory reports a number it cannot stand behind, and no clinician is asked to guess which numbers those are. The discipline is so ordinary that it has become invisible.</p>
+
+  <p>Clinical AI has no equivalent. A language model asked about a patient produces fluent, complete, confident text for every question &mdash; including the questions it had no basis to answer. Nothing on the output says <em>this part was not established</em>. The model does not know, and the clinician reading it cannot tell a conclusion drawn from evidence from one drawn from the shape of a sentence.</p>
+
+  <div class="figure">
+    <div>
+      <div class="figure-label">Laboratory result</div>
+      <div class="specimen">
+        Potassium&nbsp;&nbsp;&nbsp;&nbsp;4.1 mmol/L<br>
+        Ref range&nbsp;&nbsp;&nbsp;&nbsp;3.5&ndash;5.0<br>
+        Troponin&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="flag">&lt; 0.01 &mdash; below<br>
+        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;detectable limit</span>
+      </div>
+    </div>
+    <div>
+      <div class="figure-label">Clinical AI output</div>
+      <div class="specimen">
+        Complete.<br>
+        Fluent.<br>
+        Confident throughout.<br>
+        <span class="absent">Nothing marked<br>unestablished.</span>
+      </div>
+    </div>
+  </div>
+  <p class="figcaption">One of these tells you where its knowledge stops. The other does not have a field for it.</p>
+
+  <h2>Why it is the dangerous gap</h2>
+
+  <p>The failure that reaches a patient is rarely a visibly wrong answer. A wrong answer gets caught, because it looks wrong.</p>
+
+  <p>The failure that reaches a patient is a <strong>complete-looking answer with something missing from it</strong>. The first real clinical output we evaluated scored 44 out of 100, and the critical finding was not a false statement. It was an omitted renal monitoring requirement, sitting next to stop advice that was not safe to follow. The text read as finished. Nothing in it announced the hole.</p>
+
+  <p class="pull">We do not measure how good the answer is. We measure the boundary of what was knowable &mdash; and we refuse to score past it.</p>
+
+  <h2>What that means in the product</h2>
+
+  <p>Our panel scores a clinical output across seven dimensions. Where a dimension cannot be measured, the report says <em>not measured</em>, names the reason, and states what would be required. In the first production run, calibration came back not measured: that dimension needs at least three labelled outputs and we had two. The engine said so rather than producing a plausible number.</p>
+
+  <p>This refusal is not a policy in a document. It is enforced in the code by tests that fail if anyone removes it. The same discipline runs through everything we build. Adam, our content verification engine, reports the exact byte offset every signal was read from, and will not output a probability for a file that carries no evidence &mdash; it says there is no evidence. That answer is publishable. A confidence score is not.</p>
+
+  <p>A company whose product is honesty cannot be honest only in its marketing.</p>
+
+  <h2>The long-term goal</h2>
+
+  <p class="lede">Every clinical AI output should travel with an assurance record, the way a lab result travels with its reference range.</p>
+
+  <p>Not a certificate on a website. A record attached to the output itself, naming what was evaluated, what was found, and &mdash; the part that does not exist today &mdash; what could not be established and why. Readable by the clinician who acts on it, by the health system that procured the tool, and by the regulator who asks later what was known at the time.</p>
+
+  <p>Three things have to exist for that to be real, and they are the company.</p>
+
+  <ol class="build">
+    <li><strong>The engine</strong> that produces the record. Running today against a live model provider, at four tenths of a cent per evaluation.</li>
+    <li><strong>The expert layer</strong> that lets a qualified clinician countersign a record where the stakes justify it. Infrastructure built; no reviews completed yet.</li>
+    <li><strong>The literacy</strong> to read one. We teach it, examine it and issue a verifiable credential, because a record nobody can interpret protects nobody.</li>
+  </ol>
+
+  <p style="margin-top:22px">Adam applies the identical idea to a second domain. In content, the question is also not <em>is this real</em> but <em>what can actually be established from the file</em>.</p>
+
+  <h2>Where we are, exactly</h2>
+
+  <div class="ledger">
+    <div class="is-live">
+      <h4>Live and verified</h4>
+      <ul>
+        <li>Evaluation engine, against a real model provider</li>
+        <li>Adam across images, video and audio</li>
+        <li>Certification, examination and credential</li>
+        <li>Published prices; payment accepted</li>
+        <li>1,100 automated tests, including guards that fail the build if the website claims more than the code delivers</li>
+      </ul>
+    </div>
+    <div class="is-not">
+      <h4>Not yet true</h4>
+      <ul>
+        <li>No customer has paid</li>
+        <li>No external clinician has completed a review</li>
+        <li>The allowance system is not yet enforced</li>
+        <li>One founder, no team</li>
+      </ul>
+    </div>
+  </div>
+
+  <p style="margin-top:22px">Our own website says all four of those. Direct outreach to clinical AI companies began this week.</p>
+
+  <h2>What we want from you</h2>
+
+  <div class="ask">
+    <p><strong>Judgement before capital.</strong> The specific question: is <em>clinical</em> a defensible wedge beneath a well-funded general evaluation market, or a niche that caps the company?</p>
+    <p>We believe it is defensible, because the general tools measure quality while we measure the boundary of what is knowable &mdash; and because medicine is the one field that has already decided, with the limit of detection, that stating the boundary is not optional.</p>
+    <p>We would like to be argued with.</p>
+  </div>
+
+  <footer>
+    <span>Affriee Darele Yvana &middot; Founder, Harmony Verify</span>
+    <span><a href="https://harmonyverify.org">harmonyverify.org</a></span>
+  </footer>
+
+</div>
+</body>
+</html>
