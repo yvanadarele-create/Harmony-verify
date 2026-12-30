@@ -20,7 +20,9 @@ billing.html            Operator console, administrators only
 assets/css/main.css     Tokens (generated from packages/design-system) and the public pages
 assets/css/home.css     The landing page
 assets/css/product.css  The signed-in screens and Adam's tool
-assets/js/signature.js  The crystal and its gold rings on the landing page: WebGL2, no library, image fallback
+assets/js/instrument.js The examination on the landing page: one WebGL2 canvas for the whole page, no library, image fallback
+assets/js/subjects.js   What it examines: a chest, an airliner, a bridge and a bank, built as solids
+assets/js/film.js       Plays the brand film (assets/video/verified-core.mp4), shown inside the instrument
 assets/js/api.js        Every call to the API goes through here
 assets/js/app-shell.js  The product's small-screen menu
 ```

@@ -681,5 +681,13 @@
   "Activity": "Actividad",
   "What was measured for your organization in the last 30 days, and what was not.": "Lo que se midió para su organización en los últimos 30 días, y lo que no.",
   "Our vision is to set the international standard for AI safety.": "Nuestra visión es establecer el estándar internacional de seguridad de la IA.",
-  "A lab result comes with its limits. Every AI answer should too: what was checked, what\n          was found, and what nobody could confirm. We are starting with healthcare, where it\n          matters most.": "Un resultado de laboratorio indica sus límites. Cada respuesta de una IA también debería hacerlo: qué se comprobó, qué se encontró y qué nadie pudo confirmar. Empezamos por la sanidad, donde más importa."
+  "One AI answer at the centre. Independent checks closing in around it.": "En el centro, una respuesta de IA. A su alrededor, se cierran controles independientes.",
+  "<span data-film-label>Play</span>": "<span data-film-label>Reproducir</span>",
+  "A stylised animation, not a recording of the product.": "Una animación estilizada, no una grabación del producto.",
+  "The seal has seven parts, one for each question. Here one is left open: something was found, and the report says what.": "El sello tiene siete partes, una por pregunta. Aquí una queda abierta: se encontró algo, y el informe dice qué.",
+  "Healthcare": "Salud",
+  "Aviation": "Aviación",
+  "Infrastructure": "Infraestructuras",
+  "Finance": "Finanzas",
+  "A lab result comes with its limits. Every AI answer should too: what was checked, what\n          was found, and what nobody could confirm. We are starting with healthcare. Aviation,\n          infrastructure and finance cannot afford to get it wrong either.": "Un resultado de laboratorio indica sus límites. Toda respuesta de una IA debería hacerlo también: qué se comprobó, qué se encontró y qué nadie pudo confirmar. Empezamos por la salud. La aviación, las infraestructuras y las finanzas tampoco pueden permitirse un error."
 }
