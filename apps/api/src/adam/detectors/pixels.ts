@@ -132,6 +132,8 @@ export function createPixelDetector(opts: { directory?: string; model?: PixelMod
   // The server has 1 GB. Left to its defaults the runtime unpacks the larger
   // model to 1.6 GB, so its rewriting is off, and each model is loaded for the
   // picture and released before the next. That costs about two seconds a check.
+  // The MALLOC_ settings in railway.json are part of this: without them the
+  // allocator keeps the released memory and the process grows with every check.
   const open = async (file: ModelFile): Promise<InferenceSession> => {
     const ort = await import("onnxruntime-node");
     return ort.InferenceSession.create(pathOf(file), {

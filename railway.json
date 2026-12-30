@@ -5,7 +5,7 @@
     "buildCommand": "pnpm install --frozen-lockfile && pnpm turbo run build --filter=@harmony/api && node apps/api/dist/src/adam/fetch-model.js"
   },
   "deploy": {
-    "startCommand": "node apps/api/dist/src/db/cli.js migrate && node apps/api/dist/src/db/cli.js bootstrap && node apps/api/dist/src/db/cli.js seed && MALLOC_ARENA_MAX=2 node apps/api/dist/src/index.js",
+    "startCommand": "node apps/api/dist/src/db/cli.js migrate && node apps/api/dist/src/db/cli.js bootstrap && node apps/api/dist/src/db/cli.js seed && MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=131072 node apps/api/dist/src/index.js",
     "healthcheckPath": "/health/ready",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",
