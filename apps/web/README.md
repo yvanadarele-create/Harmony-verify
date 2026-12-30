@@ -2,27 +2,37 @@
 
 Marketing site for Harmony Verify, clinical verification infrastructure for healthcare AI.
 
-Static HTML, CSS and vanilla JavaScript. No build step, no dependencies, no framework. Open
-`index.html` in a browser and it works.
+Static HTML, CSS and vanilla JavaScript, no framework and no bundler. The French and Spanish pages
+are generated (`pnpm run build:web` from the repository root); edit the English ones.
 
 ## Structure
 
 ```
-index.html          Home
-platform.html       How verification works — pipeline, rubric, API, reviewer network, FAQ
-solutions.html      Four buyer segments: CDS, documentation, patient-facing, health system/payer
-trust.html          Data handling, reviewer integrity, regulatory context, claims discipline
-company.html        Thesis, principles, founder, clinician recruitment
-contact.html        Access request form
-404.html            Not found
+index.html              Home: the problem, the seven questions, how it works, the report
+platform / agents       How it works and what is checked, in detail
+solutions, pricing, trust, company, faq, contact ...   Reference pages
+adam.html               Adam, the content checker, on the same page as its explanation
+workspace.html          The signed-in product. One page, several views (#home, #workspace,
+                        #evaluations, #reports, #result/<id>, #agents, #api, #provider, #usage, #settings)
+dashboard.html          Activity: what was measured in the last 30 days, and what was not
+billing.html            Operator console, administrators only
 
-assets/css/main.css Design system — tokens, components, responsive, reduced motion
-assets/js/main.js   Nav, scroll reveals, verification-record walkthrough, form handling
-assets/img/         Logo mark (SVG), favicon, apple touch icon, OG image, original logo
-
-robots.txt
-sitemap.xml
+assets/css/main.css     Tokens (generated from packages/design-system) and the public pages
+assets/css/home.css     The landing page
+assets/css/product.css  The signed-in screens and Adam's tool
+assets/js/rings.js      The seven rings on the landing page: WebGL2, no library, SVG fallback
+assets/js/api.js        Every call to the API goes through here
+assets/js/app-shell.js  The product's small-screen menu
 ```
+
+## Design rules
+
+- Simplicity is the product. One filled button a screen, plain labels, details on request.
+- Cinzel for one line a page (the title), Inter for everything else.
+- White and #F4F6FA carry the reading; navy frames it; gold appears once or twice.
+- Result colours always come with words. An unmeasured question is drawn hollow, never as a zero.
+- Motion shows something: the rings align, a result draws in. It all stops for reduced motion.
+- Nothing on a screen is invented. Examples are labelled as examples.
 
 ## Running locally
 
@@ -101,15 +111,13 @@ misrepresentation to healthcare buyers — the audience most likely to check.
 
 | Token | Value |
 | --- | --- |
-| Navy (base) | `#050F24` |
-| Navy (deep) | `#03081A` |
+| Navy | `#0A1325` |
+| Dark blue | `#263F66` |
+| Steel | `#45658A` |
 | Gold | `#D4AF37` |
-| Verified | `#48C79A` |
-| Review | `#E0A93B` |
-| Flagged | `#E8735C` |
 
-Display type is Newsreader, body is IBM Plex Sans, data and labels are IBM Plex Mono, all loaded
-from Google Fonts with system fallbacks.
+The source of truth is `packages/design-system/src/tokens.ts`. Fonts are self-hosted; see
+`assets/fonts/README.md`.
 
 The logo mark in `assets/img/mark.svg` is a vector reconstruction of the Harmony interlocking
 infinity mark, so it stays sharp at favicon size. The original supplied artwork is kept at

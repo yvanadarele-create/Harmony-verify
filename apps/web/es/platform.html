@@ -62,37 +62,31 @@
 
 <header class="nav">
 <a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-<span class="brand-name">Harmony <b>Verify</b>
-<span class="brand-sub">Garantía de la IA clínica</span>
-</span></a>
+<span class="brand-name">Harmony <b>Verify</b></span></a>
 <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menú">
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
-<li><a href="workspace.html">Workspace</a></li>
-<li class="nav-group"><a href="platform.html" class="nav-group-label">Productos</a>
+<li class="nav-group"><a href="platform.html" class="nav-group-label">Producto</a>
 <ul class="nav-sub">
-<li><a href="platform.html"><span>Harmony Verify<span class="nav-sub-note">Evaluación de IA clínica</span></span></a></li>
-<li><a href="adam.html"><img class="nav-sub-mark" src="../assets/img/adam-mark.webp" width="20" height="20" alt=""><span>Adam<span class="nav-sub-note">Verificación de contenido digital</span></span></a></li>
+<li><a href="platform.html"><span>Cómo funciona<span class="nav-sub-note">De la respuesta de la IA al informe</span></span></a></li>
+<li><a href="agents.html"><span>Qué comprobamos<span class="nav-sub-note">Las siete preguntas, en detalle</span></span></a></li>
+<li><a href="adam.html"><span>Adam<span class="nav-sub-note">Compruebe una imagen, un audio, un vídeo o una afirmación</span></span></a></li>
 </ul></li>
-<li><a href="agents.html">Agentes de IA</a></li>
-<li><a href="solutions.html">Soluciones</a></li>
+<li><a href="solutions.html">Para quién</a></li>
 <li><a href="pricing.html">Precios</a></li>
-<li><a href="buy.html">Buy</a></li>
-<li><a href="experts.html">Expertos</a></li>
-<li><a href="certification.html">Certification</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Empresa</a>
 <ul class="nav-sub">
 <li><a href="company.html"><span>Quiénes somos</span></a></li>
 <li><a href="founder.html"><span>Fundadora</span></a></li>
+<li><a href="trust.html"><span>Confianza y seguridad</span></a></li>
+<li><a href="experts.html"><span>Para profesionales clínicos</span></a></li>
 <li><a href="partners.html"><span>Socios</span></a></li>
 <li><a href="investors.html"><span>Inversores</span></a></li>
-<li><a href="trust.html"><span>Confianza</span></a></li>
-<li><a href="faq.html"><span>Preguntas frecuentes</span></a></li>
-<li><a href="support.html"><span>Soporte</span></a></li>
+<li><a href="faq.html"><span>Preguntas</span></a></li>
 <li><a href="contact.html"><span>Contacto</span></a></li>
 </ul></li>
-<li><a class="btn btn--ghost btn--sm" href="request-verification.html">Verificación</a></li>
+<li class="nav-signin"><a href="workspace.html">Iniciar sesión</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Reservar demo</a></li>
 </ul>
 </header>
@@ -102,7 +96,7 @@
   <section class="page-head field">
     <div class="wrap">
       <p class="crumbs"><a href="index.html">Home</a> <span aria-hidden="true">/</span> Platform</p>
-      <h1>The verification layer, in detail.</h1>
+      <h1>How it works, step by step.</h1>
       <p class="lede">
         Harmony Verify sits between your model and the clinician reading its output. You decide what
         gets routed and how fast it must come back; we handle reviewer matching, structured clinical
@@ -115,7 +109,6 @@
   <section class="section field">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Pipeline</p>
         <h2>What happens to a routed output.</h2>
       </div>
 
@@ -182,7 +175,6 @@
   <section class="section section--mid section--line" id="rubric">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Review rubric</p>
         <h2>Judgement, made comparable.</h2>
         <p>
           Free-text clinical opinion does not aggregate and cannot be audited. Every Harmony Verify
@@ -247,7 +239,6 @@
   <section class="section field" id="api">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Integration</p>
         <h2>One call in, one record out.</h2>
         <p>
           Harmony Verify runs asynchronously alongside your product. Submit an output, receive a
@@ -318,7 +309,7 @@
             <div class="record-bar">
               <span class="dot dot--pulse" aria-hidden="true"></span>
               <span class="chip chip--verified">Verificado</span>
-              <span class="ref">REC-2208-EM</span>
+              <span class="ref">Ejemplo</span>
             </div>
             <div class="record-body">
               <div class="note">
@@ -347,7 +338,6 @@
   <section class="section section--mid section--line" id="access">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Obtener acceso</p>
         <h2>Cuatro pasos y queda integrado.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -407,13 +397,10 @@
       </ol>
 
       <div class="callout" data-reveal="0">
-        <p class="callout-head">Lo que todavía no existe</p>
+        <p class="callout-head">Prefer to click?</p>
         <p>
-          <strong>There is no web dashboard for managing keys.</strong> Creating, listing and
-          revoking keys all work and are covered by tests, but today you do them through the API
-          rather than through a page on this site. If you would rather click than curl, say so
-          &mdash; it is a question of priority, not of difficulty, and we would rather tell you
-          it is missing than show you a screenshot of something unbuilt.
+          You can create, list and revoke keys on screen too. <a href="workspace.html">Sign in</a> and
+          open <strong>Connect your system</strong>.
         </p>
       </div>
     </div>
@@ -422,7 +409,6 @@
   <section class="section section--mid section--line" id="network">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Reviewer network</p>
         <h2>Who is actually reading your output.</h2>
         <p>
           The value of this layer is only as good as the clinicians in it. Reviewer quality is
@@ -433,7 +419,6 @@
 
       <div class="grid grid--3">
         <div class="card" data-reveal="0">
-          <span class="ref">Standard 01</span>
           <h3>Verified credentials</h3>
           <p>
             Licence and board certification are verified at source before a reviewer sees a single
@@ -441,7 +426,6 @@
           </p>
         </div>
         <div class="card" data-reveal="1">
-          <span class="ref">Standard 02</span>
           <h3>Specialty matching</h3>
           <p>
             A cardiology case goes to a cardiologist. Routing is on demonstrated specialty and
@@ -450,7 +434,6 @@
           </p>
         </div>
         <div class="card" data-reveal="2">
-          <span class="ref">Standard 03</span>
           <h3>Calibration &amp; audit</h3>
           <p>
             Reviewers are periodically given cases with established answers, and inter-reviewer
@@ -469,7 +452,6 @@
   <section class="section field" id="faq">
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Preguntas</p>
         <h2>The ones buyers actually ask.</h2>
       </div>
 
@@ -548,7 +530,6 @@
   <section class="cta field">
     <div class="wrap">
       <img class="cta-mark" src="../assets/img/mark.svg" alt="" width="62" height="62" data-reveal="0">
-      <p class="eyebrow" data-reveal="0">Acceso anticipado</p>
       <h2 data-reveal="1">See it against your own output.</h2>
       <p data-reveal="2">
         The fastest way to judge this is to route a sample of your real output through it. Send us
@@ -568,53 +549,49 @@
     <div class="footer-grid">
       <div class="footer-brand">
         <a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-          <span class="brand-name">Harmony <b>Verify</b>
-            <span class="brand-sub">Garantía clínica de la IA</span>
-          </span></a>
-        <p>La infraestructura de verificación clínica para la IA sanitaria.</p>
+          <span class="brand-name">Harmony <b>Verify</b></span></a>
+        <p>Comprobamos lo que dice la IA sanitaria y mostramos las pruebas.</p>
       </div>
       <div>
-        <h3>Harmony Verify</h3>
+        <h3>Producto</h3>
         <ul>
-          <li><a href="workspace.html">Workspace</a></li>
-          <li><a href="platform.html">Plataforma</a></li>
-          <li><a href="agents.html">Agentes de IA</a></li>
-          <li><a href="agents.html#orchestration">Cómo funciona la orquestación</a></li>
-          <li><a href="platform.html#rubric">Rúbrica de revisión</a></li>
-          <li><a href="solutions.html">Soluciones</a></li>
+          <li><a href="platform.html">Cómo funciona</a></li>
+          <li><a href="agents.html">Qué comprobamos</a></li>
+          <li><a href="solutions.html">Para quién</a></li>
           <li><a href="pricing.html">Precios</a></li>
-          <li><a href="request-verification.html">Solicitar verificación</a></li>
+          <li><a href="adam.html">Adam</a></li>
+          <li><a href="platform.html#api">API</a></li>
         </ul>
       </div>
       <div>
-        <h3>Adam</h3>
+        <h3>Empezar</h3>
         <ul>
-          <li><a href="adam.html">Visión general</a></li>
-          <li><a href="adam.html#how">Cómo funciona</a></li>
-          <li><a href="adam.html#results">Resultados y límites</a></li>
-          <li><a href="adam.html#content">Qué examina</a></li>
-          <li><a href="certification.html">Certification (free)</a></li>
+          <li><a href="contact.html" data-book-demo>Reservar una demo</a></li>
+          <li><a href="workspace.html">Iniciar sesión</a></li>
+          <li><a href="buy.html">Comprar comprobaciones</a></li>
+          <li><a href="request-verification.html">Solicitar una verificación</a></li>
+          <li><a href="certification.html">Curso gratuito</a></li>
+          <li><a href="credential.html">Comprobar un certificado</a></li>
         </ul>
       </div>
       <div>
         <h3>Empresa</h3>
         <ul>
-          <li><a href="company.html">About</a></li>
-          <li><a href="founder.html">Founder</a></li>
-          <li><a href="experts.html">Red de expertos</a></li>
-          <li><a href="partners.html">Partners</a></li>
-          <li><a href="investors.html">Investors</a></li>
-          <li><a href="contact.html">Contact</a></li>
-          <li><a href="contact.html" data-book-demo>Reservar una demo</a></li>
+          <li><a href="company.html">Quiénes somos</a></li>
+          <li><a href="founder.html">Fundadora</a></li>
+          <li><a href="experts.html">Para profesionales clínicos</a></li>
+          <li><a href="partners.html">Socios</a></li>
+          <li><a href="investors.html">Inversores</a></li>
+          <li><a href="contact.html">Contacto</a></li>
         </ul>
       </div>
       <div>
-        <h3>Confianza</h3>
+        <h3>Ayuda y confianza</h3>
         <ul>
-          <li><a href="trust.html">Seguridad y privacidad</a></li>
-          <li><a href="faq.html">FAQ</a></li>
-          <li><a href="support.html">Support</a></li>
-          <li><a href="privacy.html">Aviso de privacidad</a></li>
+          <li><a href="trust.html">Confianza y seguridad</a></li>
+          <li><a href="faq.html">Preguntas</a></li>
+          <li><a href="support.html">Soporte</a></li>
+          <li><a href="privacy.html">Privacidad</a></li>
           <li><a href="terms.html">Términos</a></li>
         </ul>
       </div>

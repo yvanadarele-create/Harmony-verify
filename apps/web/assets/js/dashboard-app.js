@@ -15,7 +15,7 @@
  *    the pipeline runs; the other is a measurement.
  *
  * 3. **The caveats are the content.** `notMeasured` is rendered in full, at
- *    the top, before any figure. A dashboard that buries what it cannot tell
+ *    the top, before any figure, and is never folded away. A dashboard that buries what it cannot tell
  *    you under what it can is worse than no dashboard, because it is
  *    convincing.
  *
@@ -103,9 +103,10 @@
 
   function renderCaveats(d) {
     var s = section(
-      "What this dashboard cannot tell you",
-      "Read before the figures below. Each line is an absence, not a zero.",
+      "What these figures cannot tell you",
+      "Read this first. Each line is something that was not measured, not a zero.",
     );
+    s.classList.add("dash-sec--caveats");
     var list = el("ul", "dash-caveats");
     if (!d.notMeasured || d.notMeasured.length === 0) {
       list.appendChild(el("li", "dash-caveats__ok", "Every figure on this page was measured."));
@@ -117,14 +118,14 @@
     s.appendChild(list);
 
     var live = el("p", "dash-live");
-    live.appendChild(el("span", "dash-live__k", "Live-provider evaluation"));
+    live.appendChild(el("span", "dash-live__k", "Checks run by a live AI model:"));
     live.appendChild(el("span", "dash-live__v", d.liveProviderEvaluation || "unknown"));
     s.appendChild(live);
     return s;
   }
 
   function renderOverview(o) {
-    var s = section("Evaluations", "The last " + DAYS + " days.");
+    var s = section("Checks", "The last " + DAYS + " days.");
     var g = el("div", "dash-grid");
     g.appendChild(tile("Submitted", figure(o.total)));
     g.appendChild(tile("Completed", figure(o.completed)));
@@ -150,17 +151,16 @@
       row.appendChild(el("span", "dash-modes__n", modes[m] === undefined ? "0" : String(modes[m])));
       mg.appendChild(row);
     });
-    s.appendChild(el("p", "dash-sec__p", "How those evaluations were produced:"));
+    s.appendChild(el("p", "dash-sec__p", "How those checks were produced:"));
     s.appendChild(mg);
     return s;
   }
 
   function renderQuality(q) {
     var s = section(
-      "Rubric dimensions",
-      "Each dimension is scored by the agent that owns it. A dimension scored only by a " +
-        "simulated provider is marked as such: the figure shows the pipeline runs, not that " +
-        "the system performs.",
+      "The seven questions",
+      "How often each one was scored. \u201cSimulated\u201d means our built-in simulator produced it: " +
+        "that shows the system runs, not that the AI performs well.",
     );
 
     var byMode = q.dimensionsByExecutionMode || {};
@@ -171,7 +171,7 @@
       var table = el("table", "dash-table");
       var thead = el("thead");
       var hr = el("tr");
-      ["Dimension", "Scores", "How produced"].forEach(function (h) {
+      ["Question", "Times scored", "How produced"].forEach(function (h) {
         hr.appendChild(el("th", null, h));
       });
       thead.appendChild(hr);
@@ -210,12 +210,12 @@
     g.appendChild(tile("Findings raised", figure(q.findingsTotal)));
     g.appendChild(
       tile(
-        "Escalation rate",
+        "Sent for human review",
         figure(q.escalationRate, {
           format: pct,
           nullWhy: "No evaluation has been scored, so a rate over an empty set is undefined.",
         }),
-        q.evaluationsRequiringReview + " of " + q.evaluationsScored + " flagged for human review",
+        q.evaluationsRequiringReview + " of " + q.evaluationsScored + " checks needed a person",
       ),
     );
     s.appendChild(g);
@@ -224,7 +224,7 @@
 
   function renderCost(c) {
     var s = section(
-      "Provider cost",
+      "Model cost",
       "The orchestrator composes every model-judgment agent into one provider call, so a " +
         "per-agent figure is a share of one bill, not a separate measurement. Each row says " +
         "which it is.",
@@ -415,7 +415,7 @@
 
   function load() {
     root.textContent = "";
-    root.appendChild(el("p", "dash-loading", "Reading the dashboard…"));
+    root.appendChild(el("p", "dash-loading", "Loading…"));
 
     api
       .dashboard(DAYS)
@@ -429,21 +429,26 @@
         root.appendChild(renderCaveats(d));
         if (d.overview) root.appendChild(renderOverview(d.overview));
         if (d.quality) root.appendChild(renderQuality(d.quality));
-        if (d.cost) root.appendChild(renderCost(d.cost));
-        if (d.agents) root.appendChild(renderAgents(d.agents));
-        if (d.experts) root.appendChild(renderExperts(d.experts));
-        if (d.health) root.appendChild(renderHealth(d.health));
+        // The operator's half: the same sections as always, one step down.
+        var more = el("details", "dash-more");
+        more.appendChild(el("summary", null, "Costs, reviewers and system detail"));
+        if (d.cost) more.appendChild(renderCost(d.cost));
+        if (d.agents) more.appendChild(renderAgents(d.agents));
+        if (d.experts) more.appendChild(renderExperts(d.experts));
+        if (d.health) more.appendChild(renderHealth(d.health));
+        root.appendChild(more);
       })
       .catch(function (err) {
         if (err && (err.status === 401 || err.code === "unauthenticated")) {
-          fail(
-            "Sign in to see the dashboard.",
-            "It reports your organisation's own evaluations, so it needs a session.",
-          );
+          document.body.setAttribute("data-signed", "out");
+          fail("Sign in to see your activity.", "It shows your own organization's checks.");
+          var go = el("a", "hv-btn hv-btn--ink", "Sign in");
+          go.href = "workspace.html";
+          root.firstChild.appendChild(go);
           return;
         }
         fail(
-          "The dashboard could not be loaded.",
+          "Your activity could not be loaded.",
           (err && err.message) || "The request failed and gave no reason.",
         );
       });
@@ -454,13 +459,13 @@
   api
     .ready()
     .then(function () {
-      if (conn) conn.textContent = "Backend reachable.";
+      if (conn) { conn.textContent = "Connected"; conn.setAttribute("data-state", "ok"); }
       load();
     })
     .catch(function (err) {
-      if (conn) conn.textContent = "Backend unreachable.";
+      if (conn) { conn.textContent = "Can\u2019t reach the service."; conn.setAttribute("data-state", "down"); }
       fail(
-        "The backend is not reachable.",
+        "We can\u2019t reach the service.",
         (err && err.message) || "No readiness response came back.",
       );
     });

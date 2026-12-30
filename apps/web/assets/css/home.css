@@ -1,0 +1,483 @@
+/* The landing page. Everything shared lives in main.css; this file holds only
+   what appears here and nowhere else. */
+
+/* --- Opening ------------------------------------------------------------- */
+
+.open {
+  position: relative;
+  background: var(--navy-deep);
+  padding-top: var(--nav-h);
+  overflow: hidden;
+}
+
+.open-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  min-height: min(calc(100svh - var(--nav-h)), 780px);
+}
+
+.open-text {
+  position: relative;
+  z-index: 1;
+  padding-block: 48px 72px;
+}
+
+.open h1 {
+  font-size: clamp(2.1rem, 4.1vw, 3.5rem);
+  max-width: 15ch;
+}
+
+.open .lede {
+  margin-top: 24px;
+  max-width: 42ch;
+}
+
+/* The object overlaps the text column a little and runs off the right edge, so
+   it reads as something in the room and not a picture in a frame. */
+.rings {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.open .rings {
+  width: min(124%, 820px);
+  margin: -40px -24% -40px 0;
+}
+
+.rings canvas,
+.rings svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.rings canvas {
+  opacity: 0;
+}
+
+.rings[data-live] canvas {
+  opacity: 1;
+}
+
+.rings svg {
+  padding: 14%;
+}
+
+/* The drawing stands in when scripts or WebGL2 are missing. */
+html:not(.no-js) .rings:not(.no-gl) svg {
+  opacity: 0;
+}
+
+.rings[data-live] svg {
+  display: none;
+}
+
+/* --- The problem ---------------------------------------------------------- */
+
+.problem {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(36px, 6vw, 96px);
+  align-items: center;
+}
+
+.problem p.lead {
+  margin-top: 18px;
+  font-size: 1.125rem;
+  color: var(--text-2);
+  max-width: 44ch;
+}
+
+.answer {
+  padding: clamp(24px, 3vw, 40px);
+  background: #F4F6FA;
+  border-radius: 16px;
+}
+
+.answer dt {
+  font-size: 0.938rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.answer dd {
+  margin: 6px 0 22px;
+  font-size: clamp(1.1rem, 1.6vw, 1.32rem);
+  line-height: 1.5;
+}
+
+.answer mark {
+  color: inherit;
+  background: linear-gradient(#A32020, #A32020) 0 100% / 0 2px no-repeat;
+  transition: background-size 0.5s var(--ease);
+}
+
+.answer:has(details[open]) mark {
+  background-size: 100% 2px;
+}
+
+.answer summary {
+  display: inline-flex;
+  list-style: none;
+}
+
+.answer summary::-webkit-details-marker {
+  display: none;
+}
+
+.answer details[open] summary {
+  display: none;
+}
+
+.finding {
+  padding-top: 20px;
+  border-top: 1px solid var(--border-gold-strong);
+}
+
+.finding b {
+  display: block;
+  margin-bottom: 4px;
+  color: #A32020;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .answer details[open] .finding {
+    animation: found 0.36s var(--ease) 0.28s both;
+  }
+}
+
+@keyframes found {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.answer-note {
+  margin-top: 14px;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+/* --- What it checks -------------------------------------------------------- */
+
+.checks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 80px);
+  align-items: center;
+}
+
+.checks .rings {
+  width: 116%;
+  margin: -6% -8%;
+}
+
+.check-list {
+  margin-top: 28px;
+  border-top: 1px solid var(--border-gold-strong);
+}
+
+.check-list details {
+  border-bottom: 1px solid var(--border-gold-strong);
+}
+
+.check-list summary {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  font-size: 1.188rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text-2);
+  list-style: none;
+  cursor: pointer;
+  transition: color 0.16s var(--ease);
+}
+
+.check-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.check-list summary:hover,
+.check-list details[open] summary {
+  color: var(--text);
+}
+
+.check-list details p {
+  padding-bottom: 18px;
+  color: var(--text-2);
+  max-width: 48ch;
+}
+
+.check-list details::details-content {
+  transition: opacity 0.24s var(--ease);
+}
+
+.check-list details:not([open])::details-content {
+  opacity: 0;
+}
+
+/* --- How it works ----------------------------------------------------------- */
+
+.path {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(28px, 4vw, 64px);
+  padding: 34px 0 0;
+  list-style: none;
+  counter-reset: path;
+}
+
+.path::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: #0A1325;
+  transform-origin: left;
+}
+
+/* The line is drawn as the reader scrolls through the three steps. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .path::before {
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 48%;
+    }
+
+    .report {
+      animation: lay linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 42%;
+    }
+  }
+}
+
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes lay {
+  from {
+    transform: perspective(1400px) rotateX(26deg) rotateZ(-3deg) translateY(30px);
+  }
+
+  to {
+    transform: perspective(1400px);
+  }
+}
+
+.path h3 {
+  margin-bottom: 8px;
+}
+
+.path h3::before {
+  counter-increment: path;
+  content: counter(path) ". ";
+}
+
+.path p {
+  color: var(--text-2);
+}
+
+.after-path {
+  margin-top: 40px;
+  color: var(--text-2);
+}
+
+.after-path a,
+.stand a,
+.more a {
+  color: var(--text);
+  font-weight: 500;
+  text-underline-offset: 4px;
+}
+
+/* --- What you receive -------------------------------------------------------- */
+
+.receive {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(36px, 6vw, 96px);
+  align-items: center;
+}
+
+.receive .lead {
+  margin-top: 18px;
+  font-size: 1.125rem;
+  color: var(--text-2);
+  max-width: 40ch;
+}
+
+.report {
+  padding: clamp(26px, 4vw, 52px);
+  background: #FFFFFF;
+  border-radius: 4px;
+  box-shadow: 0 34px 60px -34px rgba(10, 19, 37, 0.4), 0 1px 3px rgba(10, 19, 37, 0.14);
+  transform-origin: 50% 100%;
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 22px;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.report-head img {
+  width: 28px;
+  height: 28px;
+}
+
+.report dl {
+  border-top: 2px solid #0A1325;
+}
+
+.report dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: 4px 24px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.report dl > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.report dt {
+  font-weight: 600;
+}
+
+.report dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* --- Where we stand ----------------------------------------------------------- */
+
+.stand {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(32px, 6vw, 96px);
+}
+
+.stand h3 {
+  padding-bottom: 14px;
+  border-bottom: 2px solid #0A1325;
+}
+
+.stand ul {
+  padding: 0;
+  list-style: none;
+}
+
+.stand li {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.stand li b {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* --- Also here ------------------------------------------------------------------ */
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.3fr);
+  gap: clamp(28px, 4vw, 64px);
+}
+
+.more h2 {
+  font-size: 1.15rem;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  margin-bottom: 8px;
+}
+
+.more p {
+  color: var(--text-2);
+}
+
+.more p + p {
+  margin-top: 12px;
+}
+
+.news-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.news-row .field-group {
+  flex: 1 1 12rem;
+}
+
+.more .form-note {
+  margin-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .open-in,
+  .problem,
+  .checks,
+  .receive,
+  .stand,
+  .path,
+  .more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .open-in {
+    min-height: 0;
+  }
+
+  .open-text {
+    padding-block: 44px 0;
+  }
+
+  .open .rings {
+    width: min(116%, 620px);
+    margin: 12px 0 -4% calc((100% - min(116%, 620px)) / 2);
+  }
+
+  .checks .rings {
+    order: -1;
+    width: 100%;
+    max-width: 460px;
+    margin: -8% auto;
+  }
+
+  /* On one column the line runs down the side of the steps instead. */
+  .path {
+    padding: 0 0 0 26px;
+  }
+
+  .path::before {
+    inset: 6px auto 6px 0;
+    width: 2px;
+    height: auto;
+    animation: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .report dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

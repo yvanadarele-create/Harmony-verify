@@ -349,6 +349,9 @@
       '<button class="assist-close" type="button" aria-label="' +
       t("assist.close", "Close assistant") + '">&times;</button>' +
       "</div>" +
+      (window.HarmonyChat
+        ? '<button class="assist-person" type="button">' + t("chat.launch", "Chat with a person") + "</button>"
+        : "") +
       '<div class="assist-log" role="log" aria-live="polite"></div>' +
       '<form class="assist-form">' +
       '<label class="sr-only" for="assist-input">' + t("assist.question", "Your question") + "</label>" +
@@ -363,6 +366,15 @@
     log = wrap.querySelector(".assist-log");
 
     wrap.querySelector(".assist-close").addEventListener("click", close);
+
+    // The human route is offered up front, not only after a failed answer.
+    var person = wrap.querySelector(".assist-person");
+    if (person) {
+      person.addEventListener("click", function () {
+        close();
+        window.HarmonyChat.open(null);
+      });
+    }
 
     var form = wrap.querySelector(".assist-form");
     var input = wrap.querySelector("#assist-input");
@@ -422,6 +434,10 @@
   launcher.innerHTML = ROBOT + "<span>" + t("assist.launch", "Ask Harmony") + "</span>";
   launcher.addEventListener("click", open);
   document.body.appendChild(launcher);
+
+  // One help button on screen, not two. It carries the route to a person, so
+  // the chat's own launcher only shows on a page without the assistant.
+  document.documentElement.setAttribute("data-assistant-ready", "");
 
   // Exposed so the browser test suite can assert routing without opening the UI.
   window.HarmonyAssistant = { answer: answer, score: score, open: open, ask: ask };

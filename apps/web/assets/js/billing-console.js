@@ -136,7 +136,7 @@
             + '<div class="hv-field"><label for="price-reason">Why this is changing</label>'
             + '<input id="price-reason" type="text" maxlength="300" '
             + 'placeholder="Recorded with the change, and shown in the price history"></div>'
-            + '<button class="hv-btn" id="save-price">Change the price</button>')
+            + '<button class="hv-btn hv-btn--ink" id="save-price">Change the price</button>')
       + '<hr class="hv-rule">'
       + '<div class="hv-field"><label for="availability">Availability</label>'
       + '<select id="availability">'
@@ -250,7 +250,7 @@
       + '<option value="enterprise-only">By agreement only</option>'
       + "</select></div>"
       + field("new-reason", "Reason, if not on sale", "text", "No detector is connected yet")
-      + '<button class="hv-btn" id="create-product">Add it</button>'
+      + '<button class="hv-btn hv-btn--ink" id="create-product">Add it</button>'
       + '<div id="create-result" aria-live="polite"></div>'
       + "</section>";
   }

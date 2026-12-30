@@ -48,7 +48,7 @@
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
   function failure(err, what) {
-    return '<div class="hv-note hv-note--fail" style="margin-top:.9rem"><strong>' + esc(what) + "</strong> " +
+    return '<div class="hv-note hv-note--fail"><strong>' + esc(what) + "</strong> " +
       esc(err && err.message ? err.message : "The request did not complete.") + "</div>";
   }
 
@@ -87,17 +87,17 @@
     });
     var noun = kind === "audio" ? "audio file" : (LABELS[kind] || kind).toLowerCase();
     var article = "aeiou".indexOf(noun.charAt(0)) === -1 ? "a " : "an ";
-    if (names.length === 0) return "Choose " + article + noun + " to verify";
+    if (names.length === 0) return "Choose " + article + noun + " to check";
     var last = names.pop();
     var list = names.length ? names.join(", ") + " or " + last : last;
-    return "Choose " + article + noun + " to verify — " + list;
+    return "Choose " + article + noun + " to check: " + list;
   }
 
   /* --------------------------------------------------- what Adam can do */
 
   API.adam.capabilities().then(function (c) {
-    conn.textContent = "Adam connected · detector " + (c.detectorVersion || "unknown") +
-      " · limit " + Math.round((c.maxUploadBytes || 0) / (1024 * 1024)) + " MB";
+    conn.textContent = "Files up to " + Math.round((c.maxUploadBytes || 0) / (1024 * 1024)) + " MB.";
+    conn.title = "Detector " + (c.detectorVersion || "unknown");
 
     cats.innerHTML = (c.modalities || []).map(function (m) {
       var on = m.supported;
@@ -211,7 +211,7 @@
     var claim = claimText();
     if (!claim) return;
     go.disabled = true;
-    out.innerHTML = '<p class="hv-eyebrow" style="margin-top:.9rem">Fetching the source\u2026</p>';
+    out.innerHTML = '<p class="hv-eyebrow">Fetching the source\u2026</p>';
     API.adam.checkStatement(claim, urlBox ? urlBox.value.trim() : "").then(function (d) {
       go.disabled = false;
       renderStatement(d.statement, d.verification);
@@ -226,7 +226,7 @@
     if (picked === "statement") return runStatement();
     if (!chosenFile) return;
     go.disabled = true;
-    out.innerHTML = '<p class="hv-eyebrow" style="margin-top:.9rem">Reading the file…</p>';
+    out.innerHTML = '<p class="hv-eyebrow">Reading the file…</p>';
 
     API.adam.verify(chosenFile, chosenFile.name).then(function (d) {
       go.disabled = false;
@@ -235,7 +235,7 @@
     }, function (err) {
       go.disabled = false;
       out.innerHTML = err && err.status === 401
-        ? '<div class="hv-note" style="margin-top:.9rem"><strong>Sign in first.</strong> ' +
+        ? '<div class="hv-note"><strong>Sign in first.</strong> ' +
           "Verifications belong to an organization, so Adam needs an account before it reads a " +
           'file. <a href="workspace.html">Sign in or create one</a>, then try again.</div>'
         : failure(err, "Adam could not verify this.");
@@ -289,7 +289,7 @@
   var HEADLINE = {
     "evidence-of-generation": "Evidence of generation",
     "possible-indicators": "Possible indicators",
-    "no-indicators-found": "Nothing found \u2014 not a clean result",
+    "no-indicators-found": "Nothing found. This is not a clean result",
     "insufficient-evidence": "Insufficient evidence",
   };
 
@@ -322,7 +322,7 @@
     }).slice(0, 3);
 
     out.innerHTML =
-      '<div class="hv-panel hv-panel--quiet hv-enter" style="margin-top:1rem">' +
+      '<div class="adam-result hv-enter">' +
 
         '<span class="hv-status hv-status--' + (BAND[v.outcome] || "none") + '">' +
           esc(HEADLINE[v.outcome] || v.outcome) + "</span>" +
@@ -345,7 +345,7 @@
           ? '<p style="margin:.75rem 0 0;font-size:.875rem">' +
               "<strong>Confidence: " + esc(CONF_WORD[conf.level] || conf.level) + "</strong> " +
               '<span style="color:var(--hv-ink-2)">' + esc(conf.basis) + "</span></p>" +
-            '<p style="margin:.35rem 0 0;font-size:.75rem;color:var(--hv-ink-3)">' +
+            '<p style="margin:.35rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">' +
               "Confidence is how much weight this verdict carries. It is not an accuracy rate: " +
               "this detector has no measured accuracy, so none is quoted.</p>"
           : "") +
@@ -357,34 +357,34 @@
             '<ul class="hv-rows">' + key.map(function (sig) {
               var band = sig.direction === "toward" ? (sig.strength === "conclusive" ? "fail" : "warn")
                 : sig.direction === "away" ? "pass" : "none";
-              return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
+              return '<li class="hv-row">' +
                 '<span class="hv-status hv-status--' + band + '">' + esc(sig.strength) + "</span>" +
                 "<span><strong>" + esc(sig.summary) + "</strong><br>" +
-                '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + locatorHtml(sig.locator) +
+                '<span style="font-size:.875rem;color:var(--hv-ink-2)">Read from ' + locatorHtml(sig.locator) +
                 (sig.observed ? " · <code>" + esc(sig.observed) + "</code>" : "") + "</span></span></li>";
             }).join("") + "</ul>" +
             (sigs.length > key.length
-              ? '<p style="margin:.5rem 0 0;font-size:.8125rem;color:var(--hv-ink-3)">' +
+              ? '<p style="margin:.5rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">' +
                 (sigs.length - key.length) + " further signal(s) in the technical detail below.</p>"
               : "")
           : '<p style="margin:.9rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">No signals were found in the checks performed.</p>') +
 
         (v.limits && v.limits.length
-          ? '<div class="hv-note" style="margin-top:1rem"><strong>What this does not establish.</strong>' +
+          ? '<div class="hv-note"><strong>What this does not establish.</strong>' +
             '<ul style="margin:.4rem 0 0;padding-left:1.1rem">' +
             v.limits.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></div>"
           : "") +
 
-        '<details class="hv-details" style="margin-top:1rem">' +
+        '<details class="hv-details">' +
           "<summary>Technical detail</summary>" +
 
           (sigs.length > key.length
             ? '<h4 style="margin:.9rem 0 .4rem;font-size:.875rem">All signals</h4><ul class="hv-rows">' +
               sigs.slice(key.length).map(function (sig) {
-                return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
+                return '<li class="hv-row">' +
                   '<span class="hv-status hv-status--none">' + esc(sig.strength) + "</span>" +
                   "<span><strong>" + esc(sig.summary) + "</strong><br>" +
-                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">Read from ' + locatorHtml(sig.locator) +
+                  '<span style="font-size:.875rem;color:var(--hv-ink-2)">Read from ' + locatorHtml(sig.locator) +
                   (sig.observed ? " · <code>" + esc(sig.observed) + "</code>" : "") + "</span></span></li>";
               }).join("") + "</ul>"
             : "") +
@@ -396,7 +396,7 @@
                 return "<li><strong>" + esc(n.check) + ":</strong> " + esc(n.reason) + "</li>";
               }).join("") + "</ul>" : "") +
 
-          '<dl class="hv-dl" style="margin-top:.9rem">' +
+          '<dl class="hv-dl">' +
             "<dt>File</dt><dd>" + esc(v.submission.filename || "(unnamed)") + " · " +
               esc(String(v.submission.byteSize)) + " bytes" +
               (v.submission.pixelWidth ? " · " + v.submission.pixelWidth + "×" + v.submission.pixelHeight : "") + "</dd>" +
@@ -440,7 +440,7 @@
     var src = st.source;
 
     out.innerHTML =
-      '<div class="hv-panel hv-panel--quiet hv-enter" style="margin-top:1rem">' +
+      '<div class="adam-result hv-enter">' +
         '<span class="hv-status hv-status--' + (VERDICT_BAND[st.verdict] || "none") + '">' +
           esc(VERDICT_WORD[st.verdict] || st.verdict) + "</span>" +
 
@@ -448,7 +448,7 @@
           ? '<p style="margin:.75rem 0 0;font-size:.875rem"><strong>Confidence: ' +
               esc(st.confidence.level.charAt(0).toUpperCase() + st.confidence.level.slice(1)) +
               '</strong> <span style="color:var(--hv-ink-2)">' + esc(st.confidence.basis) + "</span></p>" +
-            '<p style="margin:.35rem 0 0;font-size:.75rem;color:var(--hv-ink-3)">' +
+            '<p style="margin:.35rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">' +
               "Confidence is how much weight this verdict carries. It is not an accuracy rate." +
             "</p>"
           : "") +
@@ -476,25 +476,25 @@
             key.map(function (sig) {
               var band = sig.direction === "toward" ? (sig.strength === "conclusive" ? "fail" : "warn")
                 : sig.direction === "away" ? "pass" : "none";
-              return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
+              return '<li class="hv-row">' +
                 '<span class="hv-status hv-status--' + band + '">' + esc(sig.strength) + "</span>" +
                 "<span><strong>" + esc(sig.summary) + "</strong></span></li>";
             }).join("") + "</ul>"
           : "") +
 
         (st.limits && st.limits.length
-          ? '<div class="hv-note" style="margin-top:1rem"><strong>What this does not establish.</strong>' +
+          ? '<div class="hv-note"><strong>What this does not establish.</strong>' +
             '<ul style="margin:.4rem 0 0;padding-left:1.1rem">' +
             st.limits.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul></div>"
           : "") +
 
-        '<details class="hv-details" style="margin-top:1rem"><summary>Technical detail</summary>' +
+        '<details class="hv-details"><summary>Technical detail</summary>' +
           (sigs.length
             ? '<ul class="hv-rows" style="margin-top:.6rem">' + sigs.map(function (sig) {
-                return '<li class="hv-row" style="align-items:flex-start;border-radius:14px">' +
+                return '<li class="hv-row">' +
                   '<span class="hv-status hv-status--none">' + esc(sig.strength) + "</span>" +
                   "<span><strong>" + esc(sig.summary) + "</strong><br>" +
-                  '<span style="font-size:.8125rem;color:var(--hv-ink-2)">' + locatorHtml(sig.locator) + "</span></span></li>";
+                  '<span style="font-size:.875rem;color:var(--hv-ink-2)">' + locatorHtml(sig.locator) + "</span></span></li>";
               }).join("") + "</ul>"
             : "") +
           ((verification && verification.notChecked && verification.notChecked.length)
@@ -528,8 +528,7 @@
     if (!verificationId) return;
 
     var wrap = document.createElement("div");
-    wrap.className = "hv-panel hv-panel--quiet adam-chat";
-    wrap.style.marginTop = ".75rem";
+    wrap.className = "adam-chat";
     out.appendChild(wrap);
 
     wrap.innerHTML =
@@ -563,7 +562,7 @@
           '<label class="hv-sr" for="adam-ask">Your question about this result</label>' +
           '<input id="adam-ask" class="adam-chat__input" type="text" autocomplete="off"' +
             ' placeholder="Ask in your own words — \u201cwhat does this actually mean?\u201d">' +
-          '<button class="hv-btn hv-btn--adam" type="submit">Ask</button>' +
+          '<button class="hv-btn hv-btn--ink" type="submit">Ask</button>' +
         "</form>" +
         '<p class="adam-chat__foot">' +
           (usingOwnKey

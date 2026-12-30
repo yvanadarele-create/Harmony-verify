@@ -28,11 +28,11 @@ const webRoot = resolve(here, "../apps/web");
 
 /* --- The navigation ------------------------------------------------------
  *
- * Six top-level items. The information architecture asks for twelve, which is
- * more than the desktop bar holds without shrinking the type to the point
- * where the company looks smaller rather than bigger — so two of them are
- * groups. Everything in the requested structure is still reachable in one
- * click or one hover, and nothing was dropped.
+ * Organised by what a visitor came to find out, in the order they ask it:
+ * what does it do (Product), is it for me (Who it's for), what does it cost
+ * (Pricing), who are you (Company). Then the two things they can do: sign in,
+ * or book a demo. Everything else lives in the footer, one click away from
+ * any page; nothing was dropped.
  *
  * The group label is a real link rather than a button: the submenu opens on
  * :focus-within, and a submenu hidden with `visibility: hidden` cannot receive
@@ -42,18 +42,19 @@ const webRoot = resolve(here, "../apps/web");
  * and every destination is reachable.
  */
 const NAV_GROUPS = {
-  products: [
-    ["platform.html", "Harmony Verify", "Clinical AI evaluation"],
-    ["adam.html", "Adam", "Digital content verification", "assets/img/adam-mark.webp"],
+  product: [
+    ["platform.html", "How it works", "From AI answer to report"],
+    ["agents.html", "What we check", "The seven questions, in detail"],
+    ["adam.html", "Adam", "Check an image, audio, video or claim"],
   ],
   company: [
     ["company.html", "About", null],
     ["founder.html", "Founder", null],
+    ["trust.html", "Trust and security", null],
+    ["experts.html", "For clinicians", null],
     ["partners.html", "Partners", null],
     ["investors.html", "Investors", null],
-    ["trust.html", "Trust", null],
-    ["faq.html", "FAQ", null],
-    ["support.html", "Support", null],
+    ["faq.html", "Questions", null],
     ["contact.html", "Contact", null],
   ],
 };
@@ -61,11 +62,9 @@ const NAV_GROUPS = {
 const sub = (items) =>
   `\n<ul class="nav-sub">\n` +
   items
-    .map(([href, label, note, icon]) => {
-      // The mark is decoration beside its own name, so it carries no alt text.
-      const mark = icon ? `<img class="nav-sub-mark" src="${icon}" width="20" height="20" alt="">` : "";
+    .map(([href, label, note]) => {
       const text = note ? `<span class="nav-sub-note">${note}</span>` : "";
-      return `<li><a href="${href}">${mark}<span>${label}${text}</span></a></li>`;
+      return `<li><a href="${href}"><span>${label}${text}</span></a></li>`;
     })
     .join("\n") +
   `\n</ul>`;
@@ -73,22 +72,17 @@ const sub = (items) =>
 const HEADER = `<header class="nav">
 <a class="brand" href="index.html">
 <img src="assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-<span class="brand-name">Harmony <b>Verify</b>
-<span class="brand-sub">Clinical AI Assurance</span>
-</span>
+<span class="brand-name">Harmony <b>Verify</b></span>
 </a>
 <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menu">
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
-<li><a href="workspace.html">Workspace</a></li>
-<li class="nav-group"><a href="platform.html" class="nav-group-label">Products</a>${sub(NAV_GROUPS.products)}</li>
-<li><a href="agents.html">AI Agents</a></li>
-<li><a href="solutions.html">Solutions</a></li>
+<li class="nav-group"><a href="platform.html" class="nav-group-label">Product</a>${sub(NAV_GROUPS.product)}</li>
+<li><a href="solutions.html">Who it&rsquo;s for</a></li>
 <li><a href="pricing.html">Pricing</a></li>
-<li><a href="experts.html">Experts</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Company</a>${sub(NAV_GROUPS.company)}</li>
-<li><a class="btn btn--ghost btn--sm" href="request-verification.html">Request verification</a></li>
+<li class="nav-signin"><a href="workspace.html">Sign in</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Book a demo</a></li>
 </ul>
 </header>`;
@@ -99,32 +93,30 @@ const FOOTER = `<footer class="footer">
       <div class="footer-brand">
         <a class="brand" href="index.html">
           <img src="assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-          <span class="brand-name">Harmony <b>Verify</b>
-            <span class="brand-sub">Clinical AI Assurance</span>
-          </span>
+          <span class="brand-name">Harmony <b>Verify</b></span>
         </a>
-        <p>Clinical verification infrastructure for healthcare AI.</p>
+        <p>We check what healthcare AI says, and show the evidence.</p>
       </div>
       <div>
-        <h3>Harmony Verify</h3>
+        <h3>Product</h3>
         <ul>
-          <li><a href="workspace.html">Workspace</a></li>
-          <li><a href="platform.html">Platform</a></li>
-          <li><a href="agents.html">AI agents</a></li>
-          <li><a href="agents.html#orchestration">How orchestration works</a></li>
-          <li><a href="platform.html#rubric">Review rubric</a></li>
-          <li><a href="solutions.html">Solutions</a></li>
+          <li><a href="platform.html">How it works</a></li>
+          <li><a href="agents.html">What we check</a></li>
+          <li><a href="solutions.html">Who it&rsquo;s for</a></li>
           <li><a href="pricing.html">Pricing</a></li>
-          <li><a href="request-verification.html">Request verification</a></li>
+          <li><a href="adam.html">Adam</a></li>
+          <li><a href="platform.html#api">API</a></li>
         </ul>
       </div>
       <div>
-        <h3>Adam</h3>
+        <h3>Get started</h3>
         <ul>
-          <li><a href="adam.html">Overview</a></li>
-          <li><a href="adam.html#how">How it works</a></li>
-          <li><a href="adam.html#results">Results and limits</a></li>
-          <li><a href="adam.html#content">What it examines</a></li>
+          <li><a href="contact.html" data-book-demo>Book a demo</a></li>
+          <li><a href="workspace.html">Sign in</a></li>
+          <li><a href="buy.html">Buy checks</a></li>
+          <li><a href="request-verification.html">Request a verification</a></li>
+          <li><a href="certification.html">Free course</a></li>
+          <li><a href="credential.html">Check a certificate</a></li>
         </ul>
       </div>
       <div>
@@ -132,20 +124,19 @@ const FOOTER = `<footer class="footer">
         <ul>
           <li><a href="company.html">About</a></li>
           <li><a href="founder.html">Founder</a></li>
-          <li><a href="experts.html">Expert network</a></li>
+          <li><a href="experts.html">For clinicians</a></li>
           <li><a href="partners.html">Partners</a></li>
           <li><a href="investors.html">Investors</a></li>
           <li><a href="contact.html">Contact</a></li>
-          <li><a href="contact.html" data-book-demo>Book a demo</a></li>
         </ul>
       </div>
       <div>
-        <h3>Trust</h3>
+        <h3>Help and trust</h3>
         <ul>
-          <li><a href="trust.html">Security &amp; privacy</a></li>
-          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="trust.html">Trust and security</a></li>
+          <li><a href="faq.html">Questions</a></li>
           <li><a href="support.html">Support</a></li>
-          <li><a href="privacy.html">Privacy notice</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
           <li><a href="terms.html">Terms</a></li>
         </ul>
       </div>

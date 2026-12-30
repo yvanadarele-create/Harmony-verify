@@ -8,9 +8,8 @@
  *   - `destructive #A53030` renders at 2.71:1 on `navy-deep`, so it is unreadable as
  *     text on the page background. It is kept exactly as specified for fills and
  *     borders, and `destructive-text` is added for the label itself.
- *   - `muted-foreground #8595B0` clears AA on `navy-deep` (6.11) and `navy` (5.62)
- *     but lands at 4.16 on `navy-mid`. Use `foreground` for secondary text on
- *     `navy-mid` surfaces.
+ *   - `muted-foreground` is lifted from #8595B0 to #A9B6CA, because the original
+ *     landed at 4.16 on `navy-mid` and read as faint everywhere else.
  *
  * This file is the single source of truth. `pnpm tokens` regenerates the CSS consumed
  * by every app, including the static marketing site.
@@ -51,7 +50,7 @@ export const tokenGroups: readonly TokenGroup[] = [
     label: "Text",
     tokens: [
       ["foreground", "#E9EDF5"],
-      ["muted-foreground", "#8595B0", "AA on navy-deep (6.11) and navy (5.62). On navy-mid it is 4.16 — use foreground there."],
+      ["muted-foreground", "#A9B6CA", "Secondary text on the navies. AA on navy-deep, navy, navy-mid and slate. Light sections re-declare it in main.css."],
       ["graphite", "#172638", "Body text on warm and cool — 14.29:1 and 13.01:1."],
       ["graphite-2", "#4A5A6E", "Secondary text on light — 6.58:1 on warm, 5.99:1 on cool."],
       ["on-slate-2", "#A9B8CE", "Secondary text on slate. muted-foreground is 3.49:1 there and fails; this is 5.26:1."],
@@ -89,23 +88,23 @@ export const tokenGroups: readonly TokenGroup[] = [
     ],
   },
   {
-    label: "Type — Newsreader for headings, Cinzel for the wordmark, Inter for body, Plex Mono for data",
+    label: "Type — Cinzel for the page statement, Inter for everything else, Plex Mono for code",
     tokens: [
       [
         "font-display",
-        '"Newsreader", "Iowan Old Style", Georgia, "Times New Roman", serif',
-        "Headings. Replaces Cinzel, which has no true lowercase and forced every heading into capitals.",
+        '"Cinzel", "Iowan Old Style", Georgia, "Times New Roman", serif',
+        "h1 and the closing invitation only. Roman capitals: one statement per page, never a label or a paragraph.",
       ],
       [
         "font-wordmark",
         '"Cinzel", "Iowan Old Style", Georgia, "Times New Roman", serif',
-        "The Harmony Verify lockup and brand details only. Kept because it is the mark.",
+        "The Harmony Verify lockup.",
       ],
       ["font-sans", '"Inter", ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif'],
       [
         "font-mono",
         '"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
-        "Now hosted. It used to fall back to the OS, so record IDs and labels differed per machine.",
+        "Code, keys and endpoints. Not a label face.",
       ],
     ],
   },
@@ -113,17 +112,17 @@ export const tokenGroups: readonly TokenGroup[] = [
     label: "Rhythm",
     tokens: [
       ["gutter", "clamp(20px, 5vw, 64px)"],
-      ["section-y", "clamp(64px, 9vw, 132px)"],
-      ["measure", "62ch"],
-      ["radius", "3px"],
-      ["nav-h", "68px"],
+      ["section-y", "clamp(64px, 8vw, 116px)"],
+      ["measure", "66ch"],
+      ["radius", "8px"],
+      ["nav-h", "72px"],
     ],
   },
   {
     label: "Motion",
     tokens: [
-      ["ease", "cubic-bezier(0.22, 0.61, 0.36, 1)"],
-      ["dur", "0.42s"],
+      ["ease", "cubic-bezier(0.23, 1, 0.32, 1)"],
+      ["dur", "0.24s"],
     ],
   },
   {

@@ -19,7 +19,7 @@
 
   /* --- Collapsed navigation panel --------------------------------------- */
 
-  /* The header collapses to a panel at 1400px, not at a phone width: eight
+  /* The header collapses to a panel at 1120px, not at a phone width: eight
      links, two buttons and the language switcher stop fitting on one row well
      before that, and the list was being clipped by the fixed header rather
      than wrapping. See the matching block in main.css.
@@ -43,8 +43,8 @@
 
      The breakpoint is declared once, here, and must match main.css. The two
      disagreeing is how the menu used to close itself on a resize between
-     821px and 1400px while the panel was still the layout in force. */
-  var NAV_BREAKPOINT = "(max-width: 1400px)";
+     821px and 1120px while the panel was still the layout in force. */
+  var NAV_BREAKPOINT = "(max-width: 1120px)";
 
   var toggle = document.querySelector(".nav-toggle");
   var links = document.querySelector(".nav-links");
@@ -59,7 +59,7 @@
   (function navGroups() {
     var groups = document.querySelectorAll(".nav-group");
     if (groups.length === 0) return;
-    var wide = window.matchMedia("(min-width: 1401px)");
+    var wide = window.matchMedia("(min-width: 1121px)");
 
     function closeAll(except) {
       groups.forEach(function (g) {
