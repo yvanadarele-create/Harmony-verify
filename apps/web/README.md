@@ -20,7 +20,7 @@ billing.html            Operator console, administrators only
 assets/css/main.css     Tokens (generated from packages/design-system) and the public pages
 assets/css/home.css     The landing page
 assets/css/product.css  The signed-in screens and Adam's tool
-assets/js/knot.js       The logo as a 3D ribbon on the landing page: WebGL2, no library, SVG fallback
+assets/js/signature.js  The crystal and its gold rings on the landing page: WebGL2, no library, image fallback
 assets/js/api.js        Every call to the API goes through here
 assets/js/app-shell.js  The product's small-screen menu
 ```

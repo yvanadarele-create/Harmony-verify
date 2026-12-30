@@ -181,9 +181,9 @@
 <main id="main">
 
   <!-- What is this, and is it for me? -->
-  <section class="open" data-knot="hero">
+  <section class="open" data-sig="hero">
     <canvas aria-hidden="true"></canvas>
-    <img class="knot-still" src="assets/img/mark.svg" alt="" width="160" height="160">
+    <img class="sig-still" src="assets/img/signature.webp" alt="" width="632" height="632" loading="lazy">
     <div class="wrap open-in">
       <div class="open-text">
         <h1>Know when your healthcare AI is wrong.</h1>
@@ -196,7 +196,7 @@
           <a class="btn btn--ghost" href="workspace.html">Check an AI answer</a>
         </div>
       </div>
-      <div class="open-spot" data-knot-spot></div>
+      <div class="open-spot" data-sig-spot></div>
     </div>
   </section>
 
@@ -268,10 +268,10 @@
             </details>
         </div>
       </div>
-      <div class="knot" data-knot="checks" aria-hidden="true">
-        <div class="knot-spot" data-knot-spot></div>
+      <div class="sig" data-sig="checks" aria-hidden="true">
+        <div class="sig-spot" data-sig-spot></div>
         <canvas></canvas>
-        <img class="knot-still" src="assets/img/mark.svg" alt="" width="160" height="160">
+        <img class="sig-still" src="assets/img/signature.webp" alt="" width="632" height="632" loading="lazy">
       </div>
     </div>
   </section>
@@ -354,23 +354,6 @@
     </div>
   </section>
 
-  <!-- Where this is going. An aim, worded as one: nobody has endorsed it yet. -->
-  <section class="vision" id="vision" data-knot-track>
-    <div class="vision-in" data-knot="vision">
-      <canvas aria-hidden="true"></canvas>
-      <img class="knot-still" src="assets/img/mark.svg" alt="" width="160" height="160">
-      <div class="vision-spot" data-knot-spot></div>
-      <div class="wrap vision-text">
-        <h2>Our vision is to set the international standard for AI safety.</h2>
-        <p>
-          A lab result comes with its limits. Every AI answer should too: what was checked, what
-          was found, and what nobody could confirm. We are starting with healthcare, where it
-          matters most.
-        </p>
-      </div>
-    </div>
-  </section>
-
   <!--
     Testimonials. Rendered from assets/js/testimonials.js, which ships empty:
     the section removes itself until a real, attributable quote is added. See the
@@ -419,6 +402,24 @@
         <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
         <p class="form-note">Unsubscribe in one click. See the <a href="privacy.html">privacy notice</a>.</p>
       </form>
+    </div>
+  </section>
+
+  <!-- Where this is going. An aim, worded as one: nobody has endorsed it yet. -->
+  <section class="vision" id="vision" data-sig-track>
+    <div class="vision-in" data-sig="finale">
+      <canvas aria-hidden="true"></canvas>
+      <img class="sig-still" src="assets/img/signature.webp" alt="" width="632" height="632" loading="lazy">
+      <div class="vision-spot" data-sig-spot></div>
+      <div class="wrap vision-text">
+        <h2>Our vision is to set the international standard for AI safety.</h2>
+        <p>
+          A lab result comes with its limits. Every AI answer should too: what was checked, what
+          was found, and what nobody could confirm. We are starting with healthcare, where it
+          matters most.
+        </p>
+      </div>
+      <p class="vision-name" translate="no"><span>Harmony</span> <span>Verify</span></p>
     </div>
   </section>
 
@@ -502,7 +503,7 @@
 <script src="assets/js/consent.js"></script>
 <script src="assets/js/main.js" defer></script>
 <script src="assets/js/calendly.js" defer></script>
-<script src="assets/js/knot.js" defer></script>
+<script src="assets/js/signature.js" defer></script>
 <script src="assets/js/testimonials.js" defer></script>
 <script src="assets/js/knowledge.js" defer></script>
 <script src="assets/js/assistant.js" defer></script>

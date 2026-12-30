@@ -33,9 +33,9 @@
   max-width: 42ch;
 }
 
-/* The canvas covers the whole opening, behind the words, so the ribbon can come
-   in from outside the frame. The spot only says where it should settle. */
-[data-knot] canvas {
+/* The canvas covers the whole opening, behind the words, so the rings can
+   run past the frame. The spot only says where it should settle. */
+[data-sig] canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -44,54 +44,55 @@
   pointer-events: none;
 }
 
-[data-knot][data-live] canvas {
+[data-sig][data-live] canvas {
   opacity: 1;
 }
 
 .open-spot {
-  height: min(66svh, 580px);
-  margin-right: -6%;
+  height: min(76svh, 680px);
+  margin-inline: -1% -16%;
 }
 
-/* The flat mark stands in when scripts or WebGL2 are missing. */
-.knot-still {
+/* A photograph of it stands in when scripts or WebGL2 are missing. */
+.sig-still {
   position: absolute;
   display: none;
 }
 
-.no-js .knot-still,
-.no-gl .knot-still {
+.no-js .sig-still,
+.no-gl .sig-still {
   display: block;
 }
 
-.open .knot-still {
+.open .sig-still {
   top: 50%;
-  right: 12%;
-  width: min(30vw, 360px);
+  right: 5%;
+  width: min(42vw, 560px);
   height: auto;
-  transform: translateY(-40%);
+  transform: translateY(-46%);
 }
 
 #checks {
   overflow-x: clip;
 }
 
-.knot {
+.sig {
   position: relative;
   aspect-ratio: 1.12;
 }
 
 /* Room to turn: the canvas is larger than the box it is laid out by. */
-.knot canvas {
+.sig canvas {
   inset: -10% -12%;
   width: 124%;
   height: 120%;
 }
 
-.knot .knot-still {
-  inset: 12%;
-  width: 76%;
-  height: 76%;
+.sig .sig-still {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -213,7 +214,7 @@
   align-items: center;
 }
 
-.checks .knot {
+.checks .sig {
   width: 112%;
   margin-inline: -6%;
 }
@@ -482,18 +483,48 @@
   color: #C3CEDD;
 }
 
-.vision .knot-still {
-  top: 16%;
+.vision .sig-still {
+  top: calc(var(--nav-h) + 28px);
   left: 50%;
-  width: min(60vw, 320px);
+  width: min(60vw, 290px);
   height: auto;
   transform: translateX(-50%);
 }
 
-/* The section holds still while the camera pulls back from the metal. */
+/* The last thing the page says. The metal is a still gradient, dark at the foot
+   of the letters, so the name reads at any size; the colour underneath is what
+   shows wherever text cannot be filled. */
+.vision p.vision-name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.32em;
+  max-width: none;
+  margin: 0;
+  padding: 0 20px clamp(56px, 11vh, 120px);
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(3.1rem, 8.4vw, 8rem);
+  line-height: 1.08;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  color: #E3C27E;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .vision p.vision-name span {
+    background: linear-gradient(178deg, #FBEFCF 8%, #E9CB87 34%, #C99A4B 56%, #F0D596 74%, #B98A3E 96%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+/* The section holds still while the camera pulls back through the rings. */
 @media (prefers-reduced-motion: no-preference) {
   .vision:has([data-on]) {
-    height: 230vh;
+    height: 380vh;
   }
 
   .vision-in[data-on] {
@@ -502,9 +533,22 @@
     height: 100svh;
   }
 
+  /* The words and the name take turns in the same place. */
+  .vision-in[data-on] .vision-text,
+  .vision-in[data-on] .vision-name {
+    grid-area: 2 / 1;
+    align-self: center;
+  }
+
   .vision-in[data-on] .vision-text {
-    opacity: var(--shown, 0);
-    transform: translateY(calc((1 - var(--shown, 0)) * 26px));
+    opacity: var(--say, 0);
+    transform: translateY(calc((1 - var(--say, 0)) * 22px));
+  }
+
+  .vision-in[data-on] .vision-name {
+    opacity: var(--name, 0);
+    transform: translateY(calc((1 - var(--name, 0)) * 18px));
+    letter-spacing: calc(0.02em + (1 - var(--name, 0)) * 0.08em);
   }
 }
 
@@ -570,16 +614,16 @@
     margin: 20px -4% 0;
   }
 
-  .open .knot-still {
+  .open .sig-still {
     top: auto;
     right: auto;
-    bottom: 40px;
+    bottom: 24px;
     left: 50%;
-    width: min(64vw, 320px);
+    width: min(86vw, 460px);
     transform: translateX(-50%);
   }
 
-  .checks .knot {
+  .checks .sig {
     order: -1;
     width: 100%;
     max-width: 460px;
@@ -605,6 +649,6 @@
   }
 }
 
-.knot-spot {
+.sig-spot {
   height: 100%;
 }
