@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
+<title>Your checks — Harmony Verify</title>
+<meta name="description" content="Check an AI answer, see the result, and download the report.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/workspace">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/workspace">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/workspace">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/workspace">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Harmony Verify">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Your checks — Harmony Verify">
+<meta property="og:description" content="Check an AI answer, see the result, and download the report.">
+<meta property="og:url" content="https://harmonyverify.org/workspace">
+<meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://harmonyverify.org/" },
+    { "@type": "ListItem", "position": 2, "name": "Your checks", "item": "https://harmonyverify.org/workspace" }
+  ]
+}
+</script>
+<script src="assets/js/strings.js"></script>
+<script src="assets/js/lang.js"></script>
+</head>
+<body class="app">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="hv-app">
+  <div class="hv-side">
+    <a class="hv-brand" href="index.html" title="Back to the website">
+      <img src="assets/img/mark.svg" width="28" height="28" alt="">
+      <span>Harmony <b>Verify</b></span>
+    </a>
+    <button class="hv-menu-btn" type="button" aria-expanded="false" aria-controls="hv-nav">Menu</button>
+    <nav id="hv-nav" aria-label="Your account">
+      <ul>
+        <li data-signed-only><button type="button" data-rail="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Home</button></li>
+        <li data-signed-only><button type="button" data-rail="workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New check</button></li>
+        <li data-signed-only><button type="button" data-rail="evaluations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Results</button></li>
+      </ul>
+      <p class="hv-nav-head" data-signed-only>Set up</p>
+      <ul>
+        <li><button type="button" data-rail="agents">What we check</button></li>
+        <li data-signed-only><button type="button" data-rail="api">Connect your system</button></li>
+        <li data-signed-only><button type="button" data-rail="provider">AI model key</button></li>
+        <li data-signed-only><button type="button" data-rail="usage">Usage</button></li>
+        <li data-signed-only><a href="dashboard.html">Activity</a></li>
+        <li data-signed-only><button type="button" data-rail="settings">Settings</button></li>
+      </ul>
+      <p class="hv-nav-head">Also from us</p>
+      <ul>
+        <li><a href="adam.html">Adam, for photos and recordings</a></li>
+      </ul>
+    </nav>
+    <!-- Live connection state. Written only from a real /health/ready
+         response, so it never shows "connected" on hope. -->
+    <p class="hv-conn" id="conn" aria-live="polite">Connecting…</p>
+  </div>
+  <div class="hv-canvas">
+    <main id="main" tabindex="-1">
+      <noscript><p class="hv-note">This page needs JavaScript to show your checks.</p></noscript>
+      <div id="panels"></div>
+    </main>
+    <p class="legal-strip">
+      Harmony Verify does not practise medicine and does not provide medical advice.
+      <a href="trust.html">Trust</a> <a href="privacy.html">Privacy</a> <a href="terms.html">Terms</a>
+      <button class="footer-link" type="button" data-consent-open>Cookie preferences</button>
+    </p>
+  </div>
+</div>
+
+<div data-assistant hidden></div>
+<script src="assets/js/consent.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/agents-data.js"></script>
+<script src="assets/js/price-table.js"></script>
+<script src="assets/js/app-shell.js"></script>
+<script src="assets/js/workspace.js" defer></script>
+<script src="assets/js/main.js" defer></script>
+<script src="assets/js/calendly.js" defer></script>
+</body>
+</html>

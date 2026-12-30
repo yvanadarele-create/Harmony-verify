@@ -5,22 +5,119 @@
   "buildCommand": "pnpm run build:web",
   "outputDirectory": "apps/web",
   "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://harmony-api-staging.up.railway.app/:path*"
+    },
+    {
+      "source": "/credential/:id/certificate.pdf",
+      "destination": "https://harmony-api-staging.up.railway.app/v1/credentials/:id/certificate.pdf"
+    },
+    {
+      "source": "/credential/:id",
+      "destination": "/credential"
+    },
+    {
+      "source": "/certification/:module/assessment",
+      "destination": "/certification"
+    },
+    {
+      "source": "/certification/:module",
+      "destination": "/certification"
+    },
+    {
+      "source": "/fr/certification/:module",
+      "destination": "/fr/certification"
+    },
+    {
+      "source": "/es/certification/:module",
+      "destination": "/es/certification"
+    },
+    {
+      "source": "/fr/credential/:id",
+      "destination": "/fr/credential"
+    },
+    {
+      "source": "/es/credential/:id",
+      "destination": "/es/credential"
+    }
+  ],
   "trailingSlash": false,
   "headers": [
     {
       "source": "/assets/fonts/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
     },
     {
       "source": "/assets/img/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
     },
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "SAMEORIGIN" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' https://assets.calendly.com; style-src 'self' 'unsafe-inline' https://assets.calendly.com; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-src https://calendly.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/credential/:id",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/credential/:id/certificate.pdf",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/fr/credential/:id",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/es/credential/:id",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
       ]
     }
   ]

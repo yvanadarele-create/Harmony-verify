@@ -20,6 +20,7 @@
  */
 
 import type { Logger } from "../lib/log.ts";
+import { attributeSharedCall, executionModeFor, type AgentExecutionRecord, type ExecutionMode } from "./cost.ts";
 import { AGENT_VERSION, PROMPT_VERSION } from "../agent/prompt.ts";
 import { criterionFor, RUBRIC, type DimensionKey, type RubricDefinition } from "../agent/rubric.ts";
 import {
@@ -40,7 +41,7 @@ import {
 } from "../agent/clinical-output-agent.ts";
 import { costMillicents, type CompletionProvider, type ModelRates } from "../providers/index.ts";
 import { AGENTS, type AgentRegistry } from "./index.ts";
-import { composeSystemPrompt, NothingMeasurable, orchestrate, type TraceSink } from "./orchestrator.ts";
+import { composeSystemPrompt, NothingMeasurable, orchestrate, type OrchestrationOutcome, type TraceSink } from "./orchestrator.ts";
 import type { AgentFinding, AgentResult, EscalationCode } from "./types.ts";
 
 export interface OrchestratedInput {
@@ -201,6 +202,14 @@ export async function runOrchestratedEvaluation(
   /* --- DIMENSION SCORES ------------------------------------------------- */
   const inputs: DimensionScoreInput[] = [];
   for (const result of outcome.results) {
+    // The mode of the agent that produced this dimension, not of the run.
+    // A deterministic agent's figure is arithmetic whatever provider the
+    // model-judgment agents used alongside it, and a run that mixes the two
+    // has to store both honestly rather than flatten them to one label.
+    const mode = executionModeFor(
+      { name: outcome.provider, billing: outcome.billing },
+      registry.latest(result.agentId).execution,
+    ) as ExecutionMode;
     for (const d of result.dimensions) {
       inputs.push({
         dimension: d.dimension,
@@ -209,6 +218,9 @@ export async function runOrchestratedEvaluation(
         score: d.score,
         confidence: d.confidence,
         rationale: d.rationale,
+        // A dimension the agent ran but could not measure has no score, and
+        // so nothing for a mode to describe.
+        executionMode: d.score === null ? null : mode,
       });
     }
   }
@@ -223,6 +235,10 @@ export async function runOrchestratedEvaluation(
         score: null,
         confidence: null,
         rationale: `Not measured. ${skip.reason}`,
+        // The agent declined before producing anything. The reason it gave is
+        // the useful record; a mode here would describe a score that does not
+        // exist.
+        executionMode: null,
       });
     }
   }
@@ -364,10 +380,111 @@ export async function runOrchestratedEvaluation(
     // The panel's identity, not one agent's. Every agent version is in the
     // run trace; this is what a report prints on its face.
     agentVersion: `${outcome.orchestratorVersion} (${outcome.results.length} agents)`,
+    /**
+     * How this evaluation was actually produced.
+     *
+     * Derived from the provider that ran, never from configuration:
+     * configuration says what was intended, and this field has to record
+     * what happened. Without it the database cannot distinguish a score a
+     * model produced from one a regular expression produced.
+     */
+    executionMode: executionModeFor(
+      { name: outcome.provider, billing: outcome.billing },
+      "model-judgment",
+    ) as ExecutionMode,
+    /**
+     * Per-agent cost. An attribution of the single shared provider call,
+     * never a measurement — see agents/cost.ts for why that distinction is
+     * forced rather than conventional.
+     */
+    agentExecutions: buildAgentExecutions(outcome, registry),
     rubricKey: rubric.key,
     rubricVersion: rubric.version,
     evaluatedDimensions: overall.measuredDimensions as DimensionKey[],
   };
+}
+
+
+/**
+ * The execution kind of an agent that did not run.
+ *
+ * Falls back to "model-judgment" when the registry does not know the id,
+ * because that is the answer that claims least: calling an unknown agent
+ * deterministic would assert that a rule produced the absence.
+ */
+function skippedKind(registry: AgentRegistry, agentId: string): "model-judgment" | "deterministic" {
+  try {
+    return registry.latest(agentId).execution === "deterministic" ? "deterministic" : "model-judgment";
+  } catch {
+    return "model-judgment";
+  }
+}
+
+/**
+ * Turns one orchestration into one cost record per agent.
+ *
+ * Skipped agents are included deliberately: an agent that could not run is
+ * part of what happened, and a cost table that silently omits them makes
+ * "executions" mean something different from "times this agent was in the
+ * plan".
+ */
+function buildAgentExecutions(
+  outcome: OrchestrationOutcome,
+  registry: AgentRegistry,
+): AgentExecutionRecord[] {
+  const charsByAgent = new Map<string, number>();
+  for (const s of outcome.promptSections) {
+    charsByAgent.set(s.agentId, (charsByAgent.get(s.agentId) ?? 0) + s.chars);
+  }
+
+  const shares = [
+    ...outcome.results.map((r: OrchestrationOutcome["results"][number]) => ({
+      agentId: r.agentId,
+      agentVersion: r.agentVersion,
+      // An agent that contributed to the prompt took part in the model call;
+      // one that did not is deterministic whatever else is true of the run.
+      kind: (charsByAgent.has(r.agentId) ? "model-judgment" : "deterministic") as "model-judgment" | "deterministic",
+      promptChars: charsByAgent.get(r.agentId) ?? 0,
+      outcome: "ok" as const,
+      skippedReason: null,
+      durationMs: typeof (r.trace as { durationMs?: unknown })?.durationMs === "number"
+        ? ((r.trace as { durationMs: number }).durationMs)
+        : null,
+      retries: Math.max(0, outcome.attempts - 1),
+    })),
+    ...outcome.skipped.map((s: OrchestrationOutcome["skipped"][number]) => ({
+      agentId: s.agentId,
+      agentVersion: "unknown",
+      // What the agent IS, from the registry — not "deterministic" because it
+      // happened not to run. An earlier version labelled every skipped agent
+      // deterministic, so the dashboard showed evidence-verification, a
+      // model-judgment agent, as though a rule had declined. The agent never
+      // ran, which `outcome: "skipped"` records; the kind says which agent it
+      // was that did not.
+      kind: skippedKind(registry, s.agentId),
+      promptChars: 0,
+      outcome: "skipped" as const,
+      skippedReason: s.reason,
+      durationMs: null,
+      retries: 0,
+    })),
+  ];
+
+  return attributeSharedCall(shares, {
+    provider: outcome.provider,
+    // Carried from the provider's own declaration, so a simulated run named
+    // after a vendor cannot be attributed cost as though it were billable.
+    billing: outcome.billing,
+    model: outcome.model,
+    modelVersion: outcome.modelVersion,
+    inputTokens: outcome.usage.inputTokens,
+    outputTokens: outcome.usage.outputTokens,
+    cachedTokens: null,
+    costMillicents: outcome.costMillicents,
+    // The rate card that produced the figure, so a later price change does
+    // not rewrite what this evaluation cost.
+    pricingVersion: `model_profiles:${outcome.provider}/${outcome.model}`,
+  });
 }
 
 /** Kept so callers that only want the legacy identifiers still compile. */

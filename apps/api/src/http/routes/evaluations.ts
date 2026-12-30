@@ -24,17 +24,33 @@ import {
   BadRequest,
   Conflict,
   NotFound,
+  PaymentRequired,
   ServiceUnavailable,
   SpendLimitReached,
   ValidationFailed,
 } from "../../lib/errors.ts";
+import { consumeEntitlement, findProduct } from "../../db/billing.ts";
 import { formatMillicents, secondsUntilUtcMidnight } from "../../lib/money.ts";
+import { applyReviewsToReport, renderReportText } from "../../reports/build.ts";
 import { renderReportPdf } from "../../reports/pdf.ts";
 import { arr, bool, nullable, num, obj, str, tryParse, uuid, withDefault, type Check } from "../../lib/validate.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
 import { sendBinary, sendData, sendText } from "../respond.ts";
 import { readJsonBody, type Router } from "../router.ts";
 import type { Deps } from "../deps.ts";
+
+/**
+ * The products that grant evaluations, in the order an allowance is spent.
+ *
+ * The monthly plan first because it expires; the packs afterwards because they
+ * do not. A product added to the catalogue that grants evaluations has to be
+ * added here too, or it will sell units nothing spends.
+ */
+const EVALUATION_PRODUCTS = [
+  "harmony.evaluation.monthly",
+  "harmony.evaluation.pack50",
+  "harmony.evaluation.single",
+] as const;
 
 const itemCheck = obj({
   prompt: nullable(str({ max: 20_000 })),
@@ -165,6 +181,9 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
         modelProfileId: (prepared.profile as { id: string }).id,
         idempotencyKey,
         retentionDefaultDays: deps.config.retention.defaultDays,
+        // From the key that authorized this submission. A signed-in person
+        // carries no scope, so this is null and every agent runs.
+        agentScope: p.agentScope ?? null,
         items: body.outputs.map((o, i) => ({
           ordinal: i,
           prompt: o.prompt,
@@ -178,12 +197,59 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
         createdByApiKeyId: p.apiKeyId,
       });
 
+      /*
+       * Spend an evaluation, now that there is one to attribute it to.
+       *
+       * Three products grant evaluations and a customer may hold more than one
+       * at a time, so each is tried in turn and the first with units left pays.
+       * The order is deliberate: the monthly plan expires at the end of its
+       * period and the packs do not, so spending the perishable allowance
+       * first is what a customer would do themselves. `consume_entitlement`
+       * either spends or refuses, so trying them in sequence cannot spend two.
+       *
+       * Thrown inside the transaction, so a refused submission leaves no
+       * evaluation, no items and no audit row behind.
+       */
+      let entitlementId: string | null = null;
+      if (deps.config.billing.evaluationRequiresEntitlement) {
+        for (const productKey of EVALUATION_PRODUCTS) {
+          const spent = await consumeEntitlement(tx, {
+            productKey,
+            units: 1,
+            consumerType: "evaluation",
+            consumerId: row.id,
+            apiKeyId: p.apiKeyId,
+          });
+          if (spent.allowed) {
+            entitlementId = spent.entitlementId;
+            break;
+          }
+        }
+        if (entitlementId === null) {
+          const single = await findProduct(tx, "harmony.evaluation.single");
+          throw new PaymentRequired(
+            "This organization has no evaluation allowance with units remaining. Buy one, a " +
+              "pilot of fifty, or a month through /v1/billing/checkout. Nothing was evaluated " +
+              "and nothing was charged.",
+            {
+              productKey: "harmony.evaluation.single",
+              unitPriceCents: single?.amountCents ?? null,
+              currency: single?.currency ?? null,
+            },
+          );
+        }
+      }
+
       await auditFromPrincipal(tx, p, {
         action: "evaluation.submit",
         targetType: "evaluation",
         targetId: row.id,
         outcome: "allowed",
-        metadata: { outputs: body.outputs.length, references: body.references.length },
+        metadata: {
+          outputs: body.outputs.length,
+          references: body.references.length,
+          entitlement: entitlementId ?? "not-metered",
+        },
       });
 
       return { row, replayed: false };
@@ -284,7 +350,12 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
           outcome: "allowed",
         });
       }
-      return { row, report };
+      // Reviews arrive after the worker wrote the report, so they are merged
+      // when it is served rather than baked in at build time. The stored
+      // document stays exactly what the automated run concluded; the review
+      // is recorded alongside it, never over it.
+      const reviews = report ? await reviewsForEvaluation(tx, id) : [];
+      return { row, report, reviews };
     });
 
     if (!found) throw new NotFound("No evaluation with that id.");
@@ -294,12 +365,16 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
       );
     }
 
+    const document = applyReviewsToReport(found.report.document, found.reviews);
+
     if ((ctx.query.get("format") ?? "json") === "text") {
-      sendText(ctx.res, 200, found.report.renderedText);
+      // Re-rendered rather than served from storage, or the text format would
+      // be the only one that silently omits the clinical sign-off.
+      sendText(ctx.res, 200, found.reviews.length ? renderReportText(document) : found.report.renderedText);
       return;
     }
     sendData(ctx.res, 200, {
-      report: found.report.document,
+      report: document,
       formatVersion: found.report.formatVersion,
       generatedAt: found.report.generatedAt,
       version: found.report.version,
@@ -341,7 +416,10 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
           metadata: { format: "pdf", version: report.version },
         });
       }
-      return { row, report };
+      // The PDF is the copy that gets printed and filed, so it must not be
+      // the one format that omits the sign-off.
+      const reviews = report ? await reviewsForEvaluation(tx, id) : [];
+      return { row, report, reviews };
     });
 
     if (!found) throw new NotFound("No evaluation with that id.");
@@ -353,7 +431,7 @@ export function registerEvaluationRoutes(router: Router, deps: Deps): void {
       );
     }
 
-    sendBinary(ctx.res, 200, renderReportPdf(found.report.document), {
+    sendBinary(ctx.res, 200, renderReportPdf(applyReviewsToReport(found.report.document, found.reviews)), {
       contentType: "application/pdf",
       filename: `harmony-verify-${found.report.reportId}.pdf`,
     });

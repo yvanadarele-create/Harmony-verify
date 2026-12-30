@@ -18,6 +18,9 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "x-frame-options": "DENY",
+  // No API response belongs in a search index — least of all the public
+  // credential lookup, which names a person.
+  "x-robots-tag": "noindex, nofollow",
   "cache-control": "no-store",
   "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
   "permissions-policy": "geolocation=(), microphone=(), camera=()",
@@ -99,6 +102,8 @@ export function sendBinary(
     "content-disposition": `attachment; filename="${safe}"`,
     "cache-control": "private, no-store",
     "x-content-type-options": "nosniff",
+    // Certificates and reports are downloaded, never indexed.
+    "x-robots-tag": "noindex, nofollow",
   });
   res.end(Buffer.from(body));
 }

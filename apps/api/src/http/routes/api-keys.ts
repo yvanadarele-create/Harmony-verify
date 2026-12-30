@@ -1,13 +1,21 @@
 import { newApiKey } from "../../auth/tokens.ts";
 import { auditFromPrincipal, createApiKey, listApiKeys, revokeApiKey } from "../../db/repositories.ts";
-import { NotFound, ValidationFailed } from "../../lib/errors.ts";
-import { obj, str, tryParse, uuid } from "../../lib/validate.ts";
+import { BadRequest, NotFound, ValidationFailed } from "../../lib/errors.ts";
+import { arr, obj, str, tryParse, uuid, withDefault } from "../../lib/validate.ts";
+import { defaultRegistry } from "../../agents/index.ts";
 import { requirePermission, requirePrincipal } from "../authenticate.ts";
 import { sendData } from "../respond.ts";
 import { readJsonBody, type Router } from "../router.ts";
 import type { Deps } from "../deps.ts";
 
-const createBody = obj({ name: str({ min: 1, max: 120 }) });
+const createBody = obj({
+  name: str({ min: 1, max: 120 }),
+  /**
+   * Agent ids this key may run. Omitted or empty means every agent, which is
+   * what every key was before this existed.
+   */
+  agents: withDefault(arr(str({ min: 1, max: 60 }), { max: 50 }), []),
+});
 
 export function registerApiKeyRoutes(router: Router, deps: Deps): void {
   router.get("/v1/api-keys", async (ctx) => {
@@ -21,6 +29,22 @@ export function registerApiKeyRoutes(router: Router, deps: Deps): void {
     const parsed = tryParse(createBody, await readJsonBody(ctx.req));
     if (!parsed.ok) throw new ValidationFailed(parsed.issues);
 
+    /*
+     * A scope naming an agent that does not exist is refused rather than
+     * stored. The alternative is a key that looks configured, is accepted at
+     * submission, and runs nothing — the failure would surface as an empty
+     * report hours later, with nothing to point at.
+     */
+    const known = new Set(defaultRegistry().ids());
+    const requested = parsed.value.agents ?? [];
+    const unknown = requested.filter((id) => !known.has(id));
+    if (unknown.length > 0) {
+      throw new BadRequest(
+        `No such agent: ${unknown.join(", ")}. Known agents are ${[...known].sort().join(", ")}.`,
+      );
+    }
+    const agentScope = requested.length > 0 ? [...new Set(requested)] : null;
+
     const generated = newApiKey(deps.config.isProduction ? "live" : "test");
     const row = await deps.db.withOrg(p.organizationId, async (tx) => {
       const created = await createApiKey(tx, {
@@ -28,13 +52,14 @@ export function registerApiKeyRoutes(router: Router, deps: Deps): void {
         prefix: generated.prefix,
         tokenHash: generated.tokenHash,
         createdBy: p.userId,
+        agentScope,
       });
       await auditFromPrincipal(tx, p, {
         action: "apikey.create",
         targetType: "api_key",
         targetId: created.id,
         outcome: "allowed",
-        metadata: { prefix: created.prefix },
+        metadata: { prefix: created.prefix, agents: agentScope ? agentScope.join(",") : "all" },
       });
       return created;
     });

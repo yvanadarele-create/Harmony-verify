@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Billing console — Harmony Verify</title>
+<meta name="description" content="The product catalogue, prices, transactions and customer entitlements.">
+
+<!-- Deliberately not indexed and not in the sitemap. This is an operator
+     console, not a page for customers: it is reachable only by someone who is
+     already signed in and on the platform administrators list, and everything
+     it can do answers 403 to everyone else. A search result pointing here
+     would be an invitation with nothing behind it. -->
+<meta name="robots" content="noindex, nofollow">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/billing">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/billing">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/billing">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/billing">
+
+<link rel="icon" href="assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/product.css">
+</head>
+<body class="app">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="hv-app">
+  <div class="hv-side">
+    <a class="hv-brand" href="index.html" title="Back to the website">
+      <img src="assets/img/mark.svg" width="28" height="28" alt="">
+      <span>Harmony <b>Verify</b></span>
+    </a>
+    <button class="hv-menu-btn" type="button" aria-expanded="false" aria-controls="hv-nav">Menu</button>
+    <nav id="hv-nav" aria-label="Billing sections">
+      <ul>
+        <li><button type="button" data-rail="catalogue" aria-current="page">Catalogue</button></li>
+        <li><button type="button" data-rail="transactions">Transactions</button></li>
+        <li><button type="button" data-rail="entitlements">Entitlements</button></li>
+        <li><button type="button" data-rail="add">Add a product</button></li>
+      </ul>
+      <p class="hv-nav-head">Elsewhere</p>
+      <ul>
+        <li><a href="workspace.html">Your checks</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="hv-canvas">
+    <main id="main" tabindex="-1">
+      <div id="panels">
+        <p class="hv-wait" id="boot">Checking whether this account may use the console…</p>
+      </div>
+    </main>
+    <p class="legal-strip">
+      An operator console. Prices changed here take effect for new checkouts immediately.
+      <a href="trust.html">Trust</a> <a href="privacy.html">Privacy</a> <a href="terms.html">Terms</a>
+      <button class="footer-link" type="button" data-consent-open>Cookie preferences</button>
+    </p>
+  </div>
+</div>
+
+<script src="assets/js/consent.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/app-shell.js"></script>
+<script src="assets/js/billing-console.js" defer></script>
+</body>
+</html>

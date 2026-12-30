@@ -1,0 +1,77 @@
+ADAM — LIVE RUN, 2026-12-14 10:11 UTC
+
+A record of one run, not a claim about the present. It is kept because the
+four modalities were doubted, and a transcript of them answering settles that
+faster than a paragraph saying they work.
+
+Reproduce it: start the API against a local PostgreSQL, generate the fixtures
+with ffmpeg (a clip carrying a generator name in its metadata, one band-limited
+audio file at 24 kHz, one full-band file at 48 kHz) and post each to
+/v1/adam/verifications, plus two claims to /v1/adam/statements.
+
+The statement source could not be fetched here because this container blocks
+outbound DNS, which is why both statements read "unverified". That path is
+exercised against a local fixture server in apps/api/test.
+
+signed in as demo1797243109@example.com
+
+=== VIDEO  sora-clip.mp4 ===
+  verdict      : evidence-of-generation
+  summary      : Evidence suggests this was generated or machine-edited. The file's metadata names OpenAI Sora, a video generation or face-replacement tool. Everything found is listed bel
+  confidence   : moderate - 3 indicator(s) point toward generation without any of them being conclusive on its own.
+    [strong       ] video.generator.declared         The file's metadata names OpenAI Sora, a video generation or face-replacemen
+                    observed: Generated with OpenAI Sora
+    [informational] video.processed.declared         The file was written by FFmpeg. This means it was processed or re-encoded, w
+                    observed: Lavf60.16.100
+    [informational] video.track.audio.processed.declared The file was written by FFmpeg. That means it was processed, which is ordina
+                    observed: Lavf60.16.100
+    [informational] video.track.audio.full-spectrum  Energy continues above 10 kHz (0.0 dB below the full-band level), which is w
+                    observed: -91.0 dB full band, -91.0 dB above 10 kHz
+    [weak         ] video.track.audio.digital-silence Parts of the file are digitally silent — exactly zero, with no noise underne
+                    observed: -inf dB
+    [weak         ] video.track.audio.synthesis-shaped-container Mono at 24000 Hz. Speech synthesis commonly outputs exactly this, where capt
+                    observed: 24000 Hz, 1 channel
+    NOT CHECKED   C2PA provenance manifest
+    NOT CHECKED   Pixel-level synthetic video detection
+    NOT CHECKED   Speaker identity
+
+=== AUDIO  tts-shaped.wav  (band-limited to 7.5 kHz, 24 kHz sample rate) ===
+  verdict      : possible-indicators
+  summary      : Possible indicators were found, none of them conclusive. What was found is listed below. Treat this as a reason to look further rather than as an answer.
+  confidence   : low - Only weak indicators were found. They are consistent with generation and also with ordinary editing,
+    [informational] audio.processed.declared         The file was written by FFmpeg. That means it was processed, which is ordina
+                    observed: Lavf60.16.100
+    [weak         ] audio.spectral-ceiling           Almost no energy above 10 kHz: the signal is 69.9 dB quieter there than acro
+                    observed: -21.1 dB full band, -91.0 dB above 10 kHz
+    [weak         ] audio.synthesis-shaped-container Mono at 24000 Hz. Speech synthesis commonly outputs exactly this, where capt
+                    observed: 24000 Hz, 1 channel
+    NOT CHECKED   Speaker identity
+    NOT CHECKED   Neural synthetic-speech classifier
+
+=== AUDIO  natural.wav  (full-band pink noise, 48 kHz) ===
+  verdict      : possible-indicators
+  summary      : Possible indicators were found, none of them conclusive. What was found is listed below. Treat this as a reason to look further rather than as an answer.
+  confidence   : low - Only weak indicators were found. They are consistent with generation and also with ordinary editing,
+    [informational] audio.processed.declared         The file was written by FFmpeg. That means it was processed, which is ordina
+                    observed: Lavf60.16.100
+    [informational] audio.full-spectrum              Energy continues above 10 kHz (10.1 dB below the full-band level), which is 
+                    observed: -14.3 dB full band, -24.4 dB above 10 kHz
+    [weak         ] audio.dc-offset                  The waveform is not centred on zero. That points at a processing or generati
+                    observed: 0.01172
+    NOT CHECKED   Speaker identity
+    NOT CHECKED   Neural synthetic-speech classifier
+
+=== STATEMENT  with a cited source ===
+  verdict      : unverified
+  summary      : Adam could not establish whether this is true, because the source given could not be read. That is not evidence the claim is false; it means nothing backed it up here.
+  confidence   : none - The source could not be read, so nothing was established either way.
+    [weak         ] statement.source.unreachable     The cited source could not be read. That hostname could not be resolved.
+                    observed: no response
+    NOT CHECKED   Whether the source supports the statement
+
+=== STATEMENT  with no source ===
+  verdict      : unverified
+  summary      : No source was given, so there was nothing to check this against. Adam does not search for sources on its own, and it is not going to judge a claim it has no evidence abou
+  confidence   : none - No source was read, so nothing was established either way.
+    NOT CHECKED   Source verification
+    NOT CHECKED   Independent corroboration

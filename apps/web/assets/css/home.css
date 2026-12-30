@@ -1,0 +1,760 @@
+/* The landing page. Everything shared lives in main.css; this file holds only
+   what appears here and nowhere else. */
+
+/* --- Opening ------------------------------------------------------------- */
+
+.open {
+  position: relative;
+  background: var(--navy-deep);
+  padding-top: var(--nav-h);
+  overflow: hidden;
+}
+
+.open-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  min-height: min(calc(100svh - var(--nav-h)), 780px);
+}
+
+.open-text {
+  position: relative;
+  z-index: 1;
+  padding-block: 48px 72px;
+}
+
+.open h1 {
+  font-size: clamp(2.1rem, 4.1vw, 3.5rem);
+  max-width: 15ch;
+}
+
+.open .lede {
+  margin-top: 24px;
+  max-width: 42ch;
+}
+
+.open-spot {
+  height: min(calc(100svh - var(--nav-h)), 780px);
+}
+
+/* --- The examination --------------------------------------------------------
+   One canvas for the whole page. It lies over the sections' grounds and under
+   their words, so sections must not make stacking contexts of their own. */
+
+.exam-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.exam-canvas[data-on] {
+  opacity: 1;
+}
+
+main .wrap > *,
+.vision-fields,
+.vision-name {
+  position: relative;
+  z-index: 2;
+}
+
+main .wrap > .exam,
+.film-stage {
+  z-index: auto;
+}
+
+.nav {
+  z-index: 100;
+}
+
+.footer {
+  position: relative;
+  z-index: 2;
+}
+
+.beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  gap: clamp(36px, 5vw, 80px);
+}
+
+.exam {
+  position: relative;
+  min-height: min(68svh, 620px);
+}
+
+.exam-still {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Without WebGL2 the first image stays, and the words take the room. */
+.no-js .exam-still,
+.no-exam .exam-still {
+  display: block;
+}
+
+.no-js .exam:not(.open-spot, [data-exam="report"]),
+.no-exam .exam:not(.open-spot, [data-exam="report"]) {
+  display: none;
+}
+
+.exam-note {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  max-width: 40ch;
+  margin-inline: auto;
+  font-size: 0.938rem;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.no-js .exam-note,
+.no-exam .exam-note {
+  display: none;
+}
+
+/* --- The film --------------------------------------------------------------- */
+
+.film {
+  position: relative;
+  padding-block: clamp(56px, 8vh, 96px);
+  background: #0A1325;
+}
+
+.film-in {
+  display: grid;
+  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1.38fr);
+  gap: clamp(28px, 4vw, 64px);
+  align-items: center;
+}
+
+.film-stage {
+  position: relative;
+}
+
+.film-stage video {
+  display: block;
+  width: min(100%, 864px);
+  height: auto;
+  margin-inline: auto;
+}
+
+.film-spot {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+/* The frame shows it instead. It keeps its place, and keeps playing. */
+.exam-on .film-stage {
+  height: min(74svh, 640px);
+}
+
+.exam-on .film-stage video {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+  opacity: 0;
+}
+
+.film-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  margin-top: 26px;
+  color: var(--text-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .open h1,
+  .open .lede,
+  .open .btn-row {
+    animation: rise 0.9s var(--ease) both;
+  }
+
+  .open .lede {
+    animation-delay: 0.12s;
+  }
+
+  .open .btn-row {
+    animation-delay: 0.22s;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+
+/* --- The problem ---------------------------------------------------------- */
+
+#problem .lead {
+  margin-top: 18px;
+  font-size: 1.125rem;
+  color: var(--text-2);
+  max-width: 44ch;
+}
+
+.answer {
+  margin-top: 32px;
+  padding: clamp(24px, 3vw, 40px);
+  background: #F4F6FA;
+  border-radius: 16px;
+}
+
+.answer dt {
+  font-size: 0.938rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.answer dd {
+  margin: 6px 0 22px;
+  font-size: clamp(1.1rem, 1.6vw, 1.32rem);
+  line-height: 1.5;
+}
+
+.answer mark {
+  color: inherit;
+  background: linear-gradient(#A32020, #A32020) 0 100% / 0 2px no-repeat;
+  transition: background-size 0.5s var(--ease);
+}
+
+.answer:has(details[open]) mark {
+  background-size: 100% 2px;
+}
+
+.answer summary {
+  display: inline-flex;
+  list-style: none;
+}
+
+.answer summary::-webkit-details-marker {
+  display: none;
+}
+
+.answer details[open] summary {
+  display: none;
+}
+
+.finding {
+  padding-top: 20px;
+  border-top: 1px solid var(--border-gold-strong);
+}
+
+.finding b {
+  display: block;
+  margin-bottom: 4px;
+  color: #A32020;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .answer details[open] .finding {
+    animation: found 0.36s var(--ease) 0.28s both;
+  }
+}
+
+@keyframes found {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.answer-note {
+  margin-top: 14px;
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+/* --- What it checks -------------------------------------------------------- */
+
+.check-list {
+  margin-top: 28px;
+  border-top: 1px solid var(--border-gold-strong);
+}
+
+.check-list details {
+  border-bottom: 1px solid var(--border-gold-strong);
+}
+
+.check-list summary {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  font-size: 1.188rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text-2);
+  list-style: none;
+  cursor: pointer;
+  transition: color 0.16s var(--ease);
+}
+
+.check-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.check-list summary:hover,
+.check-list details[open] summary {
+  color: var(--text);
+}
+
+.check-list details p {
+  padding-bottom: 18px;
+  color: var(--text-2);
+  max-width: 48ch;
+}
+
+.check-list details::details-content {
+  transition: opacity 0.24s var(--ease);
+}
+
+.check-list details:not([open])::details-content {
+  opacity: 0;
+}
+
+/* --- How it works ----------------------------------------------------------- */
+
+.path {
+  position: relative;
+  display: grid;
+  gap: clamp(36px, 7vh, 72px);
+  padding: 0 0 0 28px;
+  list-style: none;
+  counter-reset: path;
+}
+
+.path::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 0;
+  width: 2px;
+  background: #0A1325;
+  transform-origin: top;
+}
+
+/* The line is drawn as the reader scrolls through the three steps. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .path::before {
+      animation: draw linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 48%;
+    }
+
+    .report {
+      animation: lay linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 42%;
+    }
+  }
+}
+
+@keyframes draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes lay {
+  from {
+    transform: perspective(1400px) rotateX(26deg) rotateZ(-3deg) translateY(30px);
+  }
+
+  to {
+    transform: perspective(1400px);
+  }
+}
+
+.path h3 {
+  margin-bottom: 8px;
+}
+
+.path h3::before {
+  counter-increment: path;
+  content: counter(path) ". ";
+}
+
+.path p {
+  color: var(--text-2);
+}
+
+.after-path {
+  margin-top: 40px;
+  color: var(--text-2);
+}
+
+.after-path a,
+.stand a,
+.more a {
+  color: var(--text);
+  font-weight: 500;
+  text-underline-offset: 4px;
+}
+
+/* --- What you receive -------------------------------------------------------- */
+
+#report .lead {
+  margin-top: 18px;
+  font-size: 1.125rem;
+  color: var(--text-2);
+  max-width: 40ch;
+}
+
+.report {
+  margin-top: 36px;
+  padding: clamp(26px, 4vw, 52px);
+  background: #FFFFFF;
+  border-radius: 4px;
+  box-shadow: 0 34px 60px -34px rgba(10, 19, 37, 0.4), 0 1px 3px rgba(10, 19, 37, 0.14);
+  transform-origin: 50% 100%;
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 22px;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.report-head img {
+  width: 28px;
+  height: 28px;
+}
+
+.report dl {
+  border-top: 2px solid #0A1325;
+}
+
+.report dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: 4px 24px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.report dl > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.report dt {
+  font-weight: 600;
+}
+
+.report dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* --- Where we stand ----------------------------------------------------------- */
+
+.stand {
+  display: grid;
+  gap: 40px;
+}
+
+.stand h3 {
+  padding-bottom: 14px;
+  border-bottom: 2px solid #0A1325;
+}
+
+.stand ul {
+  padding: 0;
+  list-style: none;
+}
+
+.stand li {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.stand li b {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* --- The vision ------------------------------------------------------------------ */
+
+.vision {
+  position: relative;
+  background: #0A1325;
+  color: #FFFFFF;
+}
+
+.vision-in {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 100svh;
+  overflow: hidden;
+}
+
+.vision-spot {
+  margin: calc(var(--nav-h) + 28px) 24px 0;
+  min-height: 0;
+}
+
+.vision-text {
+  position: relative;
+  padding-block: 20px clamp(48px, 9vh, 96px);
+  text-align: center;
+}
+
+.vision h2 {
+  margin-inline: auto;
+  max-width: 24ch;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.7rem, 3.3vw, 2.75rem);
+  letter-spacing: 0;
+  line-height: 1.22;
+  color: #FFFFFF;
+}
+
+.vision p {
+  margin: 20px auto 0;
+  max-width: 56ch;
+  font-size: 1.125rem;
+  color: #C3CEDD;
+}
+
+/* One frame for each field; the script stands each name under its own. */
+.vision-fields {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-self: end;
+  gap: 6px 40px;
+  margin: var(--nav-h) 0 0;
+  padding: 24px 20px 0;
+  list-style: none;
+  font-family: var(--font-display);
+  font-size: clamp(0.95rem, 1.3vw, 1.2rem);
+  color: #E9EDF5;
+}
+
+.exam-on .vision-fields {
+  align-self: stretch;
+  margin: 0;
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0;
+  pointer-events: none;
+}
+
+.exam-on .vision-fields li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+/* The last thing the page says. The metal is a still gradient, dark at the foot
+   of the letters, so the name reads at any size; the colour underneath is what
+   shows wherever text cannot be filled. */
+.vision p.vision-name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.32em;
+  max-width: none;
+  margin: 0;
+  padding: 0 20px clamp(56px, 11vh, 120px);
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(3.1rem, 8.4vw, 8rem);
+  line-height: 1.08;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  color: #E3C27E;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .vision p.vision-name span {
+    background: linear-gradient(178deg, #FBEFCF 8%, #E9CB87 34%, #C99A4B 56%, #F0D596 74%, #B98A3E 96%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-on .vision-spot {
+    min-height: 380px;
+  }
+}
+
+/* The section holds still while the one frame becomes four. */
+@media (prefers-reduced-motion: no-preference) {
+  .exam-on .vision {
+    height: 400vh;
+  }
+
+  .exam-on .vision-in {
+    z-index: 2;
+    position: sticky;
+    top: 0;
+    height: 100svh;
+  }
+
+  /* The words and the name take turns in the same place. */
+  .exam-on .vision-in .vision-text,
+  .exam-on .vision-in .vision-name {
+    grid-area: 2 / 1;
+    align-self: center;
+  }
+
+  .exam-on .vision-in .vision-text {
+    opacity: var(--say, 0);
+    transform: translateY(calc((1 - var(--say, 0)) * 22px));
+  }
+
+  .exam-on .vision-in .vision-name {
+    opacity: var(--name, 0);
+    transform: translateY(calc((1 - var(--name, 0)) * 18px));
+    letter-spacing: calc(0.02em + (1 - var(--name, 0)) * 0.08em);
+  }
+}
+
+/* --- Also here ------------------------------------------------------------------ */
+
+.more {
+  display: grid;
+  gap: 44px;
+  align-content: center;
+}
+
+.more h2 {
+  font-size: 1.15rem;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  margin-bottom: 8px;
+}
+
+.more p {
+  color: var(--text-2);
+}
+
+.more p + p {
+  margin-top: 12px;
+}
+
+.news-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.news-row .field-group {
+  flex: 1 1 12rem;
+}
+
+.more .form-note {
+  margin-top: 12px;
+}
+
+/* --- Asking for a demo ----------------------------------------------------------- */
+
+#demo {
+  text-align: left;
+  overflow: visible;
+}
+
+#demo .beside {
+  align-items: center;
+}
+
+#demo h2,
+#demo p {
+  margin-inline: 0;
+}
+
+#demo .btn-row {
+  justify-content: flex-start;
+}
+
+@media (max-width: 900px) {
+  .open-in,
+  .beside,
+  .film-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .open-in {
+    min-height: 0;
+  }
+
+  .open-text {
+    padding-block: 44px 0;
+  }
+
+  .exam {
+    min-height: min(108vw, 620px);
+  }
+
+  .open-spot {
+    height: min(112vw, 640px);
+  }
+
+  .film-spot {
+    min-height: 0;
+  }
+
+  .exam-on .film-stage {
+    height: min(70vw, 560px);
+  }
+
+  /* Seen before the list that turns it. */
+  .exam[data-exam="checks"] {
+    order: -1;
+    min-height: min(96vw, 560px);
+  }
+
+  .exam[data-exam="report"] {
+    min-height: calc(min(108vw, 620px) + 72px);
+  }
+
+  .vision-spot {
+    margin-inline: 8px;
+  }
+
+  .vision p {
+    margin-top: 14px;
+    font-size: 1rem;
+  }
+
+  .vision-text {
+    padding-block: 12px 40px;
+  }
+}
+
+@media (max-width: 560px) {
+  .report dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

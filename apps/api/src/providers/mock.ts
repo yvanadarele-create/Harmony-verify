@@ -38,6 +38,8 @@ export function createMockProvider(model = "mock-deterministic-v1"): CompletionP
   return {
     name: "mock",
     model,
+    // Reaches no vendor. Callers that rename it keep this, which is the point.
+    billing: "simulated",
     async complete(req: CompletionRequest): Promise<CompletionResponse> {
       const seed = createHash("sha256").update(req.user).digest();
       const at = (i: number): number => (seed[i] ?? 0) / 255;

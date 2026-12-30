@@ -52,6 +52,7 @@ const item = (o: number, over: Partial<EvaluationItemInput> = {}): EvaluationIte
 /** Scores the four always-available dimensions and reports every item correct. */
 const provider = (saysCorrect: boolean): CompletionProvider => ({
   name: "mock",
+  billing: "simulated" as const,
   model: "fixture",
   async complete() {
     return {
@@ -210,6 +211,7 @@ describe("H1 — calibration is measured only against independent outcome labels
     let seen = "";
     const spy: CompletionProvider = {
       name: "mock", model: "spy",
+      billing: "simulated" as const,
       async complete(req) { seen = req.user; return provider(true).complete(req, new AbortController().signal); },
     };
     await run(
@@ -347,6 +349,7 @@ describeDb("database-backed remediation", () => {
       const inner = createMockProvider();
       const p: CompletionProvider = {
         name: "mock", model: "mock-deterministic-v1",
+        billing: "simulated" as const,
         async complete(req, signal) {
           if (req.user.includes(marker)) state.calls += 1;
           return inner.complete(req, signal);
@@ -925,6 +928,7 @@ describeDb("database-backed remediation", () => {
       const inner = createMockProvider();
       const p: CompletionProvider = {
         name: "anthropic",
+        billing: "simulated" as const,
         model: "claude-haiku-5-5",
         async complete(req, signal) {
           if (req.user.includes(marker)) state.calls += 1;
@@ -1154,6 +1158,7 @@ describeDb("database-backed remediation", () => {
       const inner = createMockProvider();
       const p: CompletionProvider = {
         name: "anthropic",
+        billing: "simulated" as const,
         model: "claude-haiku-5-5",
         async complete(req, signal) {
           if (!req.user.includes(marker)) return inner.complete(req, signal);
@@ -1320,6 +1325,7 @@ describeDb("database-backed remediation", () => {
       const state = { calls: 0 };
       const badKey: CompletionProvider = {
         name: "anthropic", model: "claude-haiku-5-5",
+        billing: "simulated" as const,
         async complete(req) {
           if (req.user.includes(marker)) state.calls += 1;
           throw new ProviderError("anthropic", "HTTP 401: invalid x-api-key", { retryable: true, status: 401 });
@@ -1354,6 +1360,7 @@ describeDb("database-backed remediation", () => {
       const inner = createMockProvider();
       const flakyTransport: CompletionProvider = {
         name: "anthropic", model: "claude-haiku-5-5",
+        billing: "simulated" as const,
         async complete(req, signal) {
           if (!req.user.includes(marker)) return inner.complete(req, signal);
           calls += 1;

@@ -281,3 +281,138 @@ export const money = (cents: number): string =>
   `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const pct = (ratio: number): string => `${Math.round(ratio * 100)}%`;
+
+/* --- 7. Clinical advisors ------------------------------------------------
+ *
+ * The model above pays an expert for every case, because an expert used to
+ * review every case. Evaluations are now run by agents, and clinicians train
+ * and check those agents: they write the checklist for their specialty and
+ * audit a sample of what the agents decided. That is a different job, so it
+ * has its own pay, below. customerPrice() is deliberately untouched: the
+ * website's prices are generated from it, and changing what a customer is
+ * charged is a separate decision from changing what an advisor is paid.
+ *
+ * Three rules make the money and the discipline line up:
+ *   1. Pay is per CHECKED CASE, not per hour, and only for a finished batch
+ *      whose hidden test cases (answers known in advance) were answered right.
+ *   2. A fixed share of every payment goes into an expert fund the moment it
+ *      is received; audits are paid from that fund.
+ *   3. One strike is a warning; a second removes the advisor.
+ */
+
+export const ADVISOR_LEVELS = ["level-1", "level-2", "level-3"] as const;
+export type AdvisorLevel = (typeof ADVISOR_LEVELS)[number];
+
+/** The website's admission bar: three years of post-qualification practice. */
+export const ADVISOR_MIN_YEARS = 3;
+
+/** What one checked case pays, before the specialty multiplier, in cents. */
+export const ADVISOR_CASE_PAY_CENTS: Record<AdvisorLevel, number> = {
+  "level-1": 500, //  $5 — practising doctor, 3–7 years
+  "level-2": 1_200, // $12 — specialist, 8–15 years, board certified
+  "level-3": 2_500, // $25 — professor or department head, or 15+ years
+};
+
+export interface AdvisorProfile {
+  yearsPostQualification: number;
+  boardCertified: boolean;
+  /** Full or associate professor, or head of a clinical department. */
+  professorOrHead: boolean;
+}
+
+/** Null means not admitted: fewer than three years of practice. */
+export function advisorLevelFor(p: AdvisorProfile): AdvisorLevel | null {
+  const years = Number.isFinite(p.yearsPostQualification) ? p.yearsPostQualification : 0;
+  if (years < ADVISOR_MIN_YEARS) return null;
+  if (p.professorOrHead || years >= 15) return "level-3";
+  if (p.boardCertified && years >= 8) return "level-2";
+  return "level-1";
+}
+
+export function advisorCasePay(level: AdvisorLevel, specialty: Specialty): number {
+  const mult = SPECIALTY_MULT[SPECIALTY_DEMAND[specialty]];
+  return Math.round(ADVISOR_CASE_PAY_CENTS[level] * mult);
+}
+
+export interface BatchInput {
+  level: AdvisorLevel;
+  specialty: Specialty;
+  casesAssigned: number;
+  casesCompleted: number;
+  testCasesAssigned: number;
+  testCasesCorrect: number;
+}
+
+export interface BatchResult {
+  payCents: number;
+  paid: boolean;
+  /** True when the batch counts against the advisor (rule 3). */
+  strike: boolean;
+  reason: string;
+}
+
+/**
+ * A batch pays in full or not at all. Every case must be finished and every
+ * hidden test case answered right; anything less earns nothing and a strike,
+ * because the test cases are the only evidence the work was actually read.
+ */
+export function advisorBatchPay(b: BatchInput): BatchResult {
+  const assigned = Math.max(0, Math.trunc(b.casesAssigned));
+  if (assigned === 0) return { payCents: 0, paid: false, strike: false, reason: "No cases assigned." };
+  if (b.testCasesAssigned < 1) {
+    return { payCents: 0, paid: false, strike: false, reason: "Refused: a batch needs at least one hidden test case." };
+  }
+  if (b.casesCompleted < assigned) {
+    return { payCents: 0, paid: false, strike: true,
+      reason: `Not paid: ${b.casesCompleted} of ${assigned} cases finished.` };
+  }
+  if (b.testCasesCorrect < b.testCasesAssigned) {
+    return { payCents: 0, paid: false, strike: true,
+      reason: `Not paid: ${b.testCasesCorrect} of ${b.testCasesAssigned} test cases answered right.` };
+  }
+  const payCents = advisorCasePay(b.level, b.specialty) * assigned;
+  return { payCents, paid: true, strike: false, reason: `Paid ${money(payCents)} for ${assigned} checked cases.` };
+}
+
+export const ADVISOR_STRIKE_LIMIT = 2;
+export type AdvisorStanding = "active" | "warned" | "removed";
+
+export function advisorStanding(strikes: number): AdvisorStanding {
+  if (strikes >= ADVISOR_STRIKE_LIMIT) return "removed";
+  return strikes >= 1 ? "warned" : "active";
+}
+
+/* --- 8. Where each payment goes ---------------------------------------- */
+
+export const PAYMENT_SPLIT = {
+  expertFund: 0.2,
+  aiAndHosting: 0.1,
+  marketingAndPartnerships: 0.2,
+  reserveAndTaxes: 0.2,
+  founderAndGrowth: 0.3,
+} as const;
+export type PaymentBucket = keyof typeof PAYMENT_SPLIT;
+
+/** Splits a payment into whole cents that always add back up to it; rounding goes to the reserve. */
+export function splitPayment(cents: number): Record<PaymentBucket, number> {
+  const total = Math.max(0, Math.trunc(cents));
+  const out = {} as Record<PaymentBucket, number>;
+  let used = 0;
+  for (const k of Object.keys(PAYMENT_SPLIT) as PaymentBucket[]) {
+    out[k] = Math.floor(total * PAYMENT_SPLIT[k]);
+    used += out[k];
+  }
+  out.reserveAndTaxes += total - used;
+  return out;
+}
+
+/**
+ * The share of evaluations an advisor at this level can check before audits
+ * cost more than the expert fund holds. A senior oncologist checking every
+ * tenth $10 case would cost $3.75 a case against a $2 fund: this is the number
+ * that says to check fewer of them, or to price that specialty higher.
+ */
+export function maxCheckRate(level: AdvisorLevel, specialty: Specialty, evaluationPriceCents: number): number {
+  const fund = Math.floor(Math.max(0, evaluationPriceCents) * PAYMENT_SPLIT.expertFund);
+  return Math.min(1, fund / advisorCasePay(level, specialty));
+}

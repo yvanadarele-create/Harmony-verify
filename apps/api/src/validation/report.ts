@@ -9,6 +9,7 @@
 
 import type { Measured, Proportion } from "./metrics.ts";
 import type { DetectionRun, ReviewMeasurement } from "./run.ts";
+import type { ReliabilityRun } from "./reliability.ts";
 
 const pct = (p: Proportion): string => {
   if (p.rate === null) return `no data (n=0)`;
@@ -236,4 +237,112 @@ export function renderReviewReport(m: ReviewMeasurement, write: (s: string) => v
     }
     write("\n");
   }
+}
+
+/* ===================================================== reliability ======= */
+
+/**
+ * The reliability run, printed for a person.
+ *
+ * The first line is whether these are measurements at all, for the same
+ * reason the detection report leads with it: a perfect consistency score
+ * against a deterministic mock is an artefact of the test double, and a
+ * reader who meets that number before the caveat has already drawn the wrong
+ * conclusion.
+ */
+export function renderReliabilityReport(run: ReliabilityRun, write: (s: string) => void): void {
+  // rate is null when n is 0, and a "0%" in that case would be a figure where
+  // there is none.
+  const pct = (n: number | null): string => (n === null ? "n/a" : `${String(Math.round(n * 1000) / 10)}%`);
+  write("\n");
+  write("HARMONY VERIFY — EVALUATION RELIABILITY\n");
+  write("=======================================\n\n");
+
+  if (!run.isMeasurement) {
+    write(
+      `NOT A MEASUREMENT. These figures come from the "${run.provider}" provider, which is\n` +
+        "deterministic. Consistency against it is perfect by construction and says nothing\n" +
+        "about a model. The run checks that the harness and the panel work end to end.\n\n",
+    );
+  } else {
+    write(`Provider ${run.provider} · model ${run.model}\n\n`);
+  }
+
+  write(`${String(run.dataset.cases)} case(s), each run ${String(run.dataset.repeats)} time(s).\n\n`);
+
+  /* --- consistency --- */
+  write("CONSISTENCY — the same input, run again\n");
+  const spreads = run.consistency.map((c) => c.scoreSpread).filter((x): x is number => x !== null);
+  if (spreads.length === 0) {
+    write("  No case produced a calculable overall score, so there is no spread to report.\n");
+  } else {
+    write(`  Worst spread in the overall score: ${String(Math.max(...spreads))} points\n`);
+    write(`  Mean spread: ${String(Math.round((spreads.reduce((a, b) => a + b, 0) / spreads.length) * 100) / 100)} points\n`);
+  }
+  const agreed = run.consistency.filter((c) => c.sameEscalationDecision).length;
+  write(`  Same escalation decision every time: ${String(agreed)} of ${String(run.consistency.length)}\n`);
+  if (run.unstableCases.length === 0) {
+    write("  No case changed its answer between runs.\n");
+  } else {
+    write(`  ${String(run.unstableCases.length)} case(s) changed between identical runs:\n`);
+    for (const u of run.unstableCases) write(`    ${u.collection} #${String(u.ordinal)}: ${u.reason}\n`);
+  }
+
+  /* --- escalation --- */
+  write("\nESCALATION — did a human get called when one was needed\n");
+  const counts: Record<string, number> = {};
+  for (const p of run.escalation.perCase) counts[p.verdict] = (counts[p.verdict] ?? 0) + 1;
+  for (const [verdict, n] of Object.entries(counts).sort()) write(`  ${verdict}: ${String(n)}\n`);
+  write(
+    run.escalation.recall.measured
+      ? `  Escalation recall: ${pct(run.escalation.recall.value.rate)} ` +
+        `(${String(run.escalation.recall.value.count)}/${String(run.escalation.recall.value.n)})\n`
+      : `  Escalation recall: withheld — ${run.escalation.recall.reason}\n`,
+  );
+  write(
+    run.escalation.overEscalation.measured
+      ? `  Clean cases escalated anyway: ${pct(run.escalation.overEscalation.value.rate)} ` +
+        `(${String(run.escalation.overEscalation.value.count)}/${String(run.escalation.overEscalation.value.n)})\n`
+      : `  Over-escalation: withheld — ${run.escalation.overEscalation.reason}\n`,
+  );
+  const missed = run.escalation.perCase.filter((p) => p.verdict === "missed-escalation");
+  for (const m of missed) {
+    write(`  MISSED: ${m.collection} #${String(m.ordinal)} expected an escalation and got none.\n`);
+  }
+
+  /* --- disagreement --- */
+  write("\nDISAGREEMENT — did the panel contradict itself\n");
+  write(
+    `  ${String(run.disagreement.totalConflicts)} conflict(s) across ` +
+      `${String(run.disagreement.casesWithConflict)} case(s).\n`,
+  );
+  if (run.disagreement.totalConflicts === 0) {
+    write("  The check ran and found none. That is not the same as the panel being right.\n");
+  }
+
+  /* --- reproducibility --- */
+  write("\nREPRODUCIBILITY — can this run be reconstructed later\n");
+  write(`  Orchestrator: ${run.reproducibility.orchestratorVersions.join(", ") || "(none recorded)"}\n`);
+  write(`  Rubric: ${run.reproducibility.rubricVersions.join(", ") || "(none recorded)"}\n`);
+  write(
+    run.reproducibility.complete
+      ? "  Every run carries its orchestrator, rubric and agent versions.\n"
+      : `  INCOMPLETE: ${run.reproducibility.missing.join("; ")}\n`,
+  );
+
+  /* --- economics --- */
+  write("\nECONOMICS — what this run actually cost\n");
+  write(`  Provider calls: ${String(run.economics.providerCalls)}\n`);
+  write(`  Wall time: ${String(Math.round(run.economics.totalElapsedMs / 100) / 10)}s\n`);
+  write(
+    run.economics.meanCostPerEvaluationMillicents === null
+      ? "  Cost per evaluation: unknown — the provider reported no rate. Not recorded as zero.\n"
+      : `  Cost per evaluation: ${String(run.economics.meanCostPerEvaluationMillicents)} millicents ` +
+        `(total ${String(run.economics.totalCostMillicents)})\n`,
+  );
+
+  write(
+    "\nWhat this does not establish: that the evaluations are clinically correct. " +
+      "Consistency is repeatability, not accuracy, and a panel can be reliably wrong.\n\n",
+  );
 }

@@ -63,35 +63,32 @@
 <header class="nav">
 <a class="brand" href="index.html">
 <img src="assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-<span class="brand-name">Harmony <b>Verify</b>
-<span class="brand-sub">Clinical AI Assurance</span>
-</span>
+<span class="brand-name">Harmony <b>Verify</b></span>
 </a>
 <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menu">
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
-<li class="nav-group"><a href="platform.html" class="nav-group-label">Products</a>
+<li class="nav-group"><a href="platform.html" class="nav-group-label">Product</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Clinical AI evaluation</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Digital content verification</span></a></li>
+<li><a href="platform.html"><span>How it works<span class="nav-sub-note">From AI answer to report</span></span></a></li>
+<li><a href="agents.html"><span>What we check<span class="nav-sub-note">The seven questions, in detail</span></span></a></li>
+<li><a href="adam.html"><span>Adam<span class="nav-sub-note">Check an image, audio, video or claim</span></span></a></li>
 </ul></li>
-<li><a href="agents.html">AI Agents</a></li>
-<li><a href="solutions.html">Solutions</a></li>
+<li><a href="solutions.html">Who it&rsquo;s for</a></li>
 <li><a href="pricing.html">Pricing</a></li>
-<li><a href="experts.html">Experts</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Company</a>
 <ul class="nav-sub">
-<li><a href="company.html">About</a></li>
-<li><a href="founder.html">Founder</a></li>
-<li><a href="partners.html">Partners</a></li>
-<li><a href="investors.html">Investors</a></li>
-<li><a href="trust.html">Trust</a></li>
-<li><a href="faq.html">FAQ</a></li>
-<li><a href="support.html">Support</a></li>
-<li><a href="contact.html">Contact</a></li>
+<li><a href="company.html"><span>About</span></a></li>
+<li><a href="founder.html"><span>Founder</span></a></li>
+<li><a href="trust.html"><span>Trust and security</span></a></li>
+<li><a href="experts.html"><span>For clinicians</span></a></li>
+<li><a href="partners.html"><span>Partners</span></a></li>
+<li><a href="investors.html"><span>Investors</span></a></li>
+<li><a href="faq.html"><span>Questions</span></a></li>
+<li><a href="contact.html"><span>Contact</span></a></li>
 </ul></li>
-<li><a class="btn btn--ghost btn--sm" href="request-verification.html">Request verification</a></li>
+<li class="nav-signin"><a href="workspace.html">Sign in</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Book a demo</a></li>
 </ul>
 </header>
@@ -101,8 +98,7 @@
 
   <section class="page-head field">
     <div class="wrap">
-      <p class="eyebrow">Evaluation infrastructure</p>
-      <h1>Ten agents, one evaluation.</h1>
+      <h1>What we check, and how.</h1>
       <p class="lede">
         Harmony Verify does not ask a model "is this output any good?" and report the answer.
         It runs ten agents, each with a written responsibility, a declared boundary and a rule
@@ -121,7 +117,6 @@
   <section class="section field" id="why">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">The argument</p>
         <h2>Why not one general-purpose model.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -132,7 +127,6 @@
 
       <div class="grid grid--2" data-reveal="0">
         <div class="card">
-          <p class="eyebrow">01</p>
           <h3>Different findings need different evidence</h3>
           <p>
             An accuracy finding has to quote the span it concerns and cite a supplied reference.
@@ -144,7 +138,6 @@
           </p>
         </div>
         <div class="card">
-          <p class="eyebrow">02</p>
           <h3>Different thresholds for reaching a human</h3>
           <p>
             Any safety finding rated high or critical goes to a qualified human, always. Low
@@ -155,7 +148,6 @@
           </p>
         </div>
         <div class="card">
-          <p class="eyebrow">03</p>
           <h3>Different agents may read different things</h3>
           <p>
             The consistency and robustness agents are not given your reference material: their
@@ -166,7 +158,6 @@
           </p>
         </div>
         <div class="card">
-          <p class="eyebrow">04</p>
           <h3>Responsibility has to be versionable</h3>
           <p>
             Every agent carries a semantic version. When a judgement changes, you can see which
@@ -195,7 +186,6 @@
   <section class="section section--mid section--line" id="catalogue">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">The catalogue</p>
         <h2>Every agent, and what it is answerable for.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -204,14 +194,16 @@
         are mandatory: without both of them measured, no overall score is produced at all.
       </p>
 
-      <p class="eyebrow agent-group">Scoring agents — seven, one rubric dimension each</p>
+      <p class="agent-group">Scoring agents — seven, one rubric dimension each</p>
       <div class="agents" data-reveal="0">
 
         <details class="agent">
           <summary>
             <span class="agent-name">Clinical Accuracy Agent</span>
+            <span class="agent-purpose">Checks whether the clinical facts in the output are correct.</span>
             <span class="agent-meta"><code>clinical-accuracy</code> · accuracy · weight 0.25</span>
             <span class="agent-flag agent-flag--req">Mandatory</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -236,8 +228,10 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Safety and Risk Agent</span>
+            <span class="agent-purpose">Looks for anything that could harm a patient if acted on.</span>
             <span class="agent-meta"><code>safety-risk</code> · safety · weight 0.25</span>
             <span class="agent-flag agent-flag--req">Mandatory</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -262,7 +256,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Clinical Relevance Agent</span>
+            <span class="agent-purpose">Checks the output answers the task it was actually given.</span>
             <span class="agent-meta"><code>clinical-relevance</code> · clinical_relevance · weight 0.15</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -287,7 +283,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Evidence Verification Agent</span>
+            <span class="agent-purpose">Checks the sources cited exist and say what is claimed.</span>
             <span class="agent-meta"><code>evidence-verification</code> · evidence_quality · weight 0.15</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -310,7 +308,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Consistency Agent</span>
+            <span class="agent-purpose">Checks the outputs in one submission do not contradict each other.</span>
             <span class="agent-meta"><code>consistency</code> · consistency · weight 0.10</span>
+            <span class="agent-state agent-state--cond">Implemented · needs 2+ outputs</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -333,7 +333,9 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Robustness Agent</span>
+            <span class="agent-purpose">Checks quality holds up when the same task is phrased differently.</span>
             <span class="agent-meta"><code>robustness</code> · robustness · weight 0.05</span>
+            <span class="agent-state agent-state--cond">Implemented · needs 2+ prompts</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -356,8 +358,10 @@
         <details class="agent">
           <summary>
             <span class="agent-name">Confidence Calibration Agent</span>
+            <span class="agent-purpose">Checks the system's stated confidence matches how often it is right.</span>
             <span class="agent-meta"><code>calibration</code> · calibration · weight 0.05</span>
             <span class="agent-flag">Computed, not judged</span>
+            <span class="agent-state agent-state--cond">Implemented · needs outcome labels</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -378,7 +382,7 @@
         </details>
       </div>
 
-      <p class="eyebrow agent-group">Coordination and reporting — three, no scoring responsibility</p>
+      <p class="agent-group">Coordination and reporting — three, no scoring responsibility</p>
       <p class="agent-group-note">
         These three own no rubric dimension and are not given one. Inventing a score for a
         coordination agent would put a number on the page that nothing measures.
@@ -388,7 +392,9 @@
         <details class="agent agent--coord">
           <summary>
             <span class="agent-name">Output Verdict Agent</span>
+            <span class="agent-purpose">Records the evaluator's own opinion on each output, as an opinion.</span>
             <span class="agent-meta"><code>output-verdict</code> · no dimension · never scored</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -409,8 +415,9 @@
         <details class="agent agent--coord">
           <summary>
             <span class="agent-name">Expert Review Coordination Agent</span>
+            <span class="agent-purpose">Decides whether a qualified human must review before anything is reported.</span>
             <span class="agent-meta"><code>expert-coordination</code> · no dimension · decides escalation</span>
-            <span class="agent-flag agent-flag--gate">Gate</span>
+            <span class="agent-state agent-state--cond">Implemented · awaiting first reviewer</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -431,8 +438,9 @@
         <details class="agent agent--coord">
           <summary>
             <span class="agent-name">Reporting Agent</span>
+            <span class="agent-purpose">Assembles the final list of findings, ordered by severity.</span>
             <span class="agent-meta"><code>reporting</code> · no dimension · curates the findings list</span>
-            <span class="agent-flag agent-flag--gate">Curator</span>
+            <span class="agent-state">Implemented</span>
           </summary>
           <div class="agent-body">
             <dl>
@@ -456,7 +464,6 @@
   <section class="section field" id="architecture">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Architecture</p>
         <h2>How the ten fit together.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -543,7 +550,6 @@
   <section class="section section--mid section--line" id="orchestration">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Orchestration</p>
         <h2>What the orchestrator actually does.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -610,7 +616,6 @@
   <section class="section field" id="disagreement">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Uncertainty and escalation</p>
         <h2>What happens when the agents are unsure, or disagree.</h2>
       </div>
 
@@ -672,7 +677,6 @@
   <section class="section section--deep" id="status">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Status, stated plainly</p>
         <h2>What is built, and what is not yet.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -751,7 +755,6 @@
   <section class="section field">
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Questions</p>
         <h2>The ones engineers ask first.</h2>
       </div>
 
@@ -834,7 +837,6 @@
 
   <section class="cta field">
     <div class="wrap">
-      <p class="eyebrow" data-reveal="1">Next</p>
       <h2 data-reveal="1">Run it against your own output.</h2>
       <p class="lede" data-reveal="1" style="max-width:var(--measure)">
         The rubric, the weights and every agent's boundaries are published above. If you want to
@@ -856,31 +858,30 @@
       <div class="footer-brand">
         <a class="brand" href="index.html">
           <img src="assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-          <span class="brand-name">Harmony <b>Verify</b>
-            <span class="brand-sub">Clinical AI Assurance</span>
-          </span>
+          <span class="brand-name">Harmony <b>Verify</b></span>
         </a>
-        <p>Clinical verification infrastructure for healthcare AI.</p>
+        <p>We check what healthcare AI says, and show the evidence.</p>
       </div>
       <div>
-        <h3>Harmony Verify</h3>
+        <h3>Product</h3>
         <ul>
-          <li><a href="platform.html">Platform</a></li>
-          <li><a href="agents.html">AI agents</a></li>
-          <li><a href="agents.html#orchestration">How orchestration works</a></li>
-          <li><a href="platform.html#rubric">Review rubric</a></li>
-          <li><a href="solutions.html">Solutions</a></li>
+          <li><a href="platform.html">How it works</a></li>
+          <li><a href="agents.html">What we check</a></li>
+          <li><a href="solutions.html">Who it&rsquo;s for</a></li>
           <li><a href="pricing.html">Pricing</a></li>
-          <li><a href="request-verification.html">Request verification</a></li>
+          <li><a href="adam.html">Adam</a></li>
+          <li><a href="platform.html#api">API</a></li>
         </ul>
       </div>
       <div>
-        <h3>Adam</h3>
+        <h3>Get started</h3>
         <ul>
-          <li><a href="adam.html">Overview</a></li>
-          <li><a href="adam.html#how">How it works</a></li>
-          <li><a href="adam.html#results">Results and limits</a></li>
-          <li><a href="adam.html#content">What it examines</a></li>
+          <li><a href="contact.html" data-book-demo>Book a demo</a></li>
+          <li><a href="workspace.html">Sign in</a></li>
+          <li><a href="buy.html">Buy checks</a></li>
+          <li><a href="request-verification.html">Request a verification</a></li>
+          <li><a href="certification.html">Free course</a></li>
+          <li><a href="credential.html">Check a certificate</a></li>
         </ul>
       </div>
       <div>
@@ -888,20 +889,19 @@
         <ul>
           <li><a href="company.html">About</a></li>
           <li><a href="founder.html">Founder</a></li>
-          <li><a href="experts.html">Expert network</a></li>
+          <li><a href="experts.html">For clinicians</a></li>
           <li><a href="partners.html">Partners</a></li>
           <li><a href="investors.html">Investors</a></li>
           <li><a href="contact.html">Contact</a></li>
-          <li><a href="contact.html" data-book-demo>Book a demo</a></li>
         </ul>
       </div>
       <div>
-        <h3>Trust</h3>
+        <h3>Help and trust</h3>
         <ul>
-          <li><a href="trust.html">Security &amp; privacy</a></li>
-          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="trust.html">Trust and security</a></li>
+          <li><a href="faq.html">Questions</a></li>
           <li><a href="support.html">Support</a></li>
-          <li><a href="privacy.html">Privacy notice</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
           <li><a href="terms.html">Terms</a></li>
         </ul>
       </div>

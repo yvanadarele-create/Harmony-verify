@@ -7,10 +7,10 @@
 <title>Questions fréquentes — Harmony Verify</title>
 <meta name="description" content="What Harmony Verify does, how it differs from Adam, what is available today and what is not, how evaluations are priced, and what happens when a result is wrong.">
 <link rel="canonical" href="https://harmonyverify.org/fr/faq">
-<link rel="alternate" hreflang="en" href="https://harmonyverify.org/fr/faq">
-<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/fr/faq">
-<link rel="alternate" hreflang="es" href="https://harmonyverify.org/fr/es/faq">
-<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/fr/faq">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/faq">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/faq">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/faq">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/faq">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 
 <meta property="og:type" content="website">
@@ -88,7 +88,7 @@
       "name": "What is available today?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "The evaluation platform, the rubric, the ten-agent architecture, reporting and the audit record are built. The engine has not yet been run against a live commercial model provider, no external reviewer has yet completed a review, continuous monitoring is on the roadmap, and Adam is in development and not available."
+        "text": "The evaluation platform, the rubric, the ten-agent architecture, reporting and the audit record are built and running against a live model provider. No external reviewer has yet completed a review, and continuous monitoring is on the roadmap. Adam runs all four verification categories \u2014 images, video, audio and statements \u2014 reading what files declare and measuring their structure, and examining images with a model trained to spot AI generation. It runs no classifier on video frames and does not identify speakers."
       }
     }
   ]
@@ -101,34 +101,31 @@
 <a class="skip-link" href="#main">Aller au contenu</a>
 <header class="nav">
 <a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-<span class="brand-name">Harmony <b>Verify</b>
-<span class="brand-sub">Assurance de l'IA clinique</span>
-</span></a>
+<span class="brand-name">Harmony <b>Verify</b></span></a>
 <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menu">
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
-<li class="nav-group"><a href="platform.html" class="nav-group-label">Produits</a>
+<li class="nav-group"><a href="platform.html" class="nav-group-label">Produit</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Évaluation de l'IA clinique</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Vérification de contenus numériques</span></a></li>
+<li><a href="platform.html"><span>Comment ça marche<span class="nav-sub-note">De la réponse de l’IA au rapport</span></span></a></li>
+<li><a href="agents.html"><span>Ce que nous vérifions<span class="nav-sub-note">Les sept questions, en détail</span></span></a></li>
+<li><a href="adam.html"><span>Adam<span class="nav-sub-note">Vérifier une image, un son, une vidéo ou une affirmation</span></span></a></li>
 </ul></li>
-<li><a href="agents.html">Agents IA</a></li>
-<li><a href="solutions.html">Solutions</a></li>
+<li><a href="solutions.html">Pour qui</a></li>
 <li><a href="pricing.html">Tarifs</a></li>
-<li><a href="experts.html">Experts</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Entreprise</a>
 <ul class="nav-sub">
-<li><a href="company.html">À propos</a></li>
-<li><a href="founder.html">Fondatrice</a></li>
-<li><a href="partners.html">Partenaires</a></li>
-<li><a href="investors.html">Investisseurs</a></li>
-<li><a href="trust.html">Confiance</a></li>
-<li><a href="faq.html">FAQ</a></li>
-<li><a href="support.html">Assistance</a></li>
-<li><a href="contact.html">Contact</a></li>
+<li><a href="company.html"><span>À propos</span></a></li>
+<li><a href="founder.html"><span>Fondatrice</span></a></li>
+<li><a href="trust.html"><span>Confiance et sécurité</span></a></li>
+<li><a href="experts.html"><span>Pour les cliniciens</span></a></li>
+<li><a href="partners.html"><span>Partenaires</span></a></li>
+<li><a href="investors.html"><span>Investisseurs</span></a></li>
+<li><a href="faq.html"><span>Questions</span></a></li>
+<li><a href="contact.html"><span>Contact</span></a></li>
 </ul></li>
-<li><a class="btn btn--ghost btn--sm" href="request-verification.html">Vérification</a></li>
+<li class="nav-signin"><a href="workspace.html">Se connecter</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Réserver une démo</a></li>
 </ul>
 </header>
@@ -138,7 +135,6 @@
 
   <section class="page-head field">
     <div class="wrap">
-      <p class="eyebrow">Questions</p>
       <h1>Des réponses, y compris aux questions gênantes.</h1>
       <p class="lede">
         Company-level questions below. Questions about a specific part of the product are
@@ -150,7 +146,6 @@
   <section class="section field" id="company-questions">
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">L'entreprise et les produits</p>
         <h2>Ce que c'est.</h2>
       </div>
 
@@ -187,12 +182,13 @@
           <summary>Est-ce disponible aujourd'hui ?</summary>
           <div>
             <p>
-              Partly, and the page about the agents sets out exactly which parts. Built: the
-              evaluation platform, the rubric, the ten agents, reporting, the audit record,
-              retention and erasure. Not yet: the engine has never been run against a live
-              commercial model provider, and no external clinician has yet completed a review
-              through the expert infrastructure. Continuous monitoring is on the roadmap. Adam is
-              in development and cannot be used.
+              Partly, and the page about the agents sets out exactly which parts. Working
+              today: the evaluation platform, the rubric, the ten agents, reporting, the audit
+              record, retention and erasure — the engine runs against a live model provider, and
+              Adam runs all four verification categories: it reads what files declare, measures
+              their structure, and examines images for signs of AI generation. Not yet: no external
+              clinician has completed a review through the expert infrastructure, and continuous
+              monitoring is on the roadmap.
               <a class="link-arrow" href="agents.html#status">The full status table</a>
             </p>
           </div>
@@ -240,7 +236,6 @@
   <section class="section section--mid section--line" id="using-it">
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">L'utiliser</p>
         <h2>Questions pratiques.</h2>
       </div>
 
@@ -249,11 +244,14 @@
           <summary>Combien cela coûte-t-il ?</summary>
           <div>
             <p>
-              Published prices are on the pricing page and they are current. What is not on that
-              page is a continuous monitoring price, because continuous monitoring does not
-              exist yet, and we removed the price rather than leave it advertising something
-              unbuilt. Pricing for Adam has not been set at all: we are measuring what an
-              analysis costs before deciding what it should cost you.
+              Every price is in CFA francs, which is what the payment account collects. An
+              evaluation is 30,000 XOF on its own, 18,000 inside a pilot of fifty, or 5,000 inside
+              the monthly plan of three hundred. Adam is charged per file: 6,000 for an image,
+              9,000 for a video, 15,000 for an audio recording — and nothing at all for a file it
+              cannot open. Agent API access is prepaid calls at 30 XOF each, scoped to a key, with
+              the balance as the ceiling. Expert human review by a licensed clinician is quoted per
+              case and arranged in writing; it is not a self-serve purchase, and no expert review
+              has been delivered yet.
               <a class="link-arrow" href="pricing.html">Pricing</a>
             </p>
           </div>
@@ -312,7 +310,6 @@
   <section class="section field" id="more">
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Ailleurs</p>
         <h2>Des réponses là où le sujet est traité.</h2>
       </div>
       <p class="lede">
@@ -331,7 +328,6 @@
 
   <section class="cta field">
     <div class="wrap">
-      <p class="eyebrow" data-reveal="1">Toujours sans réponse</p>
       <h2 data-reveal="1">Posez-nous directement la question.</h2>
       <p class="lede" data-reveal="1" style="max-width:var(--measure)">
         If the answer you need is not here, it is usually because nobody has asked it yet. Send
@@ -352,30 +348,29 @@
     <div class="footer-grid">
       <div class="footer-brand">
         <a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-          <span class="brand-name">Harmony <b>Verify</b>
-            <span class="brand-sub">Assurance clinique de l'IA</span>
-          </span></a>
-        <p>L'infrastructure de vérification clinique pour l'IA en santé.</p>
+          <span class="brand-name">Harmony <b>Verify</b></span></a>
+        <p>Nous vérifions ce que dit l’IA de santé, et montrons les preuves.</p>
       </div>
       <div>
-        <h3>Harmony Verify</h3>
+        <h3>Produit</h3>
         <ul>
-          <li><a href="platform.html">Plateforme</a></li>
-          <li><a href="agents.html">Agents IA</a></li>
-          <li><a href="agents.html#orchestration">Le fonctionnement de l'orchestration</a></li>
-          <li><a href="platform.html#rubric">Grille d'évaluation</a></li>
-          <li><a href="solutions.html">Solutions</a></li>
+          <li><a href="platform.html">Comment ça marche</a></li>
+          <li><a href="agents.html">Ce que nous vérifions</a></li>
+          <li><a href="solutions.html">Pour qui</a></li>
           <li><a href="pricing.html">Tarifs</a></li>
-          <li><a href="request-verification.html">Demander une vérification</a></li>
+          <li><a href="adam.html">Adam</a></li>
+          <li><a href="platform.html#api">API</a></li>
         </ul>
       </div>
       <div>
-        <h3>Adam</h3>
+        <h3>Commencer</h3>
         <ul>
-          <li><a href="adam.html">Présentation</a></li>
-          <li><a href="adam.html#how">Comment ça marche</a></li>
-          <li><a href="adam.html#results">Résultats et limites</a></li>
-          <li><a href="adam.html#content">Ce qu'il examine</a></li>
+          <li><a href="contact.html" data-book-demo>Réserver une démo</a></li>
+          <li><a href="workspace.html">Se connecter</a></li>
+          <li><a href="buy.html">Acheter des vérifications</a></li>
+          <li><a href="request-verification.html">Demander une vérification</a></li>
+          <li><a href="certification.html">Cours gratuit</a></li>
+          <li><a href="credential.html">Vérifier un certificat</a></li>
         </ul>
       </div>
       <div>
@@ -383,20 +378,19 @@
         <ul>
           <li><a href="company.html">À propos</a></li>
           <li><a href="founder.html">Fondatrice</a></li>
-          <li><a href="experts.html">Réseau d'experts</a></li>
+          <li><a href="experts.html">Pour les cliniciens</a></li>
           <li><a href="partners.html">Partenaires</a></li>
           <li><a href="investors.html">Investisseurs</a></li>
           <li><a href="contact.html">Contact</a></li>
-          <li><a href="contact.html" data-book-demo>Réserver une démo</a></li>
         </ul>
       </div>
       <div>
-        <h3>Confiance</h3>
+        <h3>Aide et confiance</h3>
         <ul>
-          <li><a href="trust.html">Sécurité et confidentialité</a></li>
-          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="trust.html">Confiance et sécurité</a></li>
+          <li><a href="faq.html">Questions</a></li>
           <li><a href="support.html">Assistance</a></li>
-          <li><a href="privacy.html">Avis de confidentialité</a></li>
+          <li><a href="privacy.html">Confidentialité</a></li>
           <li><a href="terms.html">Conditions</a></li>
         </ul>
       </div>

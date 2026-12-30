@@ -77,7 +77,24 @@ const base = resolveBaseUrl();
 const host = new URL(base).host;
 
 const pages = readdirSync(webRoot).filter((f) => f.endsWith(".html"));
-const indexable = pages.filter((p) => p !== "404.html");
+
+/**
+ * What belongs in the sitemap.
+ *
+ * Read from each page's own robots meta rather than from a list kept here. A
+ * sitemap is a request to index, so a page that says `noindex` and appears in
+ * it is asking for two contradictory things — which search engines report as an
+ * error against the whole sitemap, not just that URL.
+ *
+ * This used to exclude 404.html by name, which was correct and did not
+ * generalise: the billing console is the second noindex page and would have
+ * been listed. Asking the page settles it for every page after this one too.
+ */
+const indexable = pages.filter((p) => {
+  const html = readFileSync(join(webRoot, p), "utf8");
+  const robots = /<meta\s+name="robots"\s+content="([^"]*)"/i.exec(html)?.[1] ?? "";
+  return !/\bnoindex\b/i.test(robots);
+});
 const changed = [];
 
 /**

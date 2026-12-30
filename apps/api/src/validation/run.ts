@@ -236,7 +236,10 @@ export async function runDetection(opts: DetectionOptions): Promise<DetectionRun
     },
     provider,
     model,
-    isValidation: provider !== "mock",
+    // Whether this measured anything, taken from the provider's declared
+    // billing rather than its name. A simulated provider carrying a vendor's
+    // name would otherwise mark a run of the mock as a real validation.
+    isValidation: opts.provider.billing === "billable",
     result: defectDetection(planted),
     uncertainty: uncertain.length === 0 ? null : appropriateUncertainty(uncertain),
     perCase,

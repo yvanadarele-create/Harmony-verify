@@ -12,6 +12,7 @@ import {
   registerExpert,
   respondToAssignment,
   submitCredential,
+  enqueueReportRefresh,
   submitReview,
   type FindingVerdict,
 } from "../../db/experts.ts";
@@ -276,13 +277,31 @@ export function registerExpertRoutes(router: Router, deps: Deps): void {
       throw err;
     }
 
+    // The review is recorded; the stored report should carry it too. Queued
+    // rather than written here, because an expert is not a member of the
+    // customer's organization and no report content should cross that
+    // boundary on their request. The worker rebuilds inside the customer's
+    // own scope.
+    //
+    // A failure here must not fail the review. The review is the thing the
+    // reviewer did, it is saved, and the served report merges reviews anyway,
+    // so a missed refresh costs a stored version — not the sign-off itself.
+    try {
+      await deps.db.withSystem((tx) => enqueueReportRefresh(tx, userId, assignmentId, reviewId));
+    } catch (err) {
+      deps.log.error("could not queue the report refresh", {
+        assignmentId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     sendData(ctx.res, 201, {
       reviewId,
       assignmentId,
       note:
         "Recorded beside the evaluation, not over it. The agent's own scores and findings are " +
         "unchanged; your judgement is a separate record, and where another reviewer disagrees " +
-        "with you both are kept.",
+        "with you both are kept. The customer's report is rebuilt to include your sign-off.",
     });
   });
 }

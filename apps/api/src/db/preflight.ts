@@ -47,6 +47,23 @@ const TENANT_TABLES = [
   "api_keys", "sessions", "organization_memberships", "audit_events",
   "expert_assignments", "expert_reviews", "expert_review_findings",
   "agent_runs", "agent_steps",
+  // Migration 021. Per-agent cost records carry an organization's evaluation
+  // history; an unforced policy here would expose what one customer evaluates
+  // and what it cost to every other.
+  "agent_executions",
+  // Migration 020. Adam's two tables. Added here on the day they were created:
+  // migration 018 forced row-level security on the tables that existed then,
+  // so a table added later and left unforced has no isolation from the owner
+  // role at all, silently. This list is what makes that a blocked deployment
+  // rather than a discovery.
+  "adam_verifications", "adam_signals",
+  // Migration 021. The four billing tables that carry a tenant. Same reason,
+  // and more pressing: these hold what each organization paid and what it is
+  // allowed to use, so a missing policy here leaks one customer's purchases to
+  // another. billing_products and billing_price_history are deliberately NOT
+  // in this list — they are global reference data, read by everyone, and are
+  // covered by READ_ONLY_TABLES below instead.
+  "checkout_sessions", "payment_transactions", "entitlements", "entitlement_usage",
 ];
 
 /** Tables the application must not be able to write. */
@@ -54,10 +71,26 @@ const READ_ONLY_TABLES = [
   "rubrics", "rubric_versions", "model_profiles", "schema_migrations",
   "organizations", "roles", "permissions", "role_permissions",
   "datasets", "dataset_items", "dataset_approvals",
+  // Migration 021. The catalogue is the price the customer is charged, and
+  // platform_administrators is who may change it — so an application role with
+  // UPDATE on either is the same failure migration 010 fixed on organizations:
+  // the limited party able to raise its own limit. Every write goes through a
+  // definer function that re-checks the grant.
+  "billing_products", "billing_price_history", "platform_administrators",
+  // And the four tenant tables: money arriving and allowances changing are the
+  // two things a handler must never be able to do with a bare UPDATE.
+  "checkout_sessions", "payment_transactions", "entitlements", "entitlement_usage",
 ];
 
 /** Tables the application must not be able to reach at all. */
-const CLOSED_TABLES = ["users", "experts", "expert_credentials"];
+const CLOSED_TABLES = [
+  "users", "experts", "expert_credentials",
+  // Migration 028. A learner's attempts, answers and credentials are
+  // personal records, and the answer key is the integrity of the assessment
+  // itself. All reached only through definer functions.
+  "assessment_questions", "assessment_attempts", "assessment_answers",
+  "credentials", "credential_revocations", "credential_verifications",
+];
 
 /** The complete set of privileged doors. A new one is a review, not a detail. */
 const EXPECTED_DEFINERS = [
@@ -70,6 +103,68 @@ const EXPECTED_DEFINERS = [
   // Migration 019.
   "organization_members",
   "add_organization_member",
+  // Migration 027. An expert is not a member of the customer's organization,
+  // so queueing the report rebuild that their review makes necessary needs a
+  // door. It is deliberately the narrowest one here: it takes an assignment
+  // id, checks the assignment belongs to the caller, and inserts a job. No
+  // report content passes through it, and the worker does the rebuilding
+  // inside the customer's own scope.
+  "enqueue_report_refresh",
+  // Migration 033. The one read of the teaching material, and deliberately
+  // public: a free course nobody can open without an account is a brochure.
+  // It touches no table that holds a person's record and never joins
+  // assessment_questions, so the answer key is not merely filtered out of the
+  // result — it is not in the query.
+  "certification_curriculum",
+  // Migration 028. Certification: a learner is a person rather than a
+  // customer organization, so these are doors keyed on the acting user
+  // rather than policies keyed on a tenant. Grading lives behind one of them
+  // on purpose — the answer key never leaves the database.
+  "assessment_questions_for", "grade_assessment", "issue_credential",
+  "verify_credential", "revoke_credential", "credentials_for",
+  "assessment_history_for",
+  // Migration 032. A learner claiming their own credential: the name comes
+  // from their account, read here, because the application role cannot read
+  // `users` and must not take the name from the request.
+  "issue_credential_from_account",
+  // Migration 020. Adam's erasure is privileged because the retention sweep
+  // calls it with no tenant set; expired_adam_content is the sweep's
+  // cross-tenant read, and like its evaluation counterpart it only reports
+  // what is due and erases nothing.
+  "erase_adam_verification_content",
+  "expired_adam_content",
+  // Migration 021. Billing is privileged throughout, because every one of
+  // these is either money, a price, or an allowance — and the application role
+  // is granted no direct write to any of the tables they touch. Grouped by
+  // what each one guards:
+  //
+  //   the grant itself          harmony_is_platform_admin
+  //   who may change a price    set_product_price, set_product_availability,
+  //                             upsert_product
+  //   what a thing costs        open_checkout_session  (reads the price; takes
+  //                                                     no amount parameter)
+  //   whether money arrived     settle_checkout_session (refuses an unverified
+  //                                                      payment)
+  //   what an allowance is      consume_entitlement, grant_entitlement,
+  //                             revoke_entitlement, renew_entitlement,
+  //                             bind_entitlement_to_api_key
+  //   cross-tenant reads        admin_recent_transactions,
+  //                             admin_entitlement_overview
+  "harmony_is_platform_admin",
+  "set_product_price",
+  "set_product_availability",
+  "upsert_product",
+  "open_checkout_session",
+  "attach_checkout_authorization",
+  "settle_checkout_session",
+  "bind_entitlement_to_api_key",
+  "consume_entitlement",
+  "revoke_entitlement",
+  "renew_entitlement",
+  "grant_entitlement",
+  "expire_stale_checkout_sessions",
+  "admin_recent_transactions",
+  "admin_entitlement_overview",
 ];
 
 export async function runPreflight(deps: { db: Db; config: Config }): Promise<PreflightReport> {
@@ -280,6 +375,34 @@ export async function runPreflight(deps: { db: Db; config: Config }): Promise<Pr
     passed: config.ai.orgDailySpendLimitCents > 0,
     detail: `${config.ai.orgDailySpendLimitCents} cents per organization per day by default.`,
     remedy: "A limit of zero blocks everything; no limit bills everything. Set a real one.",
+  });
+
+  /*
+   * Billing is either off or on, and never accidentally off.
+   *
+   * A deployment with no Paystack key is a legitimate, supported state: the
+   * catalogue still reports prices and checkout answers 501. What is not
+   * legitimate is a key that is present but named something this service does
+   * not read — the deployment then looks exactly like the supported state, and
+   * the person who set the key has no way to tell the difference. That is a
+   * blocker rather than a warning: somebody intended to take payment and this
+   * deployment silently will not.
+   */
+  add({
+    id: "config.billing-key-name",
+    title: "No Paystack key is set under a name this service does not read",
+    severity: "blocker",
+    passed: config.billing.misspelledKeyNames.length === 0,
+    detail: config.billing.misspelledKeyNames.length === 0
+      ? config.billing.enabled
+        ? "Billing is configured."
+        : "Billing is off, and nothing suggests it was meant to be on."
+      : `${config.billing.misspelledKeyNames.join(", ")} is set; this service reads ` +
+        `PAYSTACK_SECRET_KEY. Checkout is answering 501 as though no key existed.`,
+    remedy:
+      "Rename the variable to PAYSTACK_SECRET_KEY. The value does not change. The spelling is " +
+      "not accepted as an alias on purpose: two names that both authorise charges would leave " +
+      "nobody able to say which one is in force.",
   });
 
   add({

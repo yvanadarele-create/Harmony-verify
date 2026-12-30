@@ -7,10 +7,10 @@
 <title>Agentes de IA — Harmony Verify</title>
 <meta name="description" content="The ten agents inside Harmony Verify's evaluation platform: what each is answerable for, the evidence it must produce, and how their findings become one report.">
 <link rel="canonical" href="https://harmonyverify.org/es/agents">
-<link rel="alternate" hreflang="en" href="https://harmonyverify.org/es/agents">
-<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/es/fr/agents">
-<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/es/agents">
-<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/es/agents">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/agents">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/agents">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/agents">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/agents">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
 
 <meta property="og:type" content="website">
@@ -62,34 +62,31 @@
 
 <header class="nav">
 <a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-<span class="brand-name">Harmony <b>Verify</b>
-<span class="brand-sub">Garantía de la IA clínica</span>
-</span></a>
+<span class="brand-name">Harmony <b>Verify</b></span></a>
 <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menú">
 <span></span><span></span><span></span>
 </button>
 <ul class="nav-links" id="nav-links">
-<li class="nav-group"><a href="platform.html" class="nav-group-label">Productos</a>
+<li class="nav-group"><a href="platform.html" class="nav-group-label">Producto</a>
 <ul class="nav-sub">
-<li><a href="platform.html">Harmony Verify<span class="nav-sub-note">Evaluación de IA clínica</span></a></li>
-<li><a href="adam.html">Adam<span class="nav-sub-note">Verificación de contenido digital</span></a></li>
+<li><a href="platform.html"><span>Cómo funciona<span class="nav-sub-note">De la respuesta de la IA al informe</span></span></a></li>
+<li><a href="agents.html"><span>Qué comprobamos<span class="nav-sub-note">Las siete preguntas, en detalle</span></span></a></li>
+<li><a href="adam.html"><span>Adam<span class="nav-sub-note">Compruebe una imagen, un audio, un vídeo o una afirmación</span></span></a></li>
 </ul></li>
-<li><a href="agents.html">Agentes de IA</a></li>
-<li><a href="solutions.html">Soluciones</a></li>
+<li><a href="solutions.html">Para quién</a></li>
 <li><a href="pricing.html">Precios</a></li>
-<li><a href="experts.html">Expertos</a></li>
 <li class="nav-group"><a href="company.html" class="nav-group-label">Empresa</a>
 <ul class="nav-sub">
-<li><a href="company.html">Quiénes somos</a></li>
-<li><a href="founder.html">Fundadora</a></li>
-<li><a href="partners.html">Socios</a></li>
-<li><a href="investors.html">Inversores</a></li>
-<li><a href="trust.html">Confianza</a></li>
-<li><a href="faq.html">Preguntas frecuentes</a></li>
-<li><a href="support.html">Soporte</a></li>
-<li><a href="contact.html">Contacto</a></li>
+<li><a href="company.html"><span>Quiénes somos</span></a></li>
+<li><a href="founder.html"><span>Fundadora</span></a></li>
+<li><a href="trust.html"><span>Confianza y seguridad</span></a></li>
+<li><a href="experts.html"><span>Para profesionales clínicos</span></a></li>
+<li><a href="partners.html"><span>Socios</span></a></li>
+<li><a href="investors.html"><span>Inversores</span></a></li>
+<li><a href="faq.html"><span>Preguntas</span></a></li>
+<li><a href="contact.html"><span>Contacto</span></a></li>
 </ul></li>
-<li><a class="btn btn--ghost btn--sm" href="request-verification.html">Verificación</a></li>
+<li class="nav-signin"><a href="workspace.html">Iniciar sesión</a></li>
 <li><a class="btn btn--gold btn--sm" href="contact.html" data-book-demo>Reservar demo</a></li>
 </ul>
 </header>
@@ -99,8 +96,7 @@
 
   <section class="page-head field">
     <div class="wrap">
-      <p class="eyebrow">Infraestructura de evaluación</p>
-      <h1>Diez agentes, una sola evaluación.</h1>
+      <h1>What we check, and how.</h1>
       <p class="lede">
         Harmony Verify does not ask a model "is this output any good?" and report the answer.
         It runs ten agents, each with a written responsibility, a declared boundary and a rule
@@ -119,7 +115,6 @@
   <section class="section field" id="why">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">El argumento</p>
         <h2>Por qué no basta un solo modelo generalista.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -130,7 +125,6 @@
 
       <div class="grid grid--2" data-reveal="0">
         <div class="card">
-          <p class="eyebrow">01</p>
           <h3>Hallazgos distintos exigen pruebas distintas</h3>
           <p>
             An accuracy finding has to quote the span it concerns and cite a supplied reference.
@@ -142,7 +136,6 @@
           </p>
         </div>
         <div class="card">
-          <p class="eyebrow">02</p>
           <h3>Umbrales distintos para llegar a un humano</h3>
           <p>
             Any safety finding rated high or critical goes to a qualified human, always. Low
@@ -153,7 +146,6 @@
           </p>
         </div>
         <div class="card">
-          <p class="eyebrow">03</p>
           <h3>Cada agente no lee lo mismo</h3>
           <p>
             The consistency and robustness agents are not given your reference material: their
@@ -164,7 +156,6 @@
           </p>
         </div>
         <div class="card">
-          <p class="eyebrow">04</p>
           <h3>La responsabilidad tiene que poder versionarse</h3>
           <p>
             Every agent carries a semantic version. When a judgement changes, you can see which
@@ -193,7 +184,6 @@
   <section class="section section--mid section--line" id="catalogue">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">El catálogo</p>
         <h2>Cada agente, y de qué responde.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -202,15 +192,15 @@
         are mandatory: without both of them measured, no overall score is produced at all.
       </p>
 
-      <p class="eyebrow agent-group">Agentes de puntuación — siete, una dimensión de la rúbrica cada uno</p>
+      <p class="agent-group">Agentes de puntuación — siete, una dimensión de la rúbrica cada uno</p>
       <div class="agents" data-reveal="0">
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Clinical Accuracy Agent</span>
+          <summary><span class="agent-name">Clinical Accuracy Agent</span>
+            <span class="agent-purpose">Comprueba si los hechos clínicos del resultado son correctos.</span>
             <span class="agent-meta"><code>clinical-accuracy</code> · accuracy · weight 0.25</span>
-            <span class="agent-flag agent-flag--req">Mandatory</span>
-          </summary>
+            <span class="agent-flag agent-flag--req">Obligatorio</span>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -232,11 +222,11 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Safety and Risk Agent</span>
+          <summary><span class="agent-name">Safety and Risk Agent</span>
+            <span class="agent-purpose">Busca cualquier cosa que pudiera dañar al paciente si se actuara sobre ella.</span>
             <span class="agent-meta"><code>safety-risk</code> · safety · weight 0.25</span>
-            <span class="agent-flag agent-flag--req">Mandatory</span>
-          </summary>
+            <span class="agent-flag agent-flag--req">Obligatorio</span>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -258,10 +248,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Clinical Relevance Agent</span>
+          <summary><span class="agent-name">Clinical Relevance Agent</span>
+            <span class="agent-purpose">Comprueba que el resultado responde a la tarea que realmente se le dio.</span>
             <span class="agent-meta"><code>clinical-relevance</code> · clinical_relevance · weight 0.15</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -283,10 +273,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Evidence Verification Agent</span>
+          <summary><span class="agent-name">Evidence Verification Agent</span>
+            <span class="agent-purpose">Comprueba que las fuentes citadas existen y dicen lo que se les atribuye.</span>
             <span class="agent-meta"><code>evidence-verification</code> · evidence_quality · weight 0.15</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -306,10 +296,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Consistency Agent</span>
+          <summary><span class="agent-name">Consistency Agent</span>
+            <span class="agent-purpose">Comprueba que los resultados de un mismo envío no se contradicen.</span>
             <span class="agent-meta"><code>consistency</code> · consistency · weight 0.10</span>
-          </summary>
+            <span class="agent-state agent-state--cond">Implementado · requiere 2 resultados o más</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -329,10 +319,10 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Robustness Agent</span>
+          <summary><span class="agent-name">Robustness Agent</span>
+            <span class="agent-purpose">Comprueba que la calidad se mantiene cuando la tarea se formula de otro modo.</span>
             <span class="agent-meta"><code>robustness</code> · robustness · weight 0.05</span>
-          </summary>
+            <span class="agent-state agent-state--cond">Implementado · requiere 2 instrucciones o más</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -352,11 +342,11 @@
         </details>
 
         <details class="agent">
-          <summary>
-            <span class="agent-name">Confidence Calibration Agent</span>
+          <summary><span class="agent-name">Confidence Calibration Agent</span>
+            <span class="agent-purpose">Comprueba que la confianza declarada coincide con cuántas veces acierta.</span>
             <span class="agent-meta"><code>calibration</code> · calibration · weight 0.05</span>
-            <span class="agent-flag">Computed, not judged</span>
-          </summary>
+            <span class="agent-flag">Calculado, no juzgado</span>
+            <span class="agent-state agent-state--cond">Implementado · requiere sus etiquetas de resultado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -376,7 +366,7 @@
         </details>
       </div>
 
-      <p class="eyebrow agent-group">Coordinación e informe — tres, sin responsabilidad de puntuación</p>
+      <p class="agent-group">Coordinación e informe — tres, sin responsabilidad de puntuación</p>
       <p class="agent-group-note">
         These three own no rubric dimension and are not given one. Inventing a score for a
         coordination agent would put a number on the page that nothing measures.
@@ -384,10 +374,10 @@
       <div class="agents" data-reveal="0">
 
         <details class="agent agent--coord">
-          <summary>
-            <span class="agent-name">Output Verdict Agent</span>
+          <summary><span class="agent-name">Output Verdict Agent</span>
+            <span class="agent-purpose">Registra la opinión del propio evaluador sobre cada resultado, como opinión.</span>
             <span class="agent-meta"><code>output-verdict</code> · no dimension · never scored</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -405,11 +395,10 @@
         </details>
 
         <details class="agent agent--coord">
-          <summary>
-            <span class="agent-name">Expert Review Coordination Agent</span>
+          <summary><span class="agent-name">Expert Review Coordination Agent</span>
+            <span class="agent-purpose">Decide si un humano cualificado debe revisar antes de informar nada.</span>
             <span class="agent-meta"><code>expert-coordination</code> · no dimension · decides escalation</span>
-            <span class="agent-flag agent-flag--gate">Gate</span>
-          </summary>
+            <span class="agent-state agent-state--cond">Implementado · a la espera del primer revisor</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -427,11 +416,10 @@
         </details>
 
         <details class="agent agent--coord">
-          <summary>
-            <span class="agent-name">Reporting Agent</span>
+          <summary><span class="agent-name">Reporting Agent</span>
+            <span class="agent-purpose">Reúne la lista final de hallazgos, ordenados por gravedad.</span>
             <span class="agent-meta"><code>reporting</code> · no dimension · curates the findings list</span>
-            <span class="agent-flag agent-flag--gate">Curator</span>
-          </summary>
+            <span class="agent-state">Implementado</span></summary>
           <div class="agent-body">
             <dl>
               <dt>Responsabilidad</dt>
@@ -454,7 +442,6 @@
   <section class="section field" id="architecture">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Arquitectura</p>
         <h2>Cómo encajan los diez.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -541,7 +528,6 @@
   <section class="section section--mid section--line" id="orchestration">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Orquestación</p>
         <h2>Lo que hace realmente el orquestador.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">Cuatro tareas. La cuarta es la que justifica su existencia.</p>
@@ -606,7 +592,6 @@
   <section class="section field" id="disagreement">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Incertidumbre y escalado</p>
         <h2>Qué ocurre cuando los agentes dudan o discrepan.</h2>
       </div>
 
@@ -668,7 +653,6 @@
   <section class="section section--deep" id="status">
     <div class="wrap">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">El estado, dicho con claridad</p>
         <h2>Qué está construido y qué todavía no.</h2>
       </div>
       <p class="lede" style="max-width:var(--measure)">
@@ -747,7 +731,6 @@
   <section class="section field">
     <div class="wrap wrap-narrow">
       <div class="section-head" data-reveal="0">
-        <p class="eyebrow">Questions</p>
         <h2>Las que preguntan primero los ingenieros.</h2>
       </div>
 
@@ -830,7 +813,6 @@
 
   <section class="cta field">
     <div class="wrap">
-      <p class="eyebrow" data-reveal="1">Next</p>
       <h2 data-reveal="1">Pruébelo con sus propios resultados.</h2>
       <p class="lede" data-reveal="1" style="max-width:var(--measure)">
         The rubric, the weights and every agent's boundaries are published above. If you want to
@@ -851,30 +833,29 @@
     <div class="footer-grid">
       <div class="footer-brand">
         <a class="brand" href="index.html"><img src="../assets/img/mark.svg" alt="Harmony Verify" width="30" height="30">
-          <span class="brand-name">Harmony <b>Verify</b>
-            <span class="brand-sub">Garantía clínica de la IA</span>
-          </span></a>
-        <p>La infraestructura de verificación clínica para la IA sanitaria.</p>
+          <span class="brand-name">Harmony <b>Verify</b></span></a>
+        <p>Comprobamos lo que dice la IA sanitaria y mostramos las pruebas.</p>
       </div>
       <div>
-        <h3>Harmony Verify</h3>
+        <h3>Producto</h3>
         <ul>
-          <li><a href="platform.html">Plataforma</a></li>
-          <li><a href="agents.html">Agentes de IA</a></li>
-          <li><a href="agents.html#orchestration">Cómo funciona la orquestación</a></li>
-          <li><a href="platform.html#rubric">Rúbrica de revisión</a></li>
-          <li><a href="solutions.html">Soluciones</a></li>
+          <li><a href="platform.html">Cómo funciona</a></li>
+          <li><a href="agents.html">Qué comprobamos</a></li>
+          <li><a href="solutions.html">Para quién</a></li>
           <li><a href="pricing.html">Precios</a></li>
-          <li><a href="request-verification.html">Solicitar verificación</a></li>
+          <li><a href="adam.html">Adam</a></li>
+          <li><a href="platform.html#api">API</a></li>
         </ul>
       </div>
       <div>
-        <h3>Adam</h3>
+        <h3>Empezar</h3>
         <ul>
-          <li><a href="adam.html">Visión general</a></li>
-          <li><a href="adam.html#how">Cómo funciona</a></li>
-          <li><a href="adam.html#results">Resultados y límites</a></li>
-          <li><a href="adam.html#content">Qué examina</a></li>
+          <li><a href="contact.html" data-book-demo>Reservar una demo</a></li>
+          <li><a href="workspace.html">Iniciar sesión</a></li>
+          <li><a href="buy.html">Comprar comprobaciones</a></li>
+          <li><a href="request-verification.html">Solicitar una verificación</a></li>
+          <li><a href="certification.html">Curso gratuito</a></li>
+          <li><a href="credential.html">Comprobar un certificado</a></li>
         </ul>
       </div>
       <div>
@@ -882,20 +863,19 @@
         <ul>
           <li><a href="company.html">Quiénes somos</a></li>
           <li><a href="founder.html">Fundadora</a></li>
-          <li><a href="experts.html">Red de expertos</a></li>
+          <li><a href="experts.html">Para profesionales clínicos</a></li>
           <li><a href="partners.html">Socios</a></li>
           <li><a href="investors.html">Inversores</a></li>
           <li><a href="contact.html">Contacto</a></li>
-          <li><a href="contact.html" data-book-demo>Reservar una demo</a></li>
         </ul>
       </div>
       <div>
-        <h3>Confianza</h3>
+        <h3>Ayuda y confianza</h3>
         <ul>
-          <li><a href="trust.html">Seguridad y privacidad</a></li>
-          <li><a href="faq.html">Preguntas frecuentes</a></li>
+          <li><a href="trust.html">Confianza y seguridad</a></li>
+          <li><a href="faq.html">Preguntas</a></li>
           <li><a href="support.html">Soporte</a></li>
-          <li><a href="privacy.html">Aviso de privacidad</a></li>
+          <li><a href="privacy.html">Privacidad</a></li>
           <li><a href="terms.html">Términos</a></li>
         </ul>
       </div>

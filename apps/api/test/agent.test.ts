@@ -69,6 +69,7 @@ describe("the agent validates before it spends anything", () => {
     let called = false;
     const spy: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "m",
       async complete() {
         called = true;
@@ -205,6 +206,7 @@ describe("evidence and fabrication", () => {
     // A provider that cites a source nobody supplied.
     const liar: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "liar",
       async complete() {
         return {
@@ -257,6 +259,7 @@ describe("evidence and fabrication", () => {
   test("a citation that matches a supplied reference is linked, not downgraded", async () => {
     const honest: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "honest",
       async complete() {
         return {
@@ -302,6 +305,7 @@ describe("failure modes", () => {
   test("a malformed provider reply raises ModelResponseInvalid", async () => {
     const broken: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "broken",
       async complete() {
         return {
@@ -321,6 +325,7 @@ describe("failure modes", () => {
     let called = false;
     const spy: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "m",
       async complete() {
         called = true;
@@ -346,6 +351,7 @@ describe("failure modes", () => {
   test("a dimension the model declines to score is unmeasured, not defaulted", async () => {
     const partial: CompletionProvider = {
       name: "mock",
+      billing: "simulated" as const,
       model: "partial",
       async complete() {
         return {

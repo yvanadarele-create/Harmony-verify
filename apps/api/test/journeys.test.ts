@@ -365,6 +365,7 @@ describeDb("end-to-end journeys", () => {
     const inner = createMockProvider();
     const flaky: CompletionProvider = {
       name: "anthropic", model: "claude-haiku-5-5",
+      billing: "simulated" as const,
       async complete(req, signal) {
         if (!req.user.includes(marker)) return inner.complete(req, signal);
         calls += 1;
@@ -405,6 +406,7 @@ describeDb("end-to-end journeys", () => {
     let authCalls = 0;
     const badKey: CompletionProvider = {
       name: "anthropic", model: "claude-haiku-5-5",
+      billing: "simulated" as const,
       async complete(req) {
         if (req.user.includes(authMarker)) authCalls += 1;
         throw new ProviderError("anthropic", "HTTP 401: invalid x-api-key", { retryable: true, status: 401 });

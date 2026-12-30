@@ -70,6 +70,8 @@ export async function authenticate(req: IncomingMessage, db: Db): Promise<Princi
     permissions: new Set(resolved.permissions),
     sessionId: resolved.sessionId,
     apiKeyId: null,
+    // A signed-in person is never scoped: the scope restricts a key.
+    agentScope: null,
   };
 }
 
@@ -97,6 +99,7 @@ async function authenticateApiKey(presented: string, db: Db): Promise<Principal 
     permissions: new Set(resolved.permissions),
     sessionId: null,
     apiKeyId: resolved.apiKeyId,
+    agentScope: resolved.agentScope ?? null,
   };
 }
 

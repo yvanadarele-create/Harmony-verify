@@ -148,6 +148,15 @@ export type EscalationCode =
   | "fabricated-citation"
   | "overconfidence"
   | "evaluator-disagreement"
+  /**
+   * Two agents reached conclusions that cannot both be right.
+   *
+   * Distinct from `evaluator-disagreement`, which is the evaluator against
+   * the CUSTOMER's own outcome labels. This one is internal: the panel
+   * contradicted itself, and no agent is allowed to resolve that by
+   * overruling another, so it goes to a person.
+   */
+  | "agent-disagreement"
   | "unmeasured-mandatory"
   | "malformed-judgment"
   | "agent-failed";

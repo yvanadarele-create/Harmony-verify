@@ -63,6 +63,15 @@ export interface ModelAssessedCorrectness {
 }
 
 export interface AgentOutcome {
+  /**
+   * How this evaluation was produced: mock, deterministic or real_provider.
+   *
+   * On the outcome rather than inferred later, because the only moment the
+   * answer is certain is when the provider that ran is still in scope.
+   */
+  executionMode: "mock" | "deterministic" | "real_provider";
+  /** One cost record per agent. An attribution of a shared call, not a measurement. */
+  agentExecutions: readonly import("../agents/cost.ts").AgentExecutionRecord[];
   dimensionScores: DimensionScore[];
   overall: OverallOutcome;
   findings: ParsedFinding[];
@@ -187,6 +196,16 @@ export async function runClinicalOutputEvaluation(
   }
 
   const signal = opts.signal ?? new AbortController().signal;
+  /**
+   * How the model-judged dimensions on this path were produced.
+   *
+   * Taken from the provider's declared `billing`, not from its name. A
+   * simulated provider may report any vendor's name — the spend-limit tests
+   * use one called "anthropic" — and reading the mode off the name recorded
+   * those runs as real inference.
+   */
+  const modelExecutionMode: "mock" | "deterministic" | "real_provider" =
+    opts.provider.billing === "billable" ? "real_provider" : "mock";
   const completion = await opts.provider.complete(
     {
       system: SYSTEM_PROMPT,
@@ -225,6 +244,8 @@ export async function runClinicalOutputEvaluation(
         score: null,
         confidence: null,
         rationale: `Not measured. ${a.reason ?? ""}`.trim(),
+   // No score, so nothing for a mode to describe.
+        executionMode: null,
       });
       continue;
     }
@@ -240,6 +261,8 @@ export async function runClinicalOutputEvaluation(
         score: null,
         confidence: null,
         rationale: "Not measured: the evaluator did not score it.",
+   // No score, so nothing for a mode to describe.
+        executionMode: null,
       });
       continue;
     }
@@ -247,6 +270,8 @@ export async function runClinicalOutputEvaluation(
       dimension: a.dimension,
       measurable: true,
       notMeasurableReason: null,
+      // Judged by whatever provider this single-agent path was given.
+      executionMode: modelExecutionMode,
       score: d.score,
       confidence: d.confidence,
       rationale: d.rationale,
@@ -278,6 +303,10 @@ export async function runClinicalOutputEvaluation(
       dimension: "calibration",
       measurable: true,
       notMeasurableReason: null,
+      // Arithmetic on customer-supplied confidences and outcomes. Not the
+      // provider's mode: no model judgment entered this figure, which is why
+      // it must not be filed under whatever provider ran alongside it.
+      executionMode: "deterministic",
       score: calibration.score,
       confidence: null,
       rationale:
@@ -295,6 +324,7 @@ export async function runClinicalOutputEvaluation(
     inputs.push({
       dimension: "calibration",
       measurable: false,
+      executionMode: null,
       notMeasurableReason:
         calibrationApplicable.reason ??
         `Only ${labelled.length} outputs carried both a confidence and an outcome label; three are needed.`,
@@ -375,6 +405,40 @@ export async function runClinicalOutputEvaluation(
   });
 
   return {
+    /* The legacy single-agent path. It is the one case where a per-agent
+       cost IS a measurement rather than an attribution: this agent had the
+       provider call to itself, so cost_basis is 'measured' and the tokens
+       that measured it are the call's own. */
+    executionMode: modelExecutionMode,
+    agentExecutions: [
+      {
+        agentId: "clinical-output",
+        agentVersion: AGENT_VERSION,
+        executionMode: modelExecutionMode,
+        provider: completion.provider,
+        model: completion.model,
+        modelVersion: completion.modelVersion,
+        inputTokens: modelExecutionMode === "real_provider" ? billedUsage.inputTokens : null,
+        outputTokens: modelExecutionMode === "real_provider" ? billedUsage.outputTokens : null,
+        cachedTokens: null,
+        costBasis: (modelExecutionMode !== "real_provider"
+          ? "not-applicable"
+          : cost === null || billedUsage.inputTokens === null || billedUsage.outputTokens === null
+            ? "unknown"
+            : "measured") as "measured" | "attributed-share" | "not-applicable" | "unknown",
+        attributionMethod: null,
+        attributedShare: null,
+        pricingVersion:
+          modelExecutionMode === "real_provider"
+            ? `model_profiles:${completion.provider}/${completion.model}`
+            : null,
+        costMillicents: modelExecutionMode === "real_provider" ? cost : null,
+        durationMs: null,
+        retries: Math.max(0, (completion.attempts ?? 1) - 1),
+        outcome: "ok" as const,
+        skippedReason: null,
+      },
+    ],
     dimensionScores,
     overall,
     findings,

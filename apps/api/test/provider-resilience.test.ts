@@ -65,6 +65,7 @@ function scripted(steps: (CompletionResponse | (() => never))[]) {
   const state = { calls: 0 };
   const p: CompletionProvider = {
     name: "mock",
+    billing: "simulated" as const,
     model: "fixture",
     async complete() {
       const step = steps[Math.min(state.calls, steps.length - 1)];
@@ -320,6 +321,7 @@ describe("R1 — the retry loop", () => {
     let calls = 0;
     const hangs: CompletionProvider = {
       name: "mock", model: "fixture",
+      billing: "simulated" as const,
       async complete(_req, signal) {
         calls += 1;
         if (calls >= 3) return ok();

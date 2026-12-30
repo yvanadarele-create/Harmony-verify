@@ -9,4 +9,11 @@ Disallow: /expert/
 Disallow: /admin
 Disallow: /api/
 
+# A credential's verification page carries the holder's name. The bare lookup
+# page stays indexable — it is how someone finds the checker — but a page for
+# one person's credential is not something to put in a search index.
+Disallow: /credential/
+Disallow: /fr/credential/
+Disallow: /es/credential/
+
 Sitemap: https://harmonyverify.org/sitemap.xml

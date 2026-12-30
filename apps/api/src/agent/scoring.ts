@@ -201,6 +201,21 @@ export interface DimensionScoreInput {
   score: number | null;
   confidence: number | null;
   rationale: string;
+  /**
+   * How this particular score was produced, or null if nothing produced it.
+   *
+   * Belongs on the score rather than only on the result because one run mixes
+   * the three. A mock run of the full rubric stores six numbers a mock
+   * invented and calibration's figure, which is arithmetic on customer-
+   * supplied confidences and outcomes and reproducible by hand. Both sat in
+   * the same column with measurable = true and nothing told them apart.
+   *
+   * The result-level mode cannot carry this: it describes the run, and for a
+   * mixed run it is correctly the most contaminated mode present, which
+   * understates the honest number as much as a bare score overstated the
+   * invented ones.
+   */
+  executionMode: "mock" | "deterministic" | "real_provider" | null;
 }
 
 export interface DimensionScore extends DimensionScoreInput {
@@ -360,6 +375,9 @@ export function buildDimensionScores(
         score: null,
         confidence: null,
         rationale: "Not evaluated.",
+        // Nothing produced it, so there is no mode to report. Naming one here
+        // would say a mock or a rule declined, when in fact neither ran.
+        executionMode: null,
         weight: c.weight,
         label: c.label,
         method: c.method,

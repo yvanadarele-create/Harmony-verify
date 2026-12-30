@@ -120,7 +120,24 @@ export function modelJudgmentAgent(spec: JudgmentSpec): Agent {
           [spec.responseKey]: {
             type: "object",
             additionalProperties: false,
-            required: ["score", "confidence", "rationale", "findings"],
+            /*
+             * Every property, not only the ones we cannot do without.
+             *
+             * This list used to omit `unverifiable_claims` and
+             * `missing_information`, which was true of what we need and
+             * invalid as a strict JSON Schema: a vendor asked to enforce the
+             * schema rejects the whole document —
+             *
+             *   `required` is required to be supplied and to be an array
+             *   including every key in properties
+             *
+             * — and every evaluation fails, not just those two fields. Asking
+             * for them always costs nothing: an agent with nothing to say
+             * returns an empty array, which is what it meant anyway. Our own
+             * parser still treats them as optional, so a reply that omits
+             * them is read, not refused.
+             */
+            required: ["score", "confidence", "rationale", "unverifiable_claims", "missing_information", "findings"],
             properties: {
               score: { type: "number", minimum: 0, maximum: 100 },
               confidence: { type: "number", minimum: 0, maximum: 1 },

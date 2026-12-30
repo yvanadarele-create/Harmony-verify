@@ -21,6 +21,14 @@ export interface Principal {
   permissions: ReadonlySet<string>;
   sessionId: string | null;
   apiKeyId: string | null;
+  /**
+   * Agent ids this caller may run, or null for every agent.
+   *
+   * Only an API key ever carries one. A signed-in person is not scoped: the
+   * scope exists so a key handed to one integration cannot quietly run — and
+   * be billed for — the other nine agents.
+   */
+  agentScope: readonly string[] | null;
 }
 
 export const can = (p: Principal, permission: string): boolean => p.permissions.has(permission);

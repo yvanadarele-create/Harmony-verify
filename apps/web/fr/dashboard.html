@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="m7moxTM7wLgXMcrGesAe1I2GB8P-8WBYwZYY35fkDfY">
+<title>Activité — Harmony Verify</title>
+<meta name="description" content="Ce que la plateforme a réellement mesuré : évaluations, couverture de la grille, coût par agent, et la liste explicite de ce que les chiffres ne peuvent pas dire.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="alternate" hreflang="en" href="https://harmonyverify.org/dashboard">
+<link rel="alternate" hreflang="fr" href="https://harmonyverify.org/fr/dashboard">
+<link rel="alternate" hreflang="es" href="https://harmonyverify.org/es/dashboard">
+<link rel="alternate" hreflang="x-default" href="https://harmonyverify.org/dashboard">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Harmony Verify">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Activité — Harmony Verify">
+<meta property="og:description" content="Ce que la plateforme a mesuré, ce qu’elle n’a pas mesuré, et comment chaque chiffre a été obtenu.">
+<meta property="og:url" content="https://harmonyverify.org/fr/dashboard">
+<meta property="og:image" content="https://harmonyverify.org/assets/img/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="icon" href="../assets/img/icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="../assets/img/icon-96.png" type="image/png" sizes="96x96">
+<link rel="icon" href="../assets/img/icon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+<link rel="manifest" href="../site.webmanifest">
+<meta name="theme-color" content="#0A1325">
+
+<link rel="preload" href="../assets/fonts/inter-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/css/main.css">
+<link rel="stylesheet" href="../assets/css/product.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://harmonyverify.org/fr/" },
+    { "@type": "ListItem", "position": 2, "name": "Activité", "item": "https://harmonyverify.org/fr/dashboard" }
+  ]
+}
+</script>
+<script src="../assets/js/strings.js"></script>
+<script src="../assets/js/lang.js"></script>
+</head>
+<body class="app">
+<a class="skip-link" href="#main">Aller au contenu</a>
+
+<div class="hv-app">
+  <div class="hv-side">
+    <a class="hv-brand" href="index.html" title="Retour au site"><img src="../assets/img/mark.svg" width="28" height="28" alt="">
+      <span>Harmony <b>Verify</b></span></a>
+    <button class="hv-menu-btn" type="button" aria-expanded="false" aria-controls="hv-nav">Menu</button>
+    <nav id="hv-nav" aria-label="Votre compte">
+      <ul>
+        <li data-signed-only><a href="workspace.html" data-view="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Accueil</a></li>
+        <li data-signed-only><a href="workspace.html" data-view="workspace"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nouvelle vérification</a></li>
+        <li data-signed-only><a href="workspace.html" data-view="evaluations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Résultats</a></li>
+      </ul>
+      <p class="hv-nav-head" data-signed-only>Configuration</p>
+      <ul>
+        <li><a href="workspace.html" data-view="agents">Ce que nous vérifions</a></li>
+        <li data-signed-only><a href="workspace.html" data-view="api">Connecter votre système</a></li>
+        <li data-signed-only><a href="workspace.html" data-view="provider">Clé du modèle d’IA</a></li>
+        <li data-signed-only><a href="workspace.html" data-view="usage">Consommation</a></li>
+        <li data-signed-only><a href="dashboard.html" aria-current="page">Activité</a></li>
+        <li data-signed-only><a href="workspace.html" data-view="settings">Paramètres</a></li>
+      </ul>
+      <p class="hv-nav-head">Aussi chez nous</p>
+      <ul>
+        <li><a href="adam.html">Adam, pour les photos et enregistrements</a></li>
+      </ul>
+    </nav>
+    <!-- Live connection state. Written only from a real /health/ready
+         response, so it never shows "connected" on hope. -->
+    <p class="hv-conn" id="conn" aria-live="polite">Connexion…</p>
+  </div>
+  <div class="hv-canvas">
+    <main id="main" tabindex="-1">
+      <header class="hv-head">
+        <div>
+          <h1>Activité</h1>
+          <p>Ce qui a été mesuré pour votre organisation ces 30 derniers jours, et ce qui ne l’a pas été.</p>
+        </div>
+      </header>
+      <div id="dash" class="dash"></div>
+    </main>
+    <p class="legal-strip">
+      Harmony Verify n'exerce pas la médecine et ne fournit aucun avis médical.
+      <a href="trust.html">Confiance</a> <a href="privacy.html">Confidentialité</a> <a href="terms.html">Conditions</a>
+      <button class="footer-link" type="button" data-consent-open>Préférences de cookies</button>
+    </p>
+  </div>
+</div>
+
+<div data-assistant hidden></div>
+<script src="../assets/js/consent.js"></script>
+<script src="../assets/js/api.js"></script>
+<script src="../assets/js/app-shell.js"></script>
+<script src="../assets/js/dashboard-app.js" defer></script>
+<script src="../assets/js/main.js" defer></script>
+<script src="../assets/js/calendly.js" defer></script>
+</body>
+</html>
