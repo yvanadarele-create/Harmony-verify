@@ -194,24 +194,21 @@
           <a class="btn btn--ghost" href="workspace.html">Check an AI answer</a>
         </div>
       </div>
-      <div class="rings" data-rings="hero" role="img"
-           aria-label="Seven metal rings turning into line around a page of text, one for each thing Harmony Verify checks">
-        <canvas></canvas>
-        <svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="36" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="46" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="56" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="66" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="76" stroke="#D4AF37" stroke-width="7"/><circle cx="100" cy="100" r="86" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="96" stroke="#45658A" stroke-width="7"/><rect x="84" y="80" width="32" height="40" rx="2" fill="#fff"/></svg>
+      <div class="exam open-spot" data-exam="hero" aria-hidden="true">
+        <img class="exam-still" src="assets/img/examination.webp" alt="" width="640" height="760">
       </div>
     </div>
   </section>
 
   <!-- The problem -->
   <section class="section" id="problem">
-    <div class="wrap problem">
+    <div class="wrap beside">
       <div>
         <h2>A wrong answer reads just like a right one.</h2>
         <p class="lead">
           Medical AI is fluent and confident, even when it is mistaken. Nothing on the page tells
           the reader which answers to doubt.
         </p>
-      </div>
       <div class="answer">
         <dl>
           <dt>The patient</dt>
@@ -231,12 +228,35 @@
         </details>
         <p class="answer-note">An example we wrote for this page. It is not a real case.</p>
       </div>
+      </div>
+      <div class="exam" data-exam="problem" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <!-- The brand film. In the browser it plays inside the instrument's frame;
+       without WebGL2 the same element plays here as an ordinary video. -->
+  <section class="film" id="film">
+    <div class="wrap film-in">
+      <div>
+        <h2>One AI answer at the centre. Independent checks closing in around it.</h2>
+        <div class="film-foot">
+          <button class="btn btn--ghost btn--sm" type="button" data-film-btn><span data-film-label>Play</span></button>
+          <p id="film-caption">A stylised animation, not a recording of the product.</p>
+        </div>
+      </div>
+      <div class="film-stage" data-film>
+        <div class="exam film-spot" data-exam="film" aria-hidden="true"></div>
+        <video poster="assets/img/verified-core-poster.jpg" preload="none" muted playsinline
+               width="864" height="496" aria-describedby="film-caption" data-film-video>
+          <source src="assets/video/verified-core.mp4" type="video/mp4">
+        </video>
+      </div>
     </div>
   </section>
 
   <!-- What it does -->
   <section class="section section--mid" id="checks">
-    <div class="wrap checks">
+    <div class="wrap beside">
       <div>
         <h2>We ask seven questions of every answer.</h2>
         <div class="check-list" data-checks>
@@ -270,16 +290,14 @@
             </details>
         </div>
       </div>
-      <div class="rings" data-rings="checks" aria-hidden="true">
-        <canvas></canvas>
-        <svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="36" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="46" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="56" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="66" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="76" stroke="#D4AF37" stroke-width="7"/><circle cx="100" cy="100" r="86" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="96" stroke="#8FA3BC" stroke-width="7"/><rect x="84" y="80" width="32" height="40" rx="2" fill="#fff"/></svg>
-      </div>
+      <div class="exam" data-exam="checks" aria-hidden="true"></div>
     </div>
   </section>
 
   <!-- How it works -->
   <section class="section" id="how">
-    <div class="wrap">
+    <div class="wrap beside">
+      <div>
       <div class="section-head">
         <h2>How a check works</h2>
       </div>
@@ -298,12 +316,15 @@
         </li>
       </ol>
       <p class="after-path"><a href="platform.html">See how it works in detail</a></p>
+      </div>
+      <div class="exam" data-exam="how" aria-hidden="true"></div>
     </div>
   </section>
 
   <!-- What you receive -->
   <section class="section section--mid" id="report">
-    <div class="wrap receive">
+    <div class="wrap beside">
+      <div>
       <div>
         <h2>A report you can hand to someone.</h2>
         <p class="lead">
@@ -324,12 +345,17 @@
           <div><dt>What to do next</dt><dd>Recommended actions, most urgent first.</dd></div>
         </dl>
       </div>
+      </div>
+      <div class="exam" data-exam="report">
+        <p class="exam-note">The seal has seven parts, one for each question. Here one is left open: something was found, and the report says what.</p>
+      </div>
     </div>
   </section>
 
   <!-- Trust -->
   <section class="section" id="trust">
-    <div class="wrap">
+    <div class="wrap beside">
+      <div>
       <div class="section-head">
         <h2>You should be able to check us, too.</h2>
       </div>
@@ -352,6 +378,8 @@
         </div>
       </div>
       <p class="after-path"><a href="trust.html">Read more on trust and security</a></p>
+      </div>
+      <div class="exam" data-exam="trust" aria-hidden="true"></div>
     </div>
   </section>
 
@@ -371,7 +399,8 @@
 
   <!-- Also here -->
   <section class="section section--mid" id="newsletter">
-    <div class="wrap more">
+    <div class="wrap beside">
+      <div class="more">
       <div>
         <h2>Is that photo or recording real?</h2>
         <p>Adam checks images, audio, video and claims, and tells you what the evidence supports.</p>
@@ -403,17 +432,44 @@
         <div class="form-status" data-form-status role="status" aria-live="polite" hidden></div>
         <p class="form-note">Unsubscribe in one click. See the <a href="privacy.html">privacy notice</a>.</p>
       </form>
+      </div>
+      <div class="exam" data-exam="more" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <!-- Where this is going. An aim, worded as one: nobody has endorsed it yet. -->
+  <section class="vision" id="vision" data-exam-track>
+    <div class="vision-in" data-exam-stage>
+      <div class="exam vision-spot" data-exam="vision" aria-hidden="true"></div>
+      <ul class="vision-fields">
+        <li data-exam-name>Healthcare</li>
+        <li data-exam-name>Aviation</li>
+        <li data-exam-name>Infrastructure</li>
+        <li data-exam-name>Finance</li>
+      </ul>
+      <div class="wrap vision-text">
+        <h2>Our vision is to set the international standard for AI safety.</h2>
+        <p>
+          A lab result comes with its limits. Every AI answer should too: what was checked, what
+          was found, and what nobody could confirm. We are starting with healthcare. Aviation,
+          infrastructure and finance cannot afford to get it wrong either.
+        </p>
+      </div>
+      <p class="vision-name" translate="no"><span>Harmony</span> <span>Verify</span></p>
     </div>
   </section>
 
   <!-- One thing to do -->
-  <section class="cta">
-    <div class="wrap">
+  <section class="cta" id="demo">
+    <div class="wrap beside">
+      <div>
       <h2>See it check your own AI.</h2>
       <p>Bring a few real outputs, with patient details removed. We will go through the results with you.</p>
       <div class="btn-row">
         <a class="btn btn--gold" href="contact.html" data-book-demo>Book a demo</a>
       </div>
+      </div>
+      <div class="exam" data-exam="cta" aria-hidden="true"></div>
     </div>
   </section>
 
@@ -486,7 +542,9 @@
 <script src="assets/js/consent.js"></script>
 <script src="assets/js/main.js" defer></script>
 <script src="assets/js/calendly.js" defer></script>
-<script src="assets/js/rings.js" defer></script>
+<script src="assets/js/film.js" defer></script>
+<script src="assets/js/subjects.js" defer></script>
+<script src="assets/js/instrument.js" defer></script>
 <script src="assets/js/testimonials.js" defer></script>
 <script src="assets/js/knowledge.js" defer></script>
 <script src="assets/js/assistant.js" defer></script>

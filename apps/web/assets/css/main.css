@@ -517,7 +517,9 @@ p {
   align-items: center;
   gap: 24px;
   padding-inline: max(var(--gutter), calc((100vw - 1200px) / 2 + var(--gutter)));
-  background: var(--navy-deep);
+  /* Not quite opaque on purpose: some Chromium builds stop drawing part of a
+     canvas that lies under a fully opaque fixed layer. */
+  background: rgba(10, 19, 37, 0.985);
   border-bottom: 1px solid transparent;
   transition: border-color 0.2s var(--ease);
 }
