@@ -30,6 +30,13 @@
   var inputPanes = document.querySelectorAll("[data-input]");
   if (!API || !cats) return;
 
+  /* The panel fills a laptop screen, so without this the answer lands below
+     the fold and pressing "Check it" looks as if it did nothing. */
+  function showOut() {
+    var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    out.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  }
+
   var picked = "image";
 
   /** The typed statement, trimmed. Empty string when there is nothing to check. */
@@ -212,6 +219,7 @@
     if (!claim) return;
     go.disabled = true;
     out.innerHTML = '<p class="hv-eyebrow">Fetching the source\u2026</p>';
+    showOut();
     API.adam.checkStatement(claim, urlBox ? urlBox.value.trim() : "").then(function (d) {
       go.disabled = false;
       renderStatement(d.statement, d.verification);
@@ -226,7 +234,8 @@
     if (picked === "statement") return runStatement();
     if (!chosenFile) return;
     go.disabled = true;
-    out.innerHTML = '<p class="hv-eyebrow">Reading the file…</p>';
+    out.innerHTML = '<p class="hv-eyebrow">Checking the file…</p>';
+    showOut();
 
     API.adam.verify(chosenFile, chosenFile.name).then(function (d) {
       go.disabled = false;
@@ -293,6 +302,17 @@
     "insufficient-evidence": "Insufficient evidence",
   };
 
+  /* "Probably not AI" is deliberately not green: it is an estimate, and it
+     says nothing about editing or context. */
+  var ANSWER_BAND = {
+    "ai-generated": "fail",
+    "partly-ai-generated": "fail",
+    "likely-ai": "fail",
+    "unclear": "warn",
+    "probably-not-ai": "none",
+    "cannot-tell": "none",
+  };
+
   var CONF_WORD = { high: "High", moderate: "Moderate", low: "Low", none: "None" };
 
   /**
@@ -311,6 +331,8 @@
   function render(v) {
     var sigs = v.signals || [];
     var conf = v.confidence || null;
+    var ans = v.answer || null;
+    var examined = sigs.some(function (sig) { return String(sig.code).indexOf("pixels.") === 0; });
 
     // Most informative first: a conclusive marker outranks a weak one, and a
     // finding pointing toward generation outranks one pointing away.
@@ -324,20 +346,26 @@
     out.innerHTML =
       '<div class="adam-result hv-enter">' +
 
-        '<span class="hv-status hv-status--' + (BAND[v.outcome] || "none") + '">' +
-          esc(HEADLINE[v.outcome] || v.outcome) + "</span>" +
+        /* An image gets a plain answer first, because "is it AI?" is what was
+           asked. The outcome chip stays for everything without one. */
+        (ans
+          ? '<p class="hv-eyebrow" style="margin:0">Is it AI?</p>' +
+            '<h3 class="adam-answer adam-answer--' + (ANSWER_BAND[ans.key] || "none") + '">' + esc(ans.headline) + "</h3>" +
+            '<p style="margin:.4rem 0 0">' + esc(ans.because) + "</p>" +
+            (ans.reliability
+              ? '<p style="margin:.35rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">' + esc(ans.reliability) + "</p>"
+              : "")
+          : '<span class="hv-status hv-status--' + (BAND[v.outcome] || "none") + '">' +
+            esc(HEADLINE[v.outcome] || v.outcome) + "</span>") +
 
-        /* Immediately under the verdict, not below the fold, and not folded
-           into a details element. This is the sentence that stops the result
-           being misread, so it has to be the next thing the eye reaches. */
-        (v.outcome === "no-indicators-found"
+        /* Directly under the answer, because this is the sentence that stops
+           "nothing found" being read as "genuine". */
+        (v.outcome === "no-indicators-found" && !examined
           ? '<div class="hv-note hv-note--fail" style="margin-top:.75rem">' +
-              "<strong>This does not mean the content is genuine.</strong> Adam reads what a file " +
-              "declares about itself. It found no such declaration here, which is the normal " +
-              "result for anything that has been screenshotted, re-saved, or posted to a " +
-              "platform \u2014 all of them strip that information out. Generated content that " +
-              "has been through any of those will look exactly like this. No pixel-level model " +
-              "runs yet, so Adam cannot tell the two apart." +
+              "<strong>This does not mean the content is genuine.</strong> Adam could only read what " +
+              "the file says about itself, and it says nothing. That is normal for anything " +
+              "screenshotted, re-saved or posted online." +
+              (v.kind === "image" ? " The picture itself was not examined." : "") +
             "</div>"
           : "") +
 
@@ -346,8 +374,7 @@
               "<strong>Confidence: " + esc(CONF_WORD[conf.level] || conf.level) + "</strong> " +
               '<span style="color:var(--hv-ink-2)">' + esc(conf.basis) + "</span></p>" +
             '<p style="margin:.35rem 0 0;font-size:.875rem;color:var(--hv-ink-2)">' +
-              "Confidence is how much weight this verdict carries. It is not an accuracy rate: " +
-              "this detector has no measured accuracy, so none is quoted.</p>"
+              "Confidence is how much weight this answer carries. It is not an accuracy rate.</p>"
           : "") +
 
         '<p style="margin:.8rem 0 0;font-size:.9375rem;line-height:1.55">' + esc(v.summary) + "</p>" +

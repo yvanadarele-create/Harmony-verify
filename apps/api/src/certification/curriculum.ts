@@ -411,8 +411,12 @@ const MODULE_2_BODY = `
 
 An image file is not pixels with a name on it. It is a container: a sequence
 of labelled records, only some of which are the picture. The rest describe
-where the picture came from, and that is where every useful origin signal
-lives.
+where the picture came from, and that is where every origin signal in this
+module lives.
+
+Adam can also examine the picture itself, with a model trained to spot images
+made by AI. That is an estimate, sometimes wrong, and it is reported separately
+from anything the file declares. This module is about what the file declares.
 
 Adam opens three image containers, identified by their leading bytes rather
 than by the extension someone typed:
@@ -1445,7 +1449,7 @@ The paragraph at the top is assembled by the detector from fixed sentences
 chosen by the outcome. No language model writes it, which is why it says the
 same careful thing every time rather than something fresh and slightly worse.
 
-For a clean result it reads, in part:
+For a clean result where only the file's records were read, it reads, in part:
 
 > This is not a clean bill of health: the checks read what the file declares
 > about itself, and a file that has been re-encoded or screenshotted declares
@@ -1544,8 +1548,10 @@ overstates what was done.
 from module 1. They travel with every result so they cannot be separated from
 it.
 
-\`detectorVersion\` identifies the checks that produced the result; today
-\`adam.provenance@1.0.0\`. It matters for two reasons:
+\`detectorVersion\` identifies the checks that produced the result:
+\`adam.provenance@1.0.0\` when only the file's records were read, and a version
+beginning \`adam.image@\` when the picture itself was examined too. It matters
+for two reasons:
 
 - **Reproducibility.** The same file, under the same version, produces the
   same result. Nothing is sampled and nothing is random, so a disagreement is

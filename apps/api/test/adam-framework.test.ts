@@ -283,9 +283,9 @@ describe("human review is triggered by named conditions, not by a general cautio
 /* ============================================================= coverage == */
 
 describe("the catalogue is honest about how much is built", () => {
-  test("image reports the two implemented criteria and their weight", () => {
+  test("image reports the three implemented criteria and their weight", () => {
     const c = coverageOf(frameworkFor("image"));
-    assert.equal(c.implemented, 2);
+    assert.equal(c.implemented, 3);
     assert.ok(c.implementedWeight > 0 && c.implementedWeight < 1);
   });
 

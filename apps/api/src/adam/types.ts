@@ -100,3 +100,6 @@ export class UnsupportedContent extends Error {
 }
 
 export const DETECTOR_VERSION = "adam.provenance@1.0.0";
+
+/** An image whose picture was examined too. Names the model that examined it. */
+export const imageDetectorVersion = (modelId: string): string => `adam.image@2.0.0+${modelId}`;

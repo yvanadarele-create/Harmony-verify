@@ -9,14 +9,14 @@ import type { Framework } from "./types.ts";
  * no provenance at all, and a framework that reads that absence as suspicion
  * would flag almost everything and be useless.
  *
- * Three of these criteria are built today, against the container parsers and
- * the provenance detector in ../parse and ../detectors. The rest are
+ * Four of these criteria are built, wholly or in part, against the parsers and
+ * detectors in ../parse and ../detectors. The rest are
  * declared with `status: "not-built"` so the catalogue the API serves is
  * honest about its own coverage.
  */
 export const IMAGE_FRAMEWORK: Framework = {
   key: "image",
-  version: 1,
+  version: 2,
   title: "Image verification",
   scope:
     "Examines what an image declares about its own origin, whether its container is internally consistent, " +
@@ -52,10 +52,9 @@ export const IMAGE_FRAMEWORK: Framework = {
         concern: "An editor is named, which means edited — ordinary, and not the same as generated.",
         failed: "A generator declares the image as machine-produced.",
       },
-      weight: 0.3,
+      weight: 0.25,
       weightRationale:
-        "The largest share because it is the only criterion here currently backed by a working method, and " +
-        "because a declared marker is stronger evidence than any inference available at this maturity.",
+        "Shares the largest weight, because a declared marker is stronger evidence than any inference.",
       inconclusiveWhen: ["The file carries no metadata segments at all, which is the common case."],
       canVeto: true,
       status: "implemented",
@@ -80,7 +79,7 @@ export const IMAGE_FRAMEWORK: Framework = {
         concern: "The container parses but ends early or carries unexpected structure.",
         failed: "The bytes are not a readable image of a supported format.",
       },
-      weight: 0.15,
+      weight: 0.1,
       weightRationale: "Moderate: it qualifies the reliability of every other check without being evidence itself.",
       inconclusiveWhen: ["The format is one of the three supported but uses an extension this parser does not walk."],
       canVeto: false,
@@ -119,7 +118,7 @@ export const IMAGE_FRAMEWORK: Framework = {
       definition:
         "Pixel-level analysis for recompression boundaries, cloned regions, inconsistent noise and splicing artefacts.",
       whyItMatters: "Catches the alteration of a genuine photograph, which provenance records cannot see.",
-      evidenceRequired: "Decoded pixel data, which the current pipeline never produces.",
+      evidenceRequired: "Decoded pixel data and a method that looks for edits, which is not built.",
       method: "signal-analysis",
       contributesTo: "authenticity",
       limitations: [
@@ -145,8 +144,8 @@ export const IMAGE_FRAMEWORK: Framework = {
       label: "Signs that a model generated the pixels",
       definition: "Model-based assessment of whether the image was produced by a generative system.",
       whyItMatters: "The only method that works on an image whose metadata has been stripped, which is most of them.",
-      evidenceRequired: "Decoded pixel data and a configured detection provider.",
-      method: "signal-analysis",
+      evidenceRequired: "A picture that decodes, at least 128 pixels on its shorter side, and the image model installed.",
+      method: "model-judgment",
       contributesTo: "synthetic-origin",
       limitations: [
         "Published detector accuracy degrades sharply on compressed, cropped and re-shared images.",
@@ -157,12 +156,13 @@ export const IMAGE_FRAMEWORK: Framework = {
         concern: "Indicators consistent with generation.",
         failed: "Strong indicators, which still require corroboration before a conclusion.",
       },
-      weight: 0.15,
-      weightRationale: "Matched to manipulation indicators: both are pixel-level methods of similar strength and both are unbuilt.",
-      inconclusiveWhen: ["No detection provider is configured, which is the current state."],
+      weight: 0.25,
+      weightRationale:
+        "Equal to the declared origin. It is weaker evidence but works on the many images that declare nothing.",
+      inconclusiveWhen: ["The picture could not be decoded, is too small, or the image model is not installed."],
       canVeto: false,
-      status: "not-built",
-      implementedBy: null,
+      status: "implemented",
+      implementedBy: "src/adam/detectors/pixels.ts",
     },
     {
       key: "earlier-appearances",

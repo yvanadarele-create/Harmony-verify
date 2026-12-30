@@ -19,6 +19,7 @@ import { auditFromPrincipal } from "../../db/repositories.ts";
 import { detectFormat, readDimensions } from "../../adam/parse/containers.ts";
 import { mediaToolsAvailable } from "../../adam/parse/media.ts";
 import {
+  IMAGE_NOTE_WITH_MODEL,
   MODALITY_STATUS,
   confidenceFor,
   verifyAudio,
@@ -27,6 +28,8 @@ import {
   verifyVideo,
 } from "../../adam/verify.ts";
 import { DETECTOR_VERSION, type ContentKind } from "../../adam/types.ts";
+import { imageAnswer } from "../../adam/answer.ts";
+import { createPixelDetector, type PixelReading } from "../../adam/detectors/pixels.ts";
 import { FRAMEWORKS, coverageOf } from "../../adam/framework/index.ts";
 import { assessImage } from "../../adam/framework/from-image.ts";
 import {
@@ -100,6 +103,22 @@ function kindOf(contentType: string): ContentKind | null {
 }
 
 export function registerAdamRoutes(router: Router, deps: Deps): void {
+  const pixels = deps.pixels ?? createPixelDetector();
+
+  /**
+   * The picture check must not take the file check down with it. A model that
+   * throws leaves the metadata result standing and says the picture was not
+   * examined.
+   */
+  const examine = async (bytes: Buffer, verification: string): Promise<PixelReading> => {
+    try {
+      return await pixels.read(bytes);
+    } catch (err) {
+      deps.log.error("adam: image model failed", { verification, err });
+      return { ran: false, reason: "The image model failed on our side, so the picture itself was not examined." };
+    }
+  };
+
   /**
    * What Adam can and cannot do, and what it costs.
    *
@@ -139,7 +158,7 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
      * against a local binary, and a cache would keep claiming a capability
      * through the deploy that removed it.
      */
-    const mediaTools = await mediaToolsAvailable();
+    const [mediaTools, imageModel] = await Promise.all([mediaToolsAvailable(), pixels.available()]);
     const needsMediaTools = new Set(["video", "audio"]);
 
     // The prices come from the catalogue — the same rows a checkout is priced
@@ -160,6 +179,7 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
     sendData(ctx.res, 200, {
       detectorVersion: DETECTOR_VERSION,
       mediaToolsAvailable: mediaTools,
+      imageModelAvailable: imageModel,
       modalities: Object.entries(MODALITY_STATUS).map(([kind, status]) => ({
         kind,
         supported: status.supported && (!needsMediaTools.has(kind) || mediaTools),
@@ -167,7 +187,7 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
           status.supported && needsMediaTools.has(kind) && !mediaTools
             ? "The code for this is built, but this server has no ffprobe or ffmpeg, so no check " +
               "would run. This is an operational fault on our side, not a limit of the method."
-            : status.note,
+            : kind === "image" && imageModel ? IMAGE_NOTE_WITH_MODEL : status.note,
         acceptedMediaTypes: status.acceptedMediaTypes,
         // What it costs, and whether it can be bought. Three facts that are
         // not the same: `supported` is whether THIS MACHINE can run the check,
@@ -266,7 +286,9 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
         "Adam does not identify who created content.",
         "Adam does not judge whether what content depicts is true.",
         "Adam does not produce evidentiary proof for a court.",
-        "No pixel-level model runs. Every image signal is read from what the file declares about itself.",
+        imageModel
+          ? "The image model estimates whether AI made a picture. It is sometimes wrong, and it does not look for ordinary editing."
+          : "No pixel-level model runs. Every image signal is read from what the file declares about itself.",
       ],
     });
   });
@@ -451,7 +473,7 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
       result =
         kind === "video" ? await verifyVideo(bytes, extensionFor(declaredType))
         : kind === "audio" ? await verifyAudio(bytes, extensionFor(declaredType))
-        : verifyImage(bytes);
+        : verifyImage(bytes, format === null ? null : await examine(bytes, created.row.id));
     } catch (err) {
       const reason = `The detector could not process this file: ${String((err as Error).message ?? "unknown")}`;
       await deps.db.withOrg(p.organizationId, (tx) => failVerification(tx, created.row.id, reason));
@@ -705,6 +727,10 @@ function shape(row: VerificationRow, signals: readonly SignalRow[] | null) {
     // Null in the list view, where signals are not loaded: a confidence
     // computed from signals nobody fetched would be a guess.
     confidence: confidenceOf(row, signals),
+    // The plain answer to "is it AI?", derived from the same signals. Images
+    // only, and null where the file could not be opened or is not loaded.
+    answer:
+      row.kind === "image" && signals !== null && signals.length > 0 ? imageAnswer(signals) : null,
     summary: row.summary,
     signals,
     signalCount: signals === null ? null : signals.length,

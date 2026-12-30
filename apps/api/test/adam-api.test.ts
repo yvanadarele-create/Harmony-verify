@@ -1,5 +1,8 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import sharp from "sharp";
+import { BRIGHTNESS } from "./brightness-model.ts";
+import { createPixelDetector, type PixelDetector } from "../src/adam/detectors/pixels.ts";
 import { createServer, type Server } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
@@ -29,6 +32,9 @@ const DATABASE_URL = process.env["DATABASE_URL"];
 announceSkip("Adam API against PostgreSQL");
 const describeDb = DATABASE_URL ? describe : describe.skip;
 
+const noModel = createPixelDetector({ directory: "/nonexistent" });
+let pixels: PixelDetector = noModel;
+
 describeDb("Adam API against PostgreSQL", () => {
   let db: Db;
   let owner: Db;
@@ -48,6 +54,8 @@ describeDb("Adam API against PostgreSQL", () => {
       config,
       log: silentLogger,
       limiter: createRateLimiter({ max: 10_000, windowMs: 60_000 }),
+      // Stated, not left to whether the real model happens to be downloaded.
+      pixels: { available: () => pixels.available(), read: (b) => pixels.read(b) },
     });
     server = createServer((req, res) => void handler(req, res));
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -171,6 +179,47 @@ describeDb("Adam API against PostgreSQL", () => {
   });
 
   /* --- the working path ------------------------------------------------ */
+
+  describe("when the image model is installed", () => {
+    before(() => {
+      pixels = createPixelDetector(BRIGHTNESS);
+    });
+    after(() => { pixels = noModel; });
+
+    const bright = () =>
+      sharp({ create: { width: 800, height: 600, channels: 3, background: "#fafafa" } }).jpeg().toBuffer();
+
+    test("a picture with no metadata gets a plain answer, and the same one when reopened", async () => {
+      const { cookie } = await register();
+      const res = await upload(cookie, await bright(), { type: "image/jpeg" });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      const v = res.body.data.verification;
+      assert.equal(v.answer.headline, "Likely AI-generated");
+      assert.match(v.detectorVersion, /^adam\.image@/);
+      const again = await get(`/v1/adam/verifications/${v.id}`, cookie);
+      assert.deepEqual(again.body.data.verification.answer, v.answer);
+    });
+
+    test("capabilities say the picture itself is examined", async () => {
+      const { cookie } = await register();
+      const { data } = (await get("/v1/adam/capabilities", cookie)).body;
+      assert.equal(data.imageModelAvailable, true);
+      assert.doesNotMatch(data.limits.join(" "), /No pixel-level model runs/);
+    });
+
+    test("a model that fails leaves the file's own evidence standing", async () => {
+      const working = pixels;
+      pixels = { available: async () => true, read: async () => { throw new Error("out of memory"); } };
+      try {
+        const { cookie } = await register();
+        const res = await upload(cookie, GENERATED, { filename: "poster.png" });
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+        assert.equal(res.body.data.verification.answer.key, "ai-generated");
+      } finally {
+        pixels = working;
+      }
+    });
+  });
 
   describe("verifying an image", () => {
     test("a declared generation marker is stored as conclusive evidence", async () => {

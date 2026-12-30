@@ -3,6 +3,7 @@ import type { Db } from "../db/pool.ts";
 import type { Logger } from "../lib/log.ts";
 import type { PaystackClient } from "../billing/paystack.ts";
 import type { RateLimiter } from "./rate-limit.ts";
+import type { PixelDetector } from "../adam/detectors/pixels.ts";
 
 export interface Deps {
   db: Db;
@@ -24,6 +25,8 @@ export interface Deps {
    * instead of pretending.
    */
   payments?: PaystackClient | null;
+  /** Adam's image model. Built from the installed model file when not supplied. */
+  pixels?: PixelDetector;
 }
 
 export const nowOf = (d: Deps): Date => (d.now ? d.now() : new Date());

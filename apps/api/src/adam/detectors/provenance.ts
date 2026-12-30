@@ -112,6 +112,8 @@ function matchRecipe(records: readonly TextRecord[]): { recipe: Recipe; record: 
   return null;
 }
 
+export const PIXEL_CHECK = "Pixel-level generation analysis";
+
 export interface ProvenanceReading {
   readonly signals: readonly Signal[];
   readonly notChecked: readonly NotChecked[];
@@ -259,10 +261,11 @@ export function readProvenance(buf: Buffer): ProvenanceReading {
   }
 
   /* --- What this detector cannot see ------------------------------------- */
+  // Removed by verifyImage when the picture was examined as well.
   notChecked.push({
-    check: "Pixel-level generation analysis",
+    check: PIXEL_CHECK,
     reason:
-      "Adam does not yet run a model over the image itself. Content that carries no provenance or " +
+      "The picture itself was not examined. Content that carries no provenance or " +
       "generator metadata — including anything re-encoded, screenshotted or deliberately stripped — " +
       "cannot be assessed by the checks above.",
   });

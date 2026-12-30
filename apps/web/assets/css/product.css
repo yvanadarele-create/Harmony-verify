@@ -496,6 +496,11 @@ form.hv-stack { max-width: 30rem; }
 .adam-tool h2 { margin: 0 0 0.25rem; font: 600 1.375rem/1.3 var(--font-sans); letter-spacing: -0.01em; }
 #adam-out:not(:empty) { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--hv-line-light); }
 .adam-result ul:not(.hv-rows) { line-height: 1.6; }
+#adam-out { scroll-margin-top: 6rem; }
+/* .adam-tool because `.hv-panel h3` would otherwise win. */
+.adam-tool .adam-answer { margin: 0.2rem 0 0; font-size: 1.75rem; line-height: 1.2; }
+.adam-tool .adam-answer--fail { color: var(--hv-fail); }
+.adam-tool .adam-answer--warn { color: var(--hv-warn); }
 .adam-chat { padding-top: 1.25rem; border-top: 1px solid var(--hv-line-light); }
 .hv-dl + .hv-sub { margin-top: 1rem; }
 .adam-tool .hv-row { flex-wrap: nowrap; align-items: flex-start; }

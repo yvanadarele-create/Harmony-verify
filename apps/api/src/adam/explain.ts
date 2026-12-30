@@ -38,6 +38,7 @@
  */
 
 import type { ContentKind, Outcome } from "./types.ts";
+import type { Answer } from "./answer.ts";
 
 /** One finding, as stored. */
 export interface ExplainSignal {
@@ -58,6 +59,8 @@ export interface ExplainInput {
   readonly kind: ContentKind;
   readonly outcome: Outcome | null;
   readonly statementVerdict: string | null;
+  /** The plain answer the reader was shown, for an image. */
+  readonly answer?: Answer | null;
   readonly signals: readonly ExplainSignal[];
   readonly question: string;
   readonly history: readonly ExplainTurn[];
@@ -110,12 +113,16 @@ export const ADAM_SYSTEM_PROMPT = [
   "- What the findings say, in plain language, in your own words.",
   "- Where each finding was read from, when the reader asks.",
   "- What was not checked, and why that matters for how much the result is worth.",
+  "- When an ANSWER SHOWN is given below, that answer, in the same strength: \"likely\"",
+  "  stays likely and \"probably not\" stays probably not. If asked whether it is AI,",
+  "  start with it, then say what it rests on. Its stated error rate may be repeated.",
   "- That you do not know something. This is a good answer and you should use it.",
   "",
   "WHAT YOU MUST NEVER SAY",
   "- Never state that content is real, fake, authentic, genuine, doctored, or",
   "  AI-generated as a fact about the world. Adam reports what was observed in a",
   "  file, which is a different claim. Say what was found, not what the content is.",
+  "  The one exception is an ANSWER SHOWN of \"AI-generated\", which the file declares.",
   "- Never treat the absence of findings as evidence of authenticity. Social",
   "  platforms strip metadata from almost everything they serve, so a clean result",
   "  is usually a result about the copy, not about the content.",
@@ -123,6 +130,8 @@ export const ADAM_SYSTEM_PROMPT = [
   "  does not do this and no finding will ever support it.",
   "- Never give a percentage, probability, confidence score, or a rating out of",
   "  anything. Not even an approximate one, and not even if the reader asks twice.",
+  "  Do not quote the image model's score. The only figure you may repeat is the",
+  "  error rate inside ANSWER SHOWN, exactly as written.",
   "- Never combine findings into one overall score. Whether something is true,",
   "  whether it is authentic, and whether a machine made it are three separate",
   "  questions, and one number answering all three would be misleading.",
@@ -194,6 +203,11 @@ export function composeExplainPrompt(input: ExplainInput): { system: string; use
   }
   if (input.statementVerdict) {
     parts.push(`STATEMENT ASSESSMENT: ${input.statementVerdict}`);
+  }
+
+  if (input.answer) {
+    const { headline, because, reliability } = input.answer;
+    parts.push(`ANSWER SHOWN: ${headline}. ${because}${reliability ? ` ${reliability}` : ""}`);
   }
 
   parts.push("", "FINDINGS", describeSignals(input.signals));

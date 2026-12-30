@@ -727,8 +727,10 @@ real. No honest service can, and the asymmetry is the whole design:
   picture out of a messaging app removes every marker there was. **There is no
   outcome that means "authentic."**
 
-Adam reads what a file declares about itself. No pixel-level model runs, and
-every result says so in `notChecked`.
+For an image, Adam also examines the picture itself with a model that runs on
+this server. It is an estimate and is sometimes wrong. When it did not run, the
+result says so in `notChecked`, and `GET /v1/adam/capabilities` reports
+`imageModelAvailable: false`.
 
 ### The verification frameworks
 
@@ -811,8 +813,9 @@ curl -X POST https://api.harmonyverify.com/v1/adam/verifications \
 
 ### What each modality actually does
 
-**Images** — provenance and generator metadata read from the file. No
-pixel-level model runs.
+**Images** — the picture is scored by a model trained to spot AI generation, and
+provenance and generator metadata are read from the file. Ordinary editing is
+not looked for.
 
 **Video** — the container and its streams are read with `ffprobe`: a
 generator named in metadata, Content Credentials markers, a missing audio
@@ -891,7 +894,7 @@ better detector later without you uploading the file again.
 
 | `outcome` | What it means |
 | --------- | ------------- |
-| `evidence-of-generation` | Something in the file states or strongly indicates that a machine produced it. |
+| `evidence-of-generation` | Something in the file or the picture states or strongly indicates that a machine produced it. |
 | `possible-indicators` | Something consistent with generation, not conclusive. A reason to look further, not an answer. |
 | `no-indicators-found` | The checks performed found nothing. **Not a finding of authenticity.** |
 | `insufficient-evidence` | Nothing readable to work with, so no conclusion is offered. |
@@ -901,8 +904,14 @@ better detector later without you uploading the file again.
 `away`, `neutral`), a one-sentence `summary`, and a `locator` saying where in
 the file it was read — so you can go and check it yourself.
 
-`notChecked` lists what Adam could not do and why. It always includes the
-pixel-level analysis that no model performed. `limits` says what the result does
+`answer` is the plain answer for an image: a `key` (`ai-generated`,
+`partly-ai-generated`, `likely-ai`, `unclear`, `probably-not-ai`, `cannot-tell`),
+a `headline`, what it is `because` of, and its measured `reliability` where one
+exists. It is derived from `signals`, and it is `null` for other kinds, in lists,
+and for a file that could not be opened.
+
+`notChecked` lists what Adam could not do and why, including examining the
+picture when that did not run. `limits` says what the result does
 not establish. Neither is a footnote; they are part of the answer.
 
 A C2PA manifest is reported as present, with what it claims, and explicitly

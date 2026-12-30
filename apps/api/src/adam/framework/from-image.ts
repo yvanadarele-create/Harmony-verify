@@ -2,14 +2,15 @@ import type { CriterionResult } from "./types.ts";
 import { assess, notAssessable, type Assessment } from "./score.ts";
 import { IMAGE_FRAMEWORK } from "./image.ts";
 import type { Signal, VerificationResult } from "../types.ts";
+import { PIXEL_CHECK } from "../detectors/provenance.ts";
 
 /**
  * The bridge between the working image detector and the image framework.
  *
  * Without this the framework would be a document that describes a product
  * rather than code the product runs. Everything the detector already
- * produces is mapped onto the three criteria that are actually built; the
- * other four return `not-assessable` carrying the real reason, which is
+ * produces is mapped onto the criteria that are actually built; the
+ * others return `not-assessable` carrying the real reason, which is
  * what makes the gap in coverage visible on every result instead of
  * discoverable only by reading the catalogue.
  *
@@ -22,6 +23,9 @@ const SYNTHETIC_CODES = new Set([
   "iptc.trained-algorithmic-media",
   "iptc.composite-synthetic",
   "software.generator",
+  "recipe.stable-diffusion-webui",
+  "recipe.comfyui",
+  "recipe.invokeai",
 ]);
 /**
  * Signals that show provenance metadata was actually PRESENT.
@@ -122,13 +126,29 @@ export function assessImage(result: VerificationResult): Assessment {
     ),
   );
 
-  /* --- the four unbuilt criteria, each carrying its real reason */
+  /* --- synthetic-indicators: the image model, when it ran */
+  const pixel = result.signals.find((s) => s.code.startsWith("pixels."));
+  if (pixel) {
+    results.push({
+      criterion: "synthetic-indicators",
+      verdict:
+        pixel.code === "pixels.synthetic" ? "failed" : pixel.code === "pixels.unclear" ? "concern" : "supported",
+      summary: pixel.summary,
+      evidenceIds: [pixel.code],
+      notAssessableReason: null,
+    });
+  } else {
+    results.push(
+      notAssessable(
+        criterion("synthetic-indicators"),
+        result.notChecked.find((n) => n.check === PIXEL_CHECK)?.reason ?? "The picture itself was not examined.",
+      ),
+    );
+  }
+
+  /* --- the three unbuilt criteria, each carrying its real reason */
   for (const [key, reason] of [
-    ["manipulation-indicators", "No pixel-level analysis runs. The image is never decoded."],
-    [
-      "synthetic-indicators",
-      "No pixel-level detection provider is configured, so generation can only be detected where the file declares it.",
-    ],
+    ["manipulation-indicators", "Nothing looks for edits inside the picture. The image model only judges whether AI generated it."],
     ["earlier-appearances", "No reverse-image index is connected."],
     ["context-match", "No claim or caption was supplied, and no model describes the image."],
   ] as const) {

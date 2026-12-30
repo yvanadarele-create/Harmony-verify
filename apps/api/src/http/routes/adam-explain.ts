@@ -27,6 +27,7 @@ import {
   composeExplainPrompt,
   type ExplainTurn,
 } from "../../adam/explain.ts";
+import { imageAnswer } from "../../adam/answer.ts";
 import { createProviderResolver } from "../../providers/for-organization.ts";
 import { createProvider, ProviderNotConfigured, withResilience } from "../../providers/index.ts";
 import type { CompletionProvider } from "../../providers/types.ts";
@@ -145,6 +146,7 @@ export function registerAdamExplainRoutes(router: Router, deps: Deps): void {
       kind: found.row.kind,
       outcome: found.row.outcome,
       statementVerdict: found.row.statementVerdict ?? null,
+      answer: found.row.kind === "image" && found.signals.length > 0 ? imageAnswer(found.signals) : null,
       signals: found.signals,
       question,
       history,

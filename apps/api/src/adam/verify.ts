@@ -13,7 +13,8 @@
  * read off the signal list rather than taken on trust.
  */
 
-import { readProvenance } from "./detectors/provenance.ts";
+import { PIXEL_CHECK, readProvenance } from "./detectors/provenance.ts";
+import type { PixelReading } from "./detectors/pixels.ts";
 import { readVideo } from "./detectors/video.ts";
 import { readAudio } from "./detectors/audio.ts";
 import { discoverSources } from "./detectors/discover.ts";
@@ -38,6 +39,7 @@ import { audioStats, mediaToolsAvailable, meanVolumeDb, probe, withTempFile } fr
 export const HIGH_BAND_HZ = 10_000;
 import {
   DETECTOR_VERSION,
+  imageDetectorVersion,
   type Confidence,
   type ContentKind,
   type NotChecked,
@@ -100,12 +102,24 @@ export function decide(signals: readonly Signal[]): Outcome {
  */
 export function confidenceFor(
   outcome: Outcome,
-  signals: readonly { readonly direction: Signal["direction"]; readonly strength: SignalStrength }[],
+  signals: readonly {
+    readonly direction: Signal["direction"];
+    readonly strength: SignalStrength;
+    readonly code?: string;
+  }[],
 ): Confidence {
   const toward = signals.filter((s) => s.direction === "toward");
 
   if (outcome === "evidence-of-generation") {
     const conclusive = toward.filter((s) => s.strength === "conclusive").length;
+    if (conclusive === 0 && toward.length === 1 && toward[0]?.code === "pixels.synthetic") {
+      return {
+        level: "moderate",
+        basis:
+          "The picture itself has patterns AI image generators leave. That is an estimate by a " +
+          "trained model, which is sometimes wrong, and nothing in the file confirms it.",
+      };
+    }
     if (conclusive > 0) {
       return {
         level: "high",
@@ -132,6 +146,14 @@ export function confidenceFor(
   }
 
   if (outcome === "no-indicators-found") {
+    if (signals.some((s) => s.code === "pixels.no-synthetic-pattern")) {
+      return {
+        level: "moderate",
+        basis:
+          "The picture itself was examined and did not look AI-generated. Some AI images get past " +
+          "this check, so it is never high.",
+      };
+    }
     return {
       // Never higher than low. The checks read what the file declares about
       // itself, and a re-encoded or screenshotted file declares nothing, so
@@ -178,8 +200,33 @@ function describe(outcome: Outcome, signals: readonly Signal[]): string {
   }
 }
 
-/** Verify an uploaded image. The only modality with a working detector today. */
-export function verifyImage(bytes: Buffer): VerificationResult {
+/** The same outcomes, for an image whose picture was examined as well. */
+function describeExamined(outcome: Outcome, signals: readonly Signal[]): string {
+  if (outcome === "no-indicators-found") {
+    return (
+      "Adam examined the picture and the file's own records, and neither pointed to AI generation. " +
+      "That makes it less likely, not impossible: some AI images get past this check, and it says " +
+      "nothing about whether the picture was edited or what it shows is true."
+    );
+  }
+  if (outcome === "possible-indicators" && signals.some((s) => s.code === "pixels.no-synthetic-pattern")) {
+    return (
+      "The picture itself does not show the patterns AI image generators usually leave, but the file " +
+      "carries a weaker sign, listed below. An image editor's name, for example, is ordinary and is not " +
+      "evidence of AI."
+    );
+  }
+  return describe(outcome, signals);
+}
+
+/**
+ * Verify an uploaded image.
+ *
+ * `pixels` is what the image model said about the decoded picture (see
+ * detectors/pixels.ts). It is passed in rather than run here so that this stays
+ * a pure function of its inputs. Without it, only the file's own records count.
+ */
+export function verifyImage(bytes: Buffer, pixels: PixelReading | null = null): VerificationResult {
   const reading = readProvenance(bytes);
 
   if (!reading.readable) {
@@ -197,16 +244,23 @@ export function verifyImage(bytes: Buffer): VerificationResult {
     };
   }
 
-  const outcome = decide(reading.signals);
+  const examined = pixels !== null && pixels.ran;
+  const signals = examined ? [pixels.signal, ...reading.signals] : reading.signals;
+  const whyNot = pixels !== null && !pixels.ran ? pixels.reason : null;
+  const notChecked = examined
+    ? reading.notChecked.filter((n) => n.check !== PIXEL_CHECK)
+    : reading.notChecked.map((n) => (n.check === PIXEL_CHECK && whyNot !== null ? { ...n, reason: whyNot } : n));
+
+  const outcome = decide(signals);
   return {
     kind: "image",
     outcome,
-    confidence: confidenceFor(outcome, reading.signals),
-    summary: describe(outcome, reading.signals),
-    signals: reading.signals,
-    notChecked: reading.notChecked,
+    confidence: confidenceFor(outcome, signals),
+    summary: examined ? describeExamined(outcome, signals) : describe(outcome, signals),
+    signals,
+    notChecked,
     limits: LIMITS,
-    detectorVersion: DETECTOR_VERSION,
+    detectorVersion: examined ? imageDetectorVersion(pixels.modelId) : DETECTOR_VERSION,
   };
 }
 
@@ -261,7 +315,7 @@ export const MODALITY_STATUS: Readonly<
 > = {
   image: {
     supported: true,
-    note: "Provenance and generator metadata are read from the file. No pixel-level model runs yet.",
+    note: "Provenance and generator metadata are read from the file. No pixel-level model runs on this server.",
     acceptedMediaTypes: ["image/jpeg", "image/png", "image/webp"],
   },
   video: {
@@ -291,6 +345,12 @@ export const MODALITY_STATUS: Readonly<
     acceptedMediaTypes: [],
   },
 };
+
+/** What the image check does on a server where the image model is installed. */
+export const IMAGE_NOTE_WITH_MODEL =
+  "The picture itself is examined by a model trained to spot AI-generated images, and the file's own " +
+  "records are read for provenance and generator traces. The model runs on our server and is sometimes " +
+  "wrong, so the result says how often. It does not look for ordinary editing.";
 
 /* ======================================================= video and audio == */
 
