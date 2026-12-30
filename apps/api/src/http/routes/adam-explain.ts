@@ -152,9 +152,11 @@ export function registerAdamExplainRoutes(router: Router, deps: Deps): void {
       history,
     });
 
+    // 2,000 because a reasoning model spends part of the allowance thinking, and
+    // running out is an error rather than a short answer.
     const controller = new AbortController();
     const reply = await provider.complete(
-      { system, user, schema: EXPLAIN_SCHEMA as never, schemaName: EXPLAIN_SCHEMA_NAME, maxOutputTokens: 1200 },
+      { system, user, schema: EXPLAIN_SCHEMA as never, schemaName: EXPLAIN_SCHEMA_NAME, maxOutputTokens: 2000 },
       controller.signal,
     );
 

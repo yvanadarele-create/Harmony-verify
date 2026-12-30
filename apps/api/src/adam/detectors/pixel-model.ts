@@ -84,8 +84,16 @@ export const PIXEL_MODEL: PixelModel = {
       weight: 0.25,
     },
   ],
-  bias: 0,
-  likelyAt: 0.65,
-  unlikelyBelow: 0.35,
-  measured: null,
+  // Chosen on half of the test pictures; `measured` is the other half. See
+  // docs/adam-image-model.md for the breakdown and how to repeat it.
+  bias: 0.25,
+  likelyAt: 0.7,
+  unlikelyBelow: 0.3,
+  measured: {
+    on: "2026-12-30",
+    realImages: 335,
+    aiImages: 251,
+    falseAlarmRate: 0.052,
+    missRate: 0.058,
+  },
 };

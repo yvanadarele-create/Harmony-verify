@@ -287,7 +287,7 @@ export function registerAdamRoutes(router: Router, deps: Deps): void {
         "Adam does not judge whether what content depicts is true.",
         "Adam does not produce evidentiary proof for a court.",
         imageModel
-          ? "The image model estimates whether AI made a picture. It is sometimes wrong, and it does not look for ordinary editing."
+          ? "The image model estimates whether AI made a picture. It is sometimes wrong, it does not look for ordinary editing, and it was not tested on medical scans."
           : "No pixel-level model runs. Every image signal is read from what the file declares about itself.",
       ],
     });

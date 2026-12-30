@@ -76,7 +76,9 @@ export const EXPLAIN_SCHEMA = {
   additionalProperties: false,
   required: ["reply", "answered"],
   properties: {
-    reply: { type: "string", minLength: 1, maxLength: 4000 },
+    // No length keywords: the provider's strict mode does not document them. The
+    // route refuses an empty reply itself.
+    reply: { type: "string" },
     answered: { type: "boolean" },
   },
 } as const;

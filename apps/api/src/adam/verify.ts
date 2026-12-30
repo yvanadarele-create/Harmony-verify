@@ -85,10 +85,9 @@ export function decide(signals: readonly Signal[]): Outcome {
 /**
  * How much weight the verdict can carry, and why.
  *
- * Deliberately a word and not a percentage. A percentage would imply a
- * measured error rate across a labelled corpus, and no such corpus has been
- * run against this detector — quoting "87% confident" would be inventing the
- * one number a reader would most rely on.
+ * Deliberately a word and not a percentage. The image model's error rates are
+ * known over a test set (see answer.ts), but that is not the chance that this
+ * file is what we say, and "87% confident" would be read as exactly that.
  *
  * It is a function of the signals, so the same file always produces the same
  * confidence, and `basis` says in one sentence what produced it so a reader
@@ -350,7 +349,7 @@ export const MODALITY_STATUS: Readonly<
 export const IMAGE_NOTE_WITH_MODEL =
   "The picture itself is examined by a model trained to spot AI-generated images, and the file's own " +
   "records are read for provenance and generator traces. The model runs on our server and is sometimes " +
-  "wrong, so the result says how often. It does not look for ordinary editing.";
+  "wrong, so the result says how often. It does not look for ordinary editing, and it was not tested on medical scans.";
 
 /* ======================================================= video and audio == */
 
