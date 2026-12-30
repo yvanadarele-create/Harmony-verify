@@ -282,6 +282,8 @@
     "   sum+=thru*s*(1.-f);thru*=f;if(b>1&&f<.2)break;}" +
     "  d=normalize(reflect(d,n));o-=n*1e-4;}" +
     " sum+=thru*mix(vec3(.02,.03,.055),bg*.8,day);" +
+    // a facet that catches a lamp should gleam, not blank out what is behind it
+    " sum/=1.+mix(1.5,.35,day)*max(0.,dot(sum,vec3(.33))-.12);" +
     " vec3 H=normalize(key-V);" +
     " vec3 col=mix(sum,top,fr)+vec3(1.,.97,.9)*pow(max(dot(M,H),0.),400.)*3.;" +
     " col=mix(col,col*.6+mix(vec3(.50,.58,.72),vec3(.22,.30,.42),day)*(.35+.65*top),arris*.62);" +
