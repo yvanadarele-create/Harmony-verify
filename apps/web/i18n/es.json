@@ -483,7 +483,6 @@
   "Harmony Verify evaluates and verifies AI outputs for healthcare. See what is right, what is wrong, how serious it is, and the evidence behind every result.": "Harmony Verify evalúa y verifica las respuestas de la IA en salud. Vea qué es correcto, qué es incorrecto, qué gravedad tiene y las pruebas de cada resultado.",
   "Know when your healthcare AI is wrong": "Sepa cuándo se equivoca su IA sanitaria",
   "Harmony Verify evaluates and verifies AI outputs for healthcare, and shows you the evidence behind every result.": "Harmony Verify evalúa y verifica las respuestas de la IA en salud y le muestra las pruebas de cada resultado.",
-  "Seven metal rings turning into line around a page of text, one for each thing Harmony Verify checks": "Siete anillos de metal que se alinean alrededor de una página de texto, uno por cada punto que Harmony Verify comprueba",
   "Harmony Verify: know when your healthcare AI is wrong": "Harmony Verify: sepa cuándo se equivoca su IA sanitaria",
   "<img src=\"assets/img/mark.svg\" alt=\"Harmony Verify\" width=\"30\" height=\"30\">\n<span class=\"brand-name\">Harmony <b>Verify</b></span>": "<img src=\"assets/img/mark.svg\" alt=\"Harmony Verify\" width=\"30\" height=\"30\">\n<span class=\"brand-name\">Harmony <b>Verify</b></span>",
   "Product": "Producto",
@@ -680,5 +679,7 @@
   "<a href=\"dashboard.html\" aria-current=\"page\">Activity</a>": "<a href=\"dashboard.html\" aria-current=\"page\">Actividad</a>",
   "<a href=\"workspace.html\" data-view=\"settings\">Settings</a>": "<a href=\"workspace.html\" data-view=\"settings\">Ajustes</a>",
   "Activity": "Actividad",
-  "What was measured for your organization in the last 30 days, and what was not.": "Lo que se midió para su organización en los últimos 30 días, y lo que no."
+  "What was measured for your organization in the last 30 days, and what was not.": "Lo que se midió para su organización en los últimos 30 días, y lo que no.",
+  "Our vision is to set the international standard for AI safety.": "Nuestra visión es establecer el estándar internacional de seguridad de la IA.",
+  "A lab result comes with its limits. Every AI answer should too: what was checked, what\n          was found, and what nobody could confirm. We are starting with healthcare, where it\n          matters most.": "Un resultado de laboratorio indica sus límites. Cada respuesta de una IA también debería hacerlo: qué se comprobó, qué se encontró y qué nadie pudo confirmar. Empezamos por la sanidad, donde más importa."
 }

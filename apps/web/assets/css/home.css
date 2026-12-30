@@ -33,45 +33,88 @@
   max-width: 42ch;
 }
 
-/* The object overlaps the text column a little and runs off the right edge, so
-   it reads as something in the room and not a picture in a frame. */
-.rings {
-  position: relative;
-  aspect-ratio: 1;
-}
-
-.open .rings {
-  width: min(124%, 820px);
-  margin: -40px -24% -40px 0;
-}
-
-.rings canvas,
-.rings svg {
+/* The canvas covers the whole opening, behind the words, so the ribbon can come
+   in from outside the frame. The spot only says where it should settle. */
+[data-knot] canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.rings canvas {
   opacity: 0;
+  pointer-events: none;
 }
 
-.rings[data-live] canvas {
+[data-knot][data-live] canvas {
   opacity: 1;
 }
 
-.rings svg {
-  padding: 14%;
+.open-spot {
+  height: min(66svh, 580px);
+  margin-right: -6%;
 }
 
-/* The drawing stands in when scripts or WebGL2 are missing. */
-html:not(.no-js) .rings:not(.no-gl) svg {
-  opacity: 0;
-}
-
-.rings[data-live] svg {
+/* The flat mark stands in when scripts or WebGL2 are missing. */
+.knot-still {
+  position: absolute;
   display: none;
+}
+
+.no-js .knot-still,
+.no-gl .knot-still {
+  display: block;
+}
+
+.open .knot-still {
+  top: 50%;
+  right: 12%;
+  width: min(30vw, 360px);
+  height: auto;
+  transform: translateY(-40%);
+}
+
+#checks {
+  overflow-x: clip;
+}
+
+.knot {
+  position: relative;
+  aspect-ratio: 1.12;
+}
+
+/* Room to turn: the canvas is larger than the box it is laid out by. */
+.knot canvas {
+  inset: -10% -12%;
+  width: 124%;
+  height: 120%;
+}
+
+.knot .knot-still {
+  inset: 12%;
+  width: 76%;
+  height: 76%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .open h1,
+  .open .lede,
+  .open .btn-row {
+    animation: rise 0.9s var(--ease) both;
+  }
+
+  .open .lede {
+    animation-delay: 0.12s;
+  }
+
+  .open .btn-row {
+    animation-delay: 0.22s;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
 }
 
 /* --- The problem ---------------------------------------------------------- */
@@ -170,9 +213,9 @@ html:not(.no-js) .rings:not(.no-gl) svg {
   align-items: center;
 }
 
-.checks .rings {
-  width: 116%;
-  margin: -6% -8%;
+.checks .knot {
+  width: 112%;
+  margin-inline: -6%;
 }
 
 .check-list {
@@ -394,6 +437,77 @@ html:not(.no-js) .rings:not(.no-gl) svg {
   font-weight: 600;
 }
 
+/* --- The vision ------------------------------------------------------------------ */
+
+.vision {
+  position: relative;
+  background: #0A1325;
+  color: #FFFFFF;
+}
+
+.vision-in {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 100svh;
+  overflow: hidden;
+}
+
+.vision-spot {
+  margin: calc(var(--nav-h) + 28px) 24px 0;
+  min-height: 300px;
+}
+
+.vision-text {
+  position: relative;
+  padding-block: 20px clamp(48px, 9vh, 96px);
+  text-align: center;
+}
+
+.vision h2 {
+  margin-inline: auto;
+  max-width: 24ch;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.7rem, 3.3vw, 2.75rem);
+  letter-spacing: 0;
+  line-height: 1.22;
+  color: #FFFFFF;
+}
+
+.vision p {
+  margin: 20px auto 0;
+  max-width: 56ch;
+  font-size: 1.125rem;
+  color: #C3CEDD;
+}
+
+.vision .knot-still {
+  top: 16%;
+  left: 50%;
+  width: min(60vw, 320px);
+  height: auto;
+  transform: translateX(-50%);
+}
+
+/* The section holds still while the camera pulls back from the metal. */
+@media (prefers-reduced-motion: no-preference) {
+  .vision:has([data-on]) {
+    height: 230vh;
+  }
+
+  .vision-in[data-on] {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+  }
+
+  .vision-in[data-on] .vision-text {
+    opacity: var(--shown, 0);
+    transform: translateY(calc((1 - var(--shown, 0)) * 26px));
+  }
+}
+
 /* --- Also here ------------------------------------------------------------------ */
 
 .more {
@@ -451,16 +565,25 @@ html:not(.no-js) .rings:not(.no-gl) svg {
     padding-block: 44px 0;
   }
 
-  .open .rings {
-    width: min(116%, 620px);
-    margin: 12px 0 -4% calc((100% - min(116%, 620px)) / 2);
+  .open-spot {
+    height: min(88vw, 480px);
+    margin: 20px -4% 0;
   }
 
-  .checks .rings {
+  .open .knot-still {
+    top: auto;
+    right: auto;
+    bottom: 40px;
+    left: 50%;
+    width: min(64vw, 320px);
+    transform: translateX(-50%);
+  }
+
+  .checks .knot {
     order: -1;
     width: 100%;
     max-width: 460px;
-    margin: -8% auto;
+    margin: 0 auto;
   }
 
   /* On one column the line runs down the side of the steps instead. */
@@ -480,4 +603,8 @@ html:not(.no-js) .rings:not(.no-gl) svg {
   .report dl > div {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.knot-spot {
+  height: 100%;
 }

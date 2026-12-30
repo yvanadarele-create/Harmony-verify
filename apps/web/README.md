@@ -20,7 +20,7 @@ billing.html            Operator console, administrators only
 assets/css/main.css     Tokens (generated from packages/design-system) and the public pages
 assets/css/home.css     The landing page
 assets/css/product.css  The signed-in screens and Adam's tool
-assets/js/rings.js      The seven rings on the landing page: WebGL2, no library, SVG fallback
+assets/js/knot.js       The logo as a 3D ribbon on the landing page: WebGL2, no library, SVG fallback
 assets/js/api.js        Every call to the API goes through here
 assets/js/app-shell.js  The product's small-screen menu
 ```
@@ -31,7 +31,7 @@ assets/js/app-shell.js  The product's small-screen menu
 - Cinzel for one line a page (the title), Inter for everything else.
 - White and #F4F6FA carry the reading; navy frames it; gold appears once or twice.
 - Result colours always come with words. An unmeasured question is drawn hollow, never as a zero.
-- Motion shows something: the rings align, a result draws in. It all stops for reduced motion.
+- Motion shows something: the ribbon ties itself into the mark and turns gold, a result draws in. It all stops for reduced motion.
 - Nothing on a screen is invented. Examples are labelled as examples.
 
 ## Running locally

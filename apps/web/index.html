@@ -181,7 +181,9 @@
 <main id="main">
 
   <!-- What is this, and is it for me? -->
-  <section class="open">
+  <section class="open" data-knot="hero">
+    <canvas aria-hidden="true"></canvas>
+    <img class="knot-still" src="assets/img/mark.svg" alt="" width="160" height="160">
     <div class="wrap open-in">
       <div class="open-text">
         <h1>Know when your healthcare AI is wrong.</h1>
@@ -194,11 +196,7 @@
           <a class="btn btn--ghost" href="workspace.html">Check an AI answer</a>
         </div>
       </div>
-      <div class="rings" data-rings="hero" role="img"
-           aria-label="Seven metal rings turning into line around a page of text, one for each thing Harmony Verify checks">
-        <canvas></canvas>
-        <svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="36" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="46" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="56" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="66" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="76" stroke="#D4AF37" stroke-width="7"/><circle cx="100" cy="100" r="86" stroke="#45658A" stroke-width="7"/><circle cx="100" cy="100" r="96" stroke="#45658A" stroke-width="7"/><rect x="84" y="80" width="32" height="40" rx="2" fill="#fff"/></svg>
-      </div>
+      <div class="open-spot" data-knot-spot></div>
     </div>
   </section>
 
@@ -270,9 +268,10 @@
             </details>
         </div>
       </div>
-      <div class="rings" data-rings="checks" aria-hidden="true">
+      <div class="knot" data-knot="checks" aria-hidden="true">
+        <div class="knot-spot" data-knot-spot></div>
         <canvas></canvas>
-        <svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="36" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="46" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="56" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="66" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="76" stroke="#D4AF37" stroke-width="7"/><circle cx="100" cy="100" r="86" stroke="#8FA3BC" stroke-width="7"/><circle cx="100" cy="100" r="96" stroke="#8FA3BC" stroke-width="7"/><rect x="84" y="80" width="32" height="40" rx="2" fill="#fff"/></svg>
+        <img class="knot-still" src="assets/img/mark.svg" alt="" width="160" height="160">
       </div>
     </div>
   </section>
@@ -352,6 +351,23 @@
         </div>
       </div>
       <p class="after-path"><a href="trust.html">Read more on trust and security</a></p>
+    </div>
+  </section>
+
+  <!-- Where this is going. An aim, worded as one: nobody has endorsed it yet. -->
+  <section class="vision" id="vision" data-knot-track>
+    <div class="vision-in" data-knot="vision">
+      <canvas aria-hidden="true"></canvas>
+      <img class="knot-still" src="assets/img/mark.svg" alt="" width="160" height="160">
+      <div class="vision-spot" data-knot-spot></div>
+      <div class="wrap vision-text">
+        <h2>Our vision is to set the international standard for AI safety.</h2>
+        <p>
+          A lab result comes with its limits. Every AI answer should too: what was checked, what
+          was found, and what nobody could confirm. We are starting with healthcare, where it
+          matters most.
+        </p>
+      </div>
     </div>
   </section>
 
@@ -486,7 +502,7 @@
 <script src="assets/js/consent.js"></script>
 <script src="assets/js/main.js" defer></script>
 <script src="assets/js/calendly.js" defer></script>
-<script src="assets/js/rings.js" defer></script>
+<script src="assets/js/knot.js" defer></script>
 <script src="assets/js/testimonials.js" defer></script>
 <script src="assets/js/knowledge.js" defer></script>
 <script src="assets/js/assistant.js" defer></script>
