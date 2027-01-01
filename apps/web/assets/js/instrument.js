@@ -37,11 +37,13 @@
      yaw, tilt, roll: how it stands. size: how much of its place it fills.
      bar: where the gantry is; auto: how far it runs by itself instead.
      read: how much of the reading stays on the image. spread: sheets lifted off.
-     near: how far we lean in on the finding. seal, film, day: how much of each. */
+     near: how far we lean in on the finding. seal, film, day: how much of each.
+     inner: the film of the mark, glowing inside the body. */
   var STATE = {
     hero:    { yaw: -0.42, tilt: 0.10, roll: 0.035, size: 1.00, bar: 0, auto: 1, read: 0.35, spread: 0, near: 0, mark: 0, seal: 0, film: 0, day: 0 },
     problem: { yaw: 0.34, tilt: 0.04, roll: -0.02, size: 0.98, bar: 0, auto: 0, read: 0, spread: 0, near: 1, mark: 1, seal: 0, film: 0, day: 1, park: 1 },
     film:    { yaw: 0, tilt: 0.05, roll: 0, size: 1, bar: 0, auto: 0, read: 0, spread: 0, near: 0, mark: 0, seal: 0, film: 1, day: 0, park: 1 },
+    inner:   { yaw: -0.24, tilt: 0.06, roll: 0.01, size: 1.00, bar: 0, auto: 0, read: 0, spread: 0, near: 0, mark: 0, seal: 0, film: 0, day: 0, park: 1, inner: 1 },
     checks:  { yaw: -0.44, tilt: 0.13, roll: 0.03, size: 0.90, bar: 0, auto: 0, read: 0, spread: 1, near: 0, mark: 0, seal: 0, film: 0, day: 1, park: 1 },
     how:     { yaw: 0.40, tilt: 0.08, roll: -0.02, size: 0.96, bar: 1, auto: 0, read: 1, spread: 0, near: 0, mark: 0.6, seal: 0, film: 0, day: 1 },
     report:  { yaw: -0.30, tilt: 0.05, roll: 0.015, size: 0.94, bar: 0, auto: 0, read: 0.25, spread: 0, near: 0, mark: 1, seal: 1, film: 0, day: 1, park: 1 },
@@ -50,7 +52,7 @@
     vision:  { yaw: 0, tilt: 0.05, roll: 0, size: 1, bar: 0, auto: 1, read: 0.35, spread: 0, near: 0, mark: 0, seal: 0, film: 0, day: 0, many: 1 },
     cta:     { yaw: -0.32, tilt: 0.06, roll: 0.02, size: 0.96, bar: 0, auto: 0, read: 0.2, spread: 0, near: 0, mark: 0.7, seal: 1, film: 0, day: 0, park: 1 }
   };
-  var KEYS = ["yaw", "tilt", "roll", "size", "bar", "auto", "read", "spread", "near", "mark", "seal", "film", "day", "park", "many"];
+  var KEYS = ["yaw", "tilt", "roll", "size", "bar", "auto", "read", "spread", "near", "mark", "seal", "film", "day", "park", "many", "inner"];
 
   /* --- Small maths ---------------------------------------------------------- */
 
@@ -210,7 +212,7 @@
     "float corner(vec2 q,vec2 h,float l){vec2 a=abs(q);return line(max(a.x-h.x,a.y-h.y),.004)*step(h.x-l,a.x)*step(h.y-l,a.y);}";
 
   var FILM = ROOM + READ +
-    "uniform sampler2D reel;uniform vec4 look;uniform vec2 spot;uniform float bar,trail,mark,film,seed,lit,near;" +
+    "uniform sampler2D reel;uniform vec4 look;uniform vec2 spot;uniform float bar,trail,mark,film,seed,lit,near,inner;uniform sampler2D light;uniform vec2 deep;" +
     "float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+seed)*43758.5453);}" +
     "void main(){vec2 q=lp.xy;" +
     // leaning in on the finding
@@ -227,6 +229,12 @@
     " col=mix(col,vec3(.95,.66,.30)*(.55+v),clamp(ink*back*trail,0.,1.)*.85);" +
     " vec2 s=(z-spot);float b=corner(s,vec2(.150,.135),.05);" +
     " col=mix(col,vec3(1.,.74,.36),clamp(b*mark,0.,1.));" +
+    // the second film stands inside the chest. Its ground is navy, so red alone says
+    // where the gold is; the bones in front of it still show through
+    " if(inner>.001){vec2 g=(q-deep)/vec2(1.72,.9675);vec3 m=pow(texture(light,g*.5+.5).rgb,vec3(2.2));" +
+    "  float edge=(1.-smoothstep(.80,1.,abs(g.x)))*(1.-smoothstep(.80,1.,abs(g.y)))*inner;" +
+    "  float k=smoothstep(.035,.20,m.r)*edge;" +
+    "  col=mix(col*(1.-.38*inner),m*vec3(.92,.90,.95)*(1.+.5*v),k*.94)+m*vec3(1.,.9,.75)*edge*(1.-k)*1.3;}" +
     " vec2 fu=q/ext*.5+.5;vec3 mv=pow(texture(reel,vec2(fu.x,fu.y)).rgb,vec3(2.2));col=mix(col,mv*1.05,film);" +
     // the shade of the frame on the glass, then the room in it
     " vec2 e=ext-abs(q);float in_=min(e.x,e.y);col*=mix(.35,1.,smoothstep(0.,.10,in_))*(e.y<.16&&q.y>0.?mix(.72,1.,smoothstep(.0,.16,e.y)):1.);" +
@@ -364,6 +372,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       // The finding, on the glass.
       var f = add(app(extra, [-0.515 * s.fit[3], -0.215 * s.fit[3], 0.06 * s.fit[3]]), s.fit);
+      s.deep = [0.38 * clamp(v[0] / v[2], -0.9, 0.9), 0.05 + 0.38 * clamp(v[1] / v[2], -0.9, 0.9)];
       s.spot = [f[0] - f[2] * clamp(v[0] / v[2], -0.9, 0.9), f[1] - f[2] * clamp(v[1] / v[2], -0.9, 0.9)];
     }
 
@@ -373,12 +382,12 @@
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([4, 8, 18, 255]));
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
       [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k[0], k[1]); });
       gl.activeTexture(gl.TEXTURE0);
       return t;
     }
-    var reel = flat(1), logo = flat(2), video = document.querySelector("[data-film-video]");
+    var reel = flat(1), logo = flat(2), light = flat(3), video = document.querySelector("[data-film-video]"), inner = document.querySelector("[data-film-video=\"inner\"]");
     function put(unit, tex, src) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -397,7 +406,13 @@
       wake();
     };
     im.src = document.querySelector(".nav .brand img").src;
-    var shown = -1;
+    var shown = -1, lit = -1;
+    // The mark is not given away before its film runs, unless nothing will move.
+    if (inner && still.matches) {
+      var last = new Image();
+      last.onload = function () { if (lit < 0) { put(3, light, last); wake(); } };
+      last.src = inner.poster;
+    }
     if (video && video.poster) {
       var poster = new Image();
       poster.onload = function () { if (shown < 0) { put(1, reel, poster); wake(); } };
@@ -478,6 +493,9 @@
       gl.uniform1f(film.u.near, e.near);
       gl.uniform1f(film.u.mark, e.mark);
       gl.uniform1f(film.u.film, e.film);
+      gl.uniform1f(film.u.inner, e.inner || 0);
+      gl.uniform1i(film.u.light, 3);
+      gl.uniform2fv(film.u.deep, s.deep);
       gl.uniform1f(film.u.seed, still.matches ? 0 : Math.floor(sim.clock * 9) % 7);
       piece("face");
 
@@ -617,6 +635,7 @@
         }
       }
       if (video && video.readyState > 1 && video.currentTime !== shown) { shown = video.currentTime; put(1, reel, video); }
+      if (inner && inner.readyState > 1 && inner.currentTime > 0 && inner.currentTime !== lit) { lit = inner.currentTime; put(3, light, inner); }
 
       views.forEach(function (o) { scene(o, w, h, dpr, age, V, quiet); });
       first = false;
@@ -671,7 +690,7 @@
         gl.enable(gl.DEPTH_TEST);
         frame(view, {
           m: m, org: org, sub: name, ext: ext, bar: mix(bar, Math.sin(clock * 0.72 + i * 0.9 * (1 - calm)) * TALL[1] * 0.98, c), lit: lit, trail: trail, near: o.near, mark: i ? 0 : o.mark,
-          film: o.film, spread: o.spread, seal: o.seal, lag: [s[4].v[0] - s[0].v[0] + s[4].v[0] * 0.6, s[4].v[1] - s[0].v[1] + s[4].v[1] * 0.6]
+          film: o.film, inner: i ? 0 : o.inner, spread: o.spread, seal: o.seal, lag: [s[4].v[0] - s[0].v[0] + s[4].v[0] * 0.6, s[4].v[1] - s[0].v[1] + s[4].v[1] * 0.6]
         });
         // Its name, under it.
         if (names[i] && c > 0) {

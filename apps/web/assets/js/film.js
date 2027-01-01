@@ -1,4 +1,4 @@
-/* Harmony Verify — the brand film on the home page.
+/* Harmony Verify — the two films on the home page.
  * instrument.js reads its frames from the same <video>, so this file is all that
  * decides when it plays, with or without WebGL2.
  *
@@ -9,7 +9,7 @@
  *
  * Three things this deliberately does not do:
  *
- *   - Download 1.3 MB that nobody asked for. preload is "none" in the markup and
+ *   - Download megabytes that nobody asked for. preload is "none" in the markup and
  *     is raised to "auto" only when the section is one screen away, so a visitor
  *     who never scrolls past the hero never pays for the video.
  *   - Move when the visitor has asked for stillness. prefers-reduced-motion means
@@ -21,12 +21,11 @@
 (function () {
   "use strict";
 
-  var stage = document.querySelector("[data-film]");
-  if (!stage) return;
-
+  Array.prototype.forEach.call(document.querySelectorAll("[data-film]"), function (stage) {
+  var here = stage.closest("section");
   var video = stage.querySelector("[data-film-video]");
-  var button = document.querySelector("[data-film-btn]");
-  var label = document.querySelector("[data-film-label]");
+  var button = here.querySelector("[data-film-btn]");
+  var label = here.querySelector("[data-film-label]");
   if (!video || !button) return;
 
   var stillPlease = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -110,4 +109,5 @@
     },
     { threshold: 0.35 }
   ).observe(stage);
+  });
 })();
