@@ -37,32 +37,6 @@
   height: min(calc(100svh - var(--nav-h)), 780px);
 }
 
-/* Stops and starts the two films that open the page. */
-.open-btn {
-  position: absolute;
-  bottom: 4px;
-  left: 50%;
-  z-index: 2;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 0.938rem;
-  color: #C3CEDD;
-  cursor: pointer;
-  transform: translateX(-50%);
-}
-
-.open-btn:hover {
-  color: #FFFFFF;
-}
-
-.open-btn[hidden],
-.no-exam .open-btn {
-  display: none;
-}
-
 /* --- The examination --------------------------------------------------------
    One canvas for the whole page. It lies over the sections' grounds and under
    their words, so sections must not make stacking contexts of their own. */
