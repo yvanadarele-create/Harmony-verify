@@ -410,7 +410,7 @@
     // The mark is not given away before its film runs, unless nothing will move.
     if (inner && still.matches) {
       var last = new Image();
-      last.onload = function () { if (lit < 0) { put(3, light, last); wake(); } };
+      last.onload = function () { if (lit < 0) { lit = 0; put(3, light, last); wake(); } };
       last.src = inner.poster;
     }
     if (video && video.poster) {
@@ -555,13 +555,48 @@
     var names = Array.prototype.slice.call(document.querySelectorAll("[data-exam-name]"));
     var pan = 0, prev = 0, slow = 0, count = 0, quality = 1, raf = 0, born = 0, first = true;
 
+    /* The opening: the X-ray, then the first film in the frame, then the second
+       inside the body, where its mark stays. It plays the same two elements as the
+       sections further down, so nothing is fetched twice. */
+    var opening = { at: 0, film: 0, inner: 0 }, control = document.querySelector("[data-open-btn]");
+    function playing() { return opening.at === 1 ? video : inner; }
+    function label() {
+      var v = playing(), t = window.HarmonyText || function (_k, english) { return english; };
+      control.textContent = v.ended ? t("film.replay", "Replay") : v.paused ? t("film.play", "Play") : t("film.pause", "Pause");
+    }
+    function run(n) {
+      opening.at = n;
+      var v = playing(), go = v.play();
+      if (go && go.catch) go.catch(function () { if (control) label(); });
+      if (control) { control.hidden = false; label(); }
+    }
+    if (control && video && inner) {
+      control.addEventListener("click", function () {
+        var v = playing();
+        if (v.ended) { inner.currentTime = 0; video.currentTime = 0; run(1); return; }
+        if (v.paused) { delete v.dataset.held; v.play(); } else { v.dataset.held = ""; v.pause(); }
+      });
+      ["play", "pause", "ended"].forEach(function (n) { [video, inner].forEach(function (v) { v.addEventListener(n, function () { if (opening.at) label(); }); }); });
+    }
+    function open(age, dt, quiet) {
+      if (!video || !inner) return;
+      if (quiet) { opening.film = 0; opening.inner = lit < 0 ? 0 : 1; return; }
+      var net = navigator.connection, here = window.scrollY < window.innerHeight * 0.6;
+      if (!opening.at && here && age > 1.6 && !(net && net.saveData)) { inner.preload = "auto"; run(1); }
+      else if (opening.at === 1 && here && video.ended) run(2);
+      var go = 1 - Math.exp(-dt * 3.2);
+      opening.film = mix(opening.film, opening.at === 1 && video.currentTime > 0 ? 1 : 0, go);
+      opening.inner = mix(opening.inner, opening.at === 2 && inner.currentTime > 0 ? 1 : 0, go);
+    }
+
     /* How one section places the instrument now: middle, scale, and its STATE. */
     function place(el) {
       var b = el.getBoundingClientRect(), note = el.querySelector("p"), vh = window.innerHeight, nav = 72, st = STATE[el.dataset.exam], o = { key: el.dataset.exam };
       KEYS.forEach(function (k) { o[k] = st[k] || 0; });
+      if (o.key === "hero") KEYS.forEach(function (k) { o[k] = mix(mix(o[k], STATE.film[k] || 0, opening.film), STATE.inner[k] || 0, opening.inner); });
       // A caption under it keeps its own room.
       if (note) b = { left: b.left, width: b.width, top: b.top, height: b.height - note.offsetHeight - 16, bottom: b.bottom - note.offsetHeight - 16 };
-      var wide = o.film ? 2 * WIDE[0] + 0.75 : 2 * TALL[0] + 0.90, high = o.film ? 2 * WIDE[1] + 0.52 : 2 * TALL[1] + (inside ? 0.8 : 0.52);
+      var wide = mix(2 * TALL[0] + 0.90, 2 * WIDE[0] + 0.75, o.film), high = mix(2 * TALL[1] + (inside ? 0.8 : 0.52), 2 * WIDE[1] + 0.52, o.film);
       wide += o.spread * (inside ? 0.7 : 0.25);
       var room = Math.min(b.height, vh - nav - 40);
       o.unit = Math.min(b.width / wide, room / high) * o.size;
@@ -599,6 +634,7 @@
       }
 
       inside = narrow.matches || quiet;
+      open(age, dt, quiet);
       var vh = window.innerHeight, all = spots.map(place), views = [];
       if (inside) {
         // One in each section on screen, going by with the page.

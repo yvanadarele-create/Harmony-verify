@@ -43,6 +43,7 @@
   }
 
   function start() {
+    played = true;
     var attempt = video.play();
     if (!attempt || typeof attempt.catch !== "function") return;
     attempt.catch(function () {
@@ -62,8 +63,8 @@
     }
   });
 
+  // The opening of the page may have run it already; here it still gets its turn.
   video.addEventListener("play", function () {
-    played = true;
     setState("playing");
   });
   video.addEventListener("pause", function () {
@@ -91,7 +92,7 @@
         if (!entry.isIntersecting) return;
         video.preload = "auto";
         // A jump straight to the film can start it first; load() would cancel that.
-        if (video.paused) video.load();
+        if (video.paused && video.readyState < 2) video.load();
         self.disconnect();
       });
     },
@@ -103,7 +104,7 @@
   new IntersectionObserver(
     function (entries, self) {
       entries.forEach(function (entry) {
-        if (!entry.isIntersecting || played) return;
+        if (!entry.isIntersecting || played || "held" in video.dataset) return;
         start();
         self.disconnect();
       });
