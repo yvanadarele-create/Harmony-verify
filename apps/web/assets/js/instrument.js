@@ -239,7 +239,7 @@
     // the shade of the frame on the glass, then the room in it
     " vec2 e=ext-abs(q);float in_=min(e.x,e.y);col*=mix(.35,1.,smoothstep(0.,.10,in_))*(e.y<.16&&q.y>0.?mix(.72,1.,smoothstep(.0,.16,e.y)):1.);" +
     " vec3 M=normalize(nn),V=normalize(eye-w);float fr=.035+.6*pow(1.-max(dot(M,V),0.),5.);" +
-    " col+=room(w,reflect(-V,M),.5)*fr*mix(1.,.6,film);" +
+    " col+=room(w,reflect(-V,M),.5)*fr*mix(1.,.6,film)*mix(1.,.18,inner);" +
     " c=vec4(tone(col*1.12),1.);}";
 
   /* One sheet: clear glass, a fine edge, and its own reading in gold. */
