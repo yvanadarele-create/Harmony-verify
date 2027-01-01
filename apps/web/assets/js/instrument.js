@@ -18,13 +18,13 @@
  * the brand film is on, the frame turns on its side and shows the film instead.
  *
  * Plain WebGL2, no library: the security policy allows scripts from this origin
- * only. It draws only when there is something to see. With reduced motion the
- * page keeps its plain layout, and film.js gives the visitor a button to hold
+ * only. It draws only when there is something to see. With reduced motion
+ * it moves all the same, and film.js gives the visitor a button to hold
  * everything still (held()).
  *
  * A browser can take WebGL away: a driver resets, or it blocks 3D for one address.
- * Then turntable() takes over, showing the same instrument from drawings of it at
- * many angles (examination-*.webp), and start() is tried again behind it.
+ * Then turntable() takes over, taking the same one instrument down the same page
+ * from drawings of it at many angles (examination-*.webp), and start() is tried again behind it.
  */
 (function () {
   "use strict";
@@ -32,7 +32,6 @@
   var spots = Array.prototype.slice.call(document.querySelectorAll("[data-exam]"));
   if (!spots.length || !window.HarmonySubjects) return;
 
-  var still = window.matchMedia("(prefers-reduced-motion: reduce)");
   var narrow = window.matchMedia("(max-width: 900px)");
   var root = document.documentElement;
   function held() { return root.classList.contains("motion-off"); }
@@ -302,61 +301,177 @@
     sim.touch = touch;
   }
 
-  /* The same instrument without WebGL: each section has drawings of itself at many
-     angles, and two neighbours are laid one over the other. from and span are the
-     first angle and how far they turn; the gantry is drawn live where it moves. */
+  var track = document.querySelector("[data-exam-track]"), vision = track && track.querySelector("[data-exam-stage]");
+  var names = Array.prototype.slice.call(document.querySelectorAll("[data-exam-name]"));
+  var inside = false, pan = 0;
+
+  /* How one section places the instrument now: middle, scale, and its STATE. */
+  function place(el) {
+    var b = el.getBoundingClientRect(), note = el.querySelector("p"), vh = window.innerHeight, nav = 72, st = STATE[el.dataset.exam], o = { key: el.dataset.exam, part: {} };
+    o.part[o.key] = 1;
+    KEYS.forEach(function (k) { o[k] = st[k] || 0; });
+    // A caption under it keeps its own room.
+    if (note) b = { left: b.left, width: b.width, top: b.top, height: b.height - note.offsetHeight - 16, bottom: b.bottom - note.offsetHeight - 16 };
+    var wide = o.film ? 2 * WIDE[0] + 0.75 : 2 * TALL[0] + 0.90, high = o.film ? 2 * WIDE[1] + 0.52 : 2 * TALL[1] + (inside ? 0.8 : 0.52);
+    wide += o.spread * (inside ? 0.7 : 0.25);
+    var room = Math.min(b.height, vh - nav - 40);
+    o.unit = Math.min(b.width / wide, room / high) * o.size;
+    var half = Math.min(b.height, high * o.unit) / 2;
+    o.x = b.left + b.width / 2;
+    o.y = inside ? b.top + b.height / 2 : clamp((vh + nav) / 2, b.top + half, Math.max(b.top + half, b.bottom - half));
+    o.box = b;
+    o.run = clamp((vh * 0.72 - b.top) / Math.max(1, b.height * 0.9));
+    if (o.bar) o.sweep = mix(1.12, -1.22, inside ? clamp((vh * 0.75 - b.top) / (vh * 0.55)) : o.run);
+    return o;
+  }
+
+  /* Where it stands at this moment: one instrument between two sections, or on a
+     phone one in each. V is how far the last act has run. */
+  function journey(dt, snap) {
+    var i;
+    inside = narrow.matches;
+    var vh = window.innerHeight, all = spots.map(place), views = [];
+    if (inside) {
+      // One in each section on screen, going by with the page.
+      views = all.filter(function (o) { return o.box.bottom > -120 && o.box.top < vh + 120; });
+    } else {
+      // One, on its way between the section behind and the section ahead.
+      var o = all[0];
+      for (i = 1; i < all.length; i++) {
+        var top = spots[i].closest("section").getBoundingClientRect().top, t = soft((vh * 0.92 - top) / (vh * 0.74));
+        if (t <= 0) break;
+        var n = all[i], r = {};
+        KEYS.concat(["x", "y", "unit"]).forEach(function (k) { r[k] = mix(o[k], n[k], t); });
+        r.sweep = n.bar ? n.sweep : o.sweep;
+        r.key = t > 0.5 ? n.key : o.key;
+        r.part = {};
+        for (var k in o.part) r.part[k] = o.part[k] * (1 - t);
+        r.part[n.key] = t;
+        o = r;
+      }
+      // Gone with the last section, not left hanging over the footer.
+      if (o.y > -vh) views = [o];
+    }
+
+    var V = 0;
+    if (track) {
+      var tb = track.getBoundingClientRect();
+      var want = clamp(-tb.top / Math.max(1, tb.height - vh));
+      pan = snap ? want : mix(pan, want, 1 - Math.exp(-dt * 7));
+      V = pan;
+      if (vision) {
+        vision.style.setProperty("--say", (smooth((V - 0.26) / 0.10) * (1 - smooth((V - 0.60) / 0.07))).toFixed(3));
+        vision.style.setProperty("--name", soft((V - 0.68) / 0.16).toFixed(3));
+      }
+    }
+    return { views: views, V: V };
+  }
+
+  function gantryAt(o, ext, age, quiet) {
+    // The gantry: by itself, or by the scroll, or parked at the top.
+    var cycle = (sim.clock * 0.115 + 0.12) % 1, self = quiet ? 0.12 : mix(1.02, -1.02, 0.5 - 0.5 * Math.cos(cycle * Math.PI * 2)) * TALL[1];
+    var rest = ext[1] + 0.09, bar = mix(self, rest, o.park), lit = 1 - o.park * 0.92;
+    if (o.bar > 0.01) { bar = mix(bar, o.sweep * TALL[1], o.bar); lit = Math.max(lit, o.bar); }
+    bar = clamp(bar, -ext[1] - 0.02, ext[1] + 0.09);
+    if (o.key === "hero") lit *= smooth((age - 1.2) / 1.2);
+    return { bar: bar, lit: lit };
+  }
+
+  function lineUp(o, c) {
+    // Four abreast, or two by two where the screen is narrow.
+    var stand = spots.filter(function (e) { return e.dataset.exam === "vision"; })[0].getBoundingClientRect(), two = stand.width < stand.height * 1.9, gap = 3.2;
+    var many = [0, 1, 2, 3].map(function (i) { return two ? [(i % 2 - 0.5) * gap, (0.5 - (i >> 1)) * 3.75 + 0.18, 0] : [(i - 1.5) * gap, 0.2, 0]; });
+    var unit = o.unit;
+    if (c > 0) {
+      unit = mix(o.unit, Math.min(stand.width / (two ? 6.4 : 12.9), stand.height / (two ? 7.5 : 3.9)), c);
+    }
+    return { two: two, many: many, unit: unit };
+  }
+
+  // Its name, under it.
+  function label(i, o, org, m, unit, k, c) {
+    if (!names[i]) return;
+    var p = add(org, app(m, [0, -1.62, 0])), n = DIST / (DIST - p[2]), stage = vision.getBoundingClientRect();
+    names[i].style.transform = "translate(-50%,0) translate(" + (o.x + p[0] * n * unit - stage.left).toFixed(1) + "px," + (o.y - p[1] * n * unit - stage.top).toFixed(1) + "px)";
+    names[i].style.opacity = smooth(k * 3 - 2) * smooth(c * 3 - 2);
+  }
+
+  /* The same journey without WebGL. The one instrument is laid together from drawings
+     of itself at many angles: the two nearest angles and, on its way between sections,
+     what it was and what it becomes. cw is how wide a drawing is, in the instrument's
+     own units; from and span are its first angle and how far it turns. The gantry and
+     the films are drawn live, in the drawing's own perspective. */
   var SHEETS = {
-    turn: { n: 32, cols: 8, w: 560, h: 680, from: -0.86, span: 0.88 },
-    problem: { n: 24, cols: 6, w: 560, h: 680, from: -0.04, span: 0.76 },
-    checks: { n: 24, cols: 6, w: 600, h: 640, from: -0.82, span: 0.76 },
-    seal: { n: 24, cols: 6, w: 560, h: 680, from: -0.70, span: 0.78 },
-    trust: { n: 24, cols: 6, w: 600, h: 640, from: 0.62, span: 0.76 },
-    four: { n: 16, cols: 2, w: 1280, h: 400, from: -0.42, span: 0.84 }
+    turn: { n: 32, cols: 8, w: 560, h: 680, cw: 2.95, from: -0.86, span: 0.88 },
+    day: { n: 48, cols: 8, w: 560, h: 680, cw: 2.95, from: -0.50, span: 1.55 },
+    problem: { n: 24, cols: 6, w: 560, h: 680, cw: 2.95, from: -0.04, span: 0.76 },
+    film: { n: 16, cols: 4, w: 760, h: 494, cw: 4.0, from: -0.42, span: 0.84 },
+    checks: { n: 24, cols: 6, w: 600, h: 640, cw: 3.9, from: -0.82, span: 0.76 },
+    seal: { n: 24, cols: 6, w: 560, h: 680, cw: 2.95, from: -0.70, span: 0.78 },
+    trust: { n: 24, cols: 6, w: 600, h: 640, cw: 3.9, from: 0.62, span: 0.76 },
+    four: { n: 16, cols: 2, w: 1280, h: 400, cw: 12.9, from: -0.42, span: 0.84 }
   };
-  var DRAWN = { hero: "turn", problem: "problem", inner: "turn", checks: "checks", how: "turn", report: "seal", trust: "trust", more: "turn", vision: "four", cta: "seal" };
+  var DRAWN = { hero: "turn", problem: "problem", film: "film", inner: "turn", checks: "checks", how: "day", report: "seal", trust: "trust", more: "day", vision: "four", cta: "seal" };
   var turn = { on: false, raf: 0 };
   function turntable() {
-    root.classList.add("no-exam");
     if (turn.on) return;
     turn.on = true;
-    if (turn.wake) { root.classList.add("exam-turn"); turn.wake(); return; }
+    root.classList.add("no-exam");
+    if (turn.wake) { turn.show(); return; }
     var folder = document.querySelector(".nav .brand img").src.replace(/[^\/]*$/, "");
-    function fetchSheet(t, then) {
-      if (t.im) return;
-      t.im = new Image();
-      t.im.onload = function () { t.ok = true; if (then) then(); turn.wake(); };
-      t.im.src = folder + "examination-" + t.name + ".webp";
-    }
-    var places = spots.filter(function (e) { return DRAWN[e.dataset.exam]; }).map(function (e) {
-      var c = document.createElement("canvas"), key = e.dataset.exam, t = SHEETS[DRAWN[key]];
-      t.name = DRAWN[key];
-      c.className = "exam-turning";
-      c.setAttribute("aria-hidden", "true");
-      e.insertBefore(c, e.firstChild);
-      return { c: c, g: c.getContext("2d"), t: t, key: key, st: STATE[key], film: key === "inner" && document.querySelector('[data-film-video="inner"]') };
-    });
-    var flatFilm = document.querySelector("#film [data-film-video]");
+    var K = 190, S = 840, prev = 0, born = 0, high = 0;
+    var c = document.createElement("canvas"), g = c.getContext("2d"), desk = document.createElement("canvas"), d = desk.getContext("2d");
+    var film = document.querySelector("#film [data-film-video]"), mark = document.querySelector('[data-film-video="inner"]');
+    desk.width = desk.height = S;
+    c.className = "exam-canvas";
+    c.setAttribute("aria-hidden", "true");
+    document.body.insertBefore(c, document.body.firstChild);
 
-    /* The gantry's bar, set where the drawing's own lens would put it. */
-    function gantry(g, t, m, at, lit) {
-      var k = t.w / 2.95;
-      function dot(x, y, z) { var v = app(m, [x, y, z]), n = DIST / (DIST - v[2]); return [t.w / 2 + v[0] * n * k, t.h / 2 - v[1] * n * k, n]; }
+    function sheet(name) {
+      var t = SHEETS[name];
+      if (!t.im) {
+        t.im = new Image();
+        t.im.onload = function () {
+          function ready() { t.ok = true; turn.show(); }
+          // Unpacked away from the page, so arriving does not interrupt the movement.
+          if (t.im.decode) t.im.decode().then(ready, ready); else ready();
+        };
+        t.im.src = folder + "examination-" + name + ".webp";
+      }
+      return t;
+    }
+    // The two angles nearest to yaw, adding up to exactly one drawing.
+    function angles(t, yaw, each) {
+      var f = clamp((yaw - t.from) / t.span) * (t.n - 1), a = Math.min(t.n - 2, Math.floor(f));
+      [[a, 1 - f + a], [a + 1, f - a]].forEach(function (q) { if (q[1] > 0.002) each(q[0] % t.cols * t.w, Math.floor(q[0] / t.cols) * t.h, q[1]); });
+    }
+    function lay(name, yaw, much, sx, sy) {
+      var t = sheet(name), w = t.cw * K * sx, h = t.cw * K * t.h / t.w * sy;
+      d.globalCompositeOperation = "lighter";
+      angles(t, yaw, function (x, y, a) { d.globalAlpha = a * much; d.drawImage(t.im, x, y, t.w, t.h, (S - w) / 2, (S - h) / 2, w, h); });
+      d.globalAlpha = 1;
+      d.globalCompositeOperation = "source-over";
+    }
+
+    /* The gantry, where the drawing's own lens would put it. */
+    function gantry(g, cx, cy, k, m, at, lit, much) {
+      function dot(x, y, z) { var v = app(m, [x, y, z]), n = DIST / (DIST - v[2]); return [cx + v[0] * n * k, cy - v[1] * n * k, n]; }
+      g.save();
+      g.globalAlpha = much;
       if (lit > 0.01) {
-        // Its light on the glass.
-        var q = [[-1, TALL[1]], [1, TALL[1]], [1, -TALL[1]], [-1, -TALL[1]]].map(function (c) { return dot(c[0], c[1], 0.05); }), mid = dot(0, at, 0.05)[1];
+        var mid = dot(0, at, 0.05)[1], reach = 0.47 * k;
         g.save();
         g.beginPath();
-        q.forEach(function (c, i) { g[i ? "lineTo" : "moveTo"](c[0], c[1]); });
+        [[-1, 1], [1, 1], [1, -1], [-1, -1]].forEach(function (e, i) { var q = dot(e[0] * TALL[0], e[1] * TALL[1], 0.05); g[i ? "lineTo" : "moveTo"](q[0], q[1]); });
         g.clip();
         g.globalCompositeOperation = "screen";
-        var l = g.createLinearGradient(0, mid - 90, 0, mid + 90);
-        l.addColorStop(0, "rgba(120,160,210,0)"); l.addColorStop(0.44, "rgba(150,185,230," + 0.20 * lit + ")"); l.addColorStop(0.5, "rgba(255,214,150," + 0.55 * lit + ")"); l.addColorStop(0.56, "rgba(150,185,230," + 0.20 * lit + ")"); l.addColorStop(1, "rgba(120,160,210,0)");
+        var l = g.createLinearGradient(0, mid - reach, 0, mid + reach);
+        [[0, "120,160,210", 0], [0.44, "150,185,230", 0.2], [0.5, "255,214,150", 0.55], [0.56, "150,185,230", 0.2], [1, "120,160,210", 0]].forEach(function (e) { l.addColorStop(e[0], "rgba(" + e[1] + "," + e[2] * lit + ")"); });
         g.fillStyle = l;
-        g.fillRect(0, mid - 90, t.w, 180);
+        g.fillRect(cx - 2 * k, mid - reach, 4 * k, 2 * reach);
         g.restore();
       }
-      var a = dot(-TALL[0] - 0.28, at, 0.245), b = dot(TALL[0] + 0.28, at, 0.245), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.sqrt(dx * dx + dy * dy);
-      g.save();
+      var a = dot(-TALL[0] - 0.28, at, 0.245), b = dot(TALL[0] + 0.28, at, 0.245), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
       g.transform(dx / len, dy / len, -dy / len, dx / len, a[0], a[1]);
       [0, len].forEach(function (x, i) {
         var z = (i ? b : a)[2] * k, steel = g.createLinearGradient(x - 0.055 * z, 0, x + 0.055 * z, 0);
@@ -371,61 +486,129 @@
       g.restore();
     }
 
+    // The second film with its ground faded out towards the edges.
+    var pane = null;
+    function glow() {
+      var p;
+      if (!pane) { pane = document.createElement("canvas"); pane.width = pane.height = 512; }
+      p = pane.getContext("2d");
+      p.globalCompositeOperation = "copy";
+      p.drawImage(mark, 200, 60, 880, 600, 0, 0, 512, 512);
+      p.globalCompositeOperation = "destination-in";
+      var l = p.createRadialGradient(256, 256, 150, 256, 256, 254);
+      l.addColorStop(0, "#000"); l.addColorStop(1, "rgba(0,0,0,0)");
+      p.fillStyle = l;
+      p.fillRect(0, 0, 512, 512);
+      return pane;
+    }
+
+    // The first film, on the glass of the frame turned on its side.
+    function reel(m, ext, much) {
+      if (!film || film.readyState < 2) return;
+      var n = 48, vw = film.videoWidth, vh = film.videoHeight, X = ext[0] - 0.03, Y = ext[1] - 0.03;
+      var cw = Math.min(vw, vh * X / Y), ch = cw * Y / X, left = (vw - cw) / 2, top = (vh - ch) / 2;
+      function dot(x, y) { var v = app(m, [x, y, 0.03]), p = DIST / (DIST - v[2]); return [S / 2 + v[0] * p * K, S / 2 - v[1] * p * K]; }
+      d.save();
+      d.globalAlpha = much;
+      for (var i = 0; i < n; i++) {
+        var a = mix(-X, X, i / n), p = dot(a, Y), q = dot(a, -Y), x = Math.round(p[0]), w = Math.round(dot(mix(-X, X, (i + 1) / n), Y)[0]) - x;
+        if (w > 0) d.drawImage(film, left + cw * i / n, top, cw / n, ch, x, p[1], w, q[1] - p[1]);
+      }
+      d.restore();
+    }
+
+    function paint(o, age, V, quiet) {
+      var s = sim.s, clock = sim.clock, come = out(age / 1.6), c = o.many * soft(V / 0.34), calm = o.many * soft((V - 0.60) / 0.24), breath = 1 - calm * 0.7;
+      var yaw = o.yaw + s[1].v[0] * 0.34 * mix(1, 0.55, c) + Math.sin(clock * 0.42) * 0.075 * breath;
+      var tilt = s[1].v[1] * 0.24 * mix(1, 0.6, c) + Math.sin(clock * 0.33 + 1) * 0.03 * breath;
+      if (o.key === "hero") { yaw = mix(-0.84, yaw, come); o.y += (1 - come) * 40; }
+      var ext = [mix(TALL[0], WIDE[0], o.film), mix(TALL[1], WIDE[1], o.film)], G = gantryAt(o, ext, age, quiet), L = lineUp(o, c), unit = L.unit;
+      var x = o.x + L.many[0][0] * c * unit, y = o.y - L.many[0][1] * c * unit, line = c > 0 && sheet("four").ok, gone = line ? smooth(c * 2 - 1) : 0;
+
+      if (gone < 1) {
+        d.clearRect(0, 0, S, S);
+        // What it is here, over what it always is underneath.
+        var base = 1, over = [];
+        for (var key in o.part) {
+          var name = DRAWN[key], a = smooth((o.part[key] - 0.55) / 0.45);
+          if (a > 0 && !/^(turn|day|four)$/.test(name) && sheet(name).ok) { over.push([name, a]); base -= a; }
+        }
+        if (base > 0.002) {
+          var day = sheet("day").ok ? smooth((o.day - 0.1) / 0.35) : 0, sx = ext[0] / TALL[0], sy = ext[1] / TALL[1];
+          if (day < 1) lay("turn", yaw, base * (1 - day), sx, sy);
+          if (day > 0) lay("day", yaw, base * day, sx, sy);
+          // The second film, inside the chest: light only, so its dark ground adds nothing.
+          if (mark && mark.readyState > 1 && mark.currentTime > 0 && o.inner > 0.01) {
+            var w = 760 * Math.cos(yaw), lens = pose(clamp(yaw, -0.86, 0.02), 0.10, 0.035);
+            d.save();
+            d.beginPath();
+            [[-1, 1], [1, 1], [1, -1], [-1, -1]].forEach(function (e, i) { var v = app(lens, [e[0] * 0.95 * TALL[0], e[1] * 0.96 * TALL[1], 0.03]), n = DIST / (DIST - v[2]); d[i ? "lineTo" : "moveTo"](S / 2 + v[0] * n * K, S / 2 - v[1] * n * K); });
+            d.clip();
+            d.globalCompositeOperation = "screen";
+            d.globalAlpha = o.inner;
+            d.drawImage(glow(), S / 2 - w * 0.344 + yaw * -50, S / 2 - 234, w * 0.688, 357);
+            d.restore();
+          }
+          gantry(d, S / 2, S / 2, K, pose(clamp(yaw, day > 0.5 ? -0.5 : -0.86, day > 0.5 ? 1.05 : 0.02), 0.10, mix(0.035, 0.02, day)), G.bar, G.lit, base * (1 - o.film));
+        }
+        over.forEach(function (q) {
+          var wide = q[0] === "film";
+          lay(q[0], yaw, q[1], wide ? ext[0] / WIDE[0] : 1, wide ? ext[1] / WIDE[1] : 1);
+          if (wide) reel(pose(clamp(yaw, -0.42, 0.42), 0.05, 0), ext, q[1]);
+        });
+
+        // Leaned towards the cursor: each row a little nearer or further than the last.
+        var size = S / K * unit, end = Math.min(high, Math.round(y + size * 0.53)), sn = Math.sin(tilt) / 5, cs = Math.cos(tilt);
+        g.globalAlpha = (1 - gone) * (o.key === "hero" ? smooth(age / 0.5) : 1);
+        for (var row = Math.max(0, Math.round(y - size * 0.53)); row < end; row += 4) {
+          var u0 = (y - row) / unit, u1 = (y - row - 4) / unit, y0 = u0 / (cs + u0 * sn), y1 = u1 / (cs + u1 * sn), across = size / (1 - (y0 + y1) / 2 * sn);
+          var a0 = S / 2 - y0 * K, a1 = S / 2 - y1 * K;
+          if (a0 >= 0 && a1 <= S) g.drawImage(desk, 0, a0, S, a1 - a0, x - across / 2, row, across, 4);
+        }
+        g.globalAlpha = 1;
+      }
+      if (!line) return;
+      var t = SHEETS.four, px = t.w / t.cw;
+      L.many.forEach(function (q, i) {
+        var k = i ? soft(V / 0.34 * 1.5 - 0.18 * i) * o.many : 1, much = i ? k : gone, home = L.two ? 0 : i - 1.5;
+        var ty = clamp(yaw - home * 0.20 * c * (1 - calm), t.from, t.from + t.span), m = pose(ty, 0.05, 0);
+        var org = i ? [q[0] * mix(2.2, 1, k), q[1] * mix(1.6, 1, k), 0] : [q[0] * c, q[1] * c, 0], z = unit * (i ? mix(0.6, 1, k) : 1);
+        if (much > 0.002) {
+          var X = o.x + org[0] * unit, Y = o.y - org[1] * unit, w = 3.2 * z, h = t.h / px * z;
+          g.globalCompositeOperation = "lighter";
+          angles(t, ty, function (sx, sy, a) { g.globalAlpha = a * much; g.drawImage(t.im, sx + t.w / 2 + ((i - 1.5) * 3.2 - 1.6) * px, sy, 3.2 * px, t.h, X - w / 2, Y - h / 2 + 0.2 * z, w, h); });
+          g.globalCompositeOperation = "source-over";
+          g.globalAlpha = 1;
+          gantry(g, X, Y, z, m, mix(G.bar, Math.sin(clock * 0.72 + i * 0.9 * (1 - calm)) * TALL[1] * 0.98, c), 1, much);
+        }
+        label(i, o, org, m, unit, k, c);
+      });
+    }
+
     function spin(now) {
       turn.raf = 0;
-      if (!turn.on || document.hidden) return;
-      if (!held()) step(now);
-      var s = sim.s, clock = sim.clock, vh = window.innerHeight, sway = Math.sin(clock * 0.5) * 0.085;
-      var tilt = s[1].v[1] * -11 + Math.sin(clock * 0.37 + 1) * 1.6;
-      places.forEach(function (q) {
-        var t = q.t, b = q.c.parentNode.getBoundingClientRect();
-        if (b.top < vh * 2 && b.bottom > -vh) fetchSheet(t);
-        if (b.bottom < 0 || b.top > vh || !t.ok) return;
-        var four = t.name === "four", two = four && b.width < b.height * 1.9, W = two ? t.w / 2 : t.w, H = two ? t.h * 2 : t.h, g = q.g;
-        if (q.c.width !== W || q.c.height !== H) { q.c.width = W; q.c.height = H; }
-        var yaw = clamp((four ? 0 : q.st.yaw) + s[1].v[0] * 0.30 + sway, t.from, t.from + t.span);
-        if (q.key === "how" || q.key === "more") yaw = clamp(-0.36 + s[1].v[0] * 0.30 + sway, t.from, t.from + t.span);
-        var f = (yaw - t.from) / t.span * (t.n - 1), a = Math.min(t.n - 2, Math.floor(f));
-        g.globalAlpha = 1;
-        g.clearRect(0, 0, W, H);
-        [[a, 1], [a + 1, f - a]].forEach(function (k) {
-          var x = k[0] % t.cols * t.w, y = Math.floor(k[0] / t.cols) * t.h;
-          g.globalAlpha = k[1];
-          if (two) { g.drawImage(t.im, x, y, W, t.h, 0, 0, W, t.h); g.drawImage(t.im, x + W, y, W, t.h, 0, t.h, W, t.h); }
-          else g.drawImage(t.im, x, y, t.w, t.h, 0, 0, t.w, t.h);
-        });
-        g.globalAlpha = 1;
-        // The daylight drawings stop where their shadow is still faintly there: fade it out.
-        if (q.st.day && t.name !== "turn") {
-          g.globalCompositeOperation = "destination-out";
-          [[W * 0.94, 0, W, 0], [0, H * 0.93, 0, H], [W * 0.04, 0, 0, 0]].forEach(function (e) {
-            var l = g.createLinearGradient(e[0], e[1], e[2], e[3]);
-            l.addColorStop(0, "rgba(0,0,0,0)"); l.addColorStop(1, "#000");
-            g.fillStyle = l;
-            g.fillRect(0, 0, W, H);
-          });
-          g.globalCompositeOperation = "source-over";
-        }
-        // The second film, inside the chest: light only, so its dark ground adds nothing.
-        if (q.film && q.film.readyState > 1 && q.film.currentTime > 0) {
-          var w = 760 * Math.cos(yaw), h = 428;
-          g.globalCompositeOperation = "screen";
-          g.drawImage(q.film, 200, 60, 880, 600, W / 2 - w * 0.344 + yaw * -50, H * 0.47 - h / 2, w * 0.688, h * 0.833);
-          g.globalCompositeOperation = "source-over";
-        }
-        if (t.name === "turn") {
-          var self = mix(1.02, -1.02, 0.5 - 0.5 * Math.cos(((clock * 0.115 + 0.12) % 1) * Math.PI * 2)) * TALL[1];
-          var bar = q.st.auto ? self : q.st.bar ? mix(1.06, -1.02, clamp((vh * 0.72 - b.top) / Math.max(1, b.height * 0.9))) * TALL[1] : TALL[1] + 0.09;
-          gantry(g, t, pose(yaw, 0.10, 0.035), bar, q.st.auto || q.st.bar ? 1 : 0);
-        }
-        q.c.style.transform = "perspective(1400px) rotateX(" + (four ? tilt * 0.6 : tilt).toFixed(2) + "deg) translateY(" + (Math.sin(clock * 0.6) * 5).toFixed(1) + "px)";
-      });
-      if (flatFilm) flatFilm.style.transform = "perspective(1400px) rotateY(" + ((s[1].v[0] * 0.30 + sway) * 24).toFixed(2) + "deg) rotateX(" + tilt.toFixed(2) + "deg)";
-      if (!held()) turn.wake();
+      if (!turn.on || document.hidden || !SHEETS.turn.ok) return;
+      var quiet = held(), dt = prev ? Math.min(0.05, (now - prev) / 1000) : 0.016, dpr = clamp(window.devicePixelRatio || 1, 1, 1.5);
+      prev = now;
+      if (!born) born = now;
+      if (!quiet) step(now);
+      var wide = c.clientWidth, W = Math.round(wide * dpr), H;
+      high = c.clientHeight; H = Math.round(high * dpr);
+      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, wide, high);
+      spots.forEach(function (e) { var b = e.getBoundingClientRect(); if (b.top < high * 2.5 && b.bottom > -high) sheet(DRAWN[e.dataset.exam]); });
+      var at = journey(dt, quiet);
+      at.views.forEach(function (o) { paint(o, (now - born) / 1000, at.V, quiet); });
+      if (!quiet) turn.wake();
     }
     turn.wake = function () { if (turn.on && !turn.raf) turn.raf = requestAnimationFrame(spin); };
-    SHEETS.turn.name = "turn";
-    fetchSheet(SHEETS.turn, function () { if (turn.on) root.classList.add("exam-turn"); });
+    turn.show = function () {
+      if (turn.on && SHEETS.turn.ok) { c.setAttribute("data-on", ""); root.classList.remove("no-exam"); root.classList.add("exam-on"); }
+      turn.wake();
+    };
+    turn.hide = function () { turn.on = false; c.removeAttribute("data-on"); };
+    sheet("turn");
     ["scroll", "resize", "pageshow", "harmony:motion"].forEach(function (n) { window.addEventListener(n, function () { turn.wake(); }, { passive: true }); });
     document.addEventListener("visibilitychange", function () { turn.wake(); });
   }
@@ -441,7 +624,7 @@
     canvas.className = "exam-canvas";
     canvas.setAttribute("aria-hidden", "true");
     var gl = canvas.getContext("webgl2", { alpha: true, antialias: tries < 3, premultipliedAlpha: true, powerPreference: tries ? "default" : "high-performance" });
-    if (!gl) { turntable(); if (tries) again(); return; }
+    if (!gl) { turntable(); again(); return; }
     if (!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return turntable();
 
     function program(v, f) {
@@ -696,33 +879,12 @@
       });
     });
 
-    var track = document.querySelector("[data-exam-track]"), vision = track && track.querySelector("[data-exam-stage]");
-    var names = Array.prototype.slice.call(document.querySelectorAll("[data-exam-name]"));
-    var pan = 0, prev = 0, slow = 0, count = 0, quality = Math.pow(0.75, tries), raf = 0, born = 0, first = true;
+    var prev = 0, slow = 0, count = 0, quality = Math.pow(0.75, tries), raf = 0, born = 0, first = true;
 
-    /* How one section places the instrument now: middle, scale, and its STATE. */
-    function place(el) {
-      var b = el.getBoundingClientRect(), note = el.querySelector("p"), vh = window.innerHeight, nav = 72, st = STATE[el.dataset.exam], o = { key: el.dataset.exam };
-      KEYS.forEach(function (k) { o[k] = st[k] || 0; });
-      // A caption under it keeps its own room.
-      if (note) b = { left: b.left, width: b.width, top: b.top, height: b.height - note.offsetHeight - 16, bottom: b.bottom - note.offsetHeight - 16 };
-      var wide = o.film ? 2 * WIDE[0] + 0.75 : 2 * TALL[0] + 0.90, high = o.film ? 2 * WIDE[1] + 0.52 : 2 * TALL[1] + (inside ? 0.8 : 0.52);
-      wide += o.spread * (inside ? 0.7 : 0.25);
-      var room = Math.min(b.height, vh - nav - 40);
-      o.unit = Math.min(b.width / wide, room / high) * o.size;
-      var half = Math.min(b.height, high * o.unit) / 2;
-      o.x = b.left + b.width / 2;
-      o.y = inside ? b.top + b.height / 2 : clamp((vh + nav) / 2, b.top + half, Math.max(b.top + half, b.bottom - half));
-      o.box = b;
-      o.run = clamp((vh * 0.72 - b.top) / Math.max(1, b.height * 0.9));
-      if (o.bar) o.sweep = mix(1.12, -1.22, inside ? clamp((vh * 0.75 - b.top) / (vh * 0.55)) : o.run);
-      return o;
-    }
-    var inside = false;
 
     function draw(now) {
       raf = 0;
-      var w = canvas.clientWidth, h = canvas.clientHeight, quiet = held(), plain = still.matches;
+      var w = canvas.clientWidth, h = canvas.clientHeight, quiet = held();
       if (!w || !h || document.hidden) return;
       var dt = prev ? Math.min(0.05, (now - prev) / 1000) : 0.016;
       // If this device cannot keep up, draw fewer pixels rather than fewer frames.
@@ -736,7 +898,7 @@
       }
       prev = now;
       if (!born) born = now;
-      var age = plain ? 99 : (now - born) / 1000;
+      var age = (now - born) / 1000;
       var dpr = clamp((window.devicePixelRatio || 1) * quality, 0.75, w > 900 ? 1.75 : 2), W = Math.round(w * dpr), H = Math.round(h * dpr);
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       if (!quiet) step(now);
@@ -747,48 +909,16 @@
         place7[i] = mix(place7[i], 6 - (i - chosen + 7) % 7, go);
       }
 
-      inside = narrow.matches || plain;
-      var vh = window.innerHeight, all = spots.map(place), views = [];
-      if (inside) {
-        // One in each section on screen, going by with the page.
-        views = all.filter(function (o) { return o.box.bottom > -120 && o.box.top < vh + 120; });
-      } else {
-        // One, on its way between the section behind and the section ahead.
-        var o = all[0];
-        for (i = 1; i < all.length; i++) {
-          var top = spots[i].closest("section").getBoundingClientRect().top, t = soft((vh * 0.92 - top) / (vh * 0.74));
-          if (t <= 0) break;
-          var n = all[i], r = {};
-          KEYS.concat(["x", "y", "unit"]).forEach(function (k) { r[k] = mix(o[k], n[k], t); });
-          r.sweep = n.bar ? n.sweep : o.sweep;
-          r.key = t > 0.5 ? n.key : o.key;
-          r.pass = t;
-          o = r;
-        }
-        // Gone with the last section, not left hanging over the footer.
-        if (o.y > -vh) views = [o];
-      }
-
+      var at = journey(dt, quiet || first), V = at.V;
       gl.viewport(0, 0, W, H);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-      var V = 0;
-      if (track) {
-        var tb = track.getBoundingClientRect();
-        var want = plain ? 0.42 : clamp(-tb.top / Math.max(1, tb.height - vh));
-        pan = plain || first ? want : mix(pan, want, 1 - Math.exp(-dt * 7));
-        V = pan;
-        if (vision) {
-          vision.style.setProperty("--say", plain ? 1 : (smooth((V - 0.26) / 0.10) * (1 - smooth((V - 0.60) / 0.07))).toFixed(3));
-          vision.style.setProperty("--name", plain ? 1 : soft((V - 0.68) / 0.16).toFixed(3));
-        }
-      }
       if (video && video.readyState > 1 && video.currentTime !== shown) { shown = video.currentTime; put(1, reel, video); }
       if (inner && inner.readyState > 1 && inner.currentTime > 0 && inner.currentTime !== lit) { lit = inner.currentTime; put(3, light, inner); }
 
-      views.forEach(function (o) { scene(o, w, h, dpr, age, V, quiet); });
+      at.views.forEach(function (o) { scene(o, w, h, dpr, age, V, quiet); });
       first = false;
-      if (!canvas.hasAttribute("data-on")) { canvas.setAttribute("data-on", ""); turn.on = false; if (video) video.style.transform = ""; root.classList.remove("no-exam", "exam-turn"); root.classList.add("exam-on"); }
+      if (!canvas.hasAttribute("data-on")) { canvas.setAttribute("data-on", ""); if (turn.hide) turn.hide(); root.classList.remove("no-exam"); root.classList.add("exam-on"); }
       if (!quiet) wake();
     }
 
@@ -801,20 +931,9 @@
       if (hero) { yaw = mix(-1.5, yaw, come); o.y += (1 - come) * 40; }
       var ext = [mix(TALL[0], WIDE[0], o.film), mix(TALL[1], WIDE[1], o.film)];
 
-      // The gantry: by itself, or by the scroll, or parked at the top.
-      var cycle = (clock * 0.115 + 0.12) % 1, self = quiet ? 0.12 : mix(1.02, -1.02, 0.5 - 0.5 * Math.cos(cycle * Math.PI * 2)) * TALL[1];
-      var rest = ext[1] + 0.09, bar = mix(self, rest, o.park), lit = 1 - o.park * 0.92, trail = o.read;
-      if (o.bar > 0.01) { bar = mix(bar, o.sweep * TALL[1], o.bar); lit = Math.max(lit, o.bar); }
-      bar = clamp(bar, -ext[1] - 0.02, ext[1] + 0.09);
-      if (hero) lit *= smooth((age - 1.2) / 1.2);
+      var G = gantryAt(o, ext, age, quiet), bar = G.bar, lit = G.lit, trail = o.read;
 
-      // Four abreast, or two by two where the screen is narrow.
-      var stand = spots.filter(function (e) { return e.dataset.exam === "vision"; })[0].getBoundingClientRect(), two = stand.width < stand.height * 1.9, gap = 3.2;
-      var many = [0, 1, 2, 3].map(function (i) { return two ? [(i % 2 - 0.5) * gap, (0.5 - (i >> 1)) * 3.75 + 0.18, 0] : [(i - 1.5) * gap, 0.2, 0]; });
-      var unit = o.unit;
-      if (c > 0) {
-        unit = mix(o.unit, Math.min(stand.width / (two ? 6.4 : 12.9), stand.height / (two ? 7.5 : 3.9)), c);
-      }
+      var L = lineUp(o, c), two = L.two, many = L.many, unit = L.unit;
 
       // The same lens everywhere, aimed at where it stands.
       var sx = 2 * DIST * unit / w, sy = 2 * DIST * unit / h, ox = (o.x - w / 2) * 2 / w, oy = -(o.y - h / 2) * 2 / h;
@@ -841,12 +960,7 @@
           m: m, org: org, sub: name, ext: ext, bar: mix(bar, Math.sin(clock * 0.72 + i * 0.9 * (1 - calm)) * TALL[1] * 0.98, c), lit: lit, trail: trail, near: o.near, mark: i ? 0 : o.mark,
           film: o.film, inner: i ? 0 : o.inner, spread: o.spread, seal: o.seal, lag: [s[4].v[0] - s[0].v[0] + s[4].v[0] * 0.6, s[4].v[1] - s[0].v[1] + s[4].v[1] * 0.6]
         });
-        // Its name, under it.
-        if (names[i] && c > 0) {
-          var p = add(org, app(m, [0, -1.62, 0])), n = DIST / (DIST - p[2]), stage = vision.getBoundingClientRect();
-          names[i].style.transform = "translate(-50%,0) translate(" + (o.x + p[0] * n * unit - stage.left).toFixed(1) + "px," + (o.y - p[1] * n * unit - stage.top).toFixed(1) + "px)";
-          names[i].style.opacity = smooth(k * 3 - 2) * smooth(c * 3 - 2);
-        }
+        if (c > 0) label(i, o, org, m, unit, k, c);
       });
     }
 
@@ -856,7 +970,6 @@
     window.addEventListener("resize", wake);
     document.addEventListener("visibilitychange", function () { prev = 0; wake(); });
     window.addEventListener("harmony:motion", function () { prev = 0; sim.at = performance.now(); wake(); });
-    if (still.addEventListener) still.addEventListener("change", wake);
     window.addEventListener("pageshow", function () { prev = 0; wake(); });
     function drop() {
       canvas.remove();
