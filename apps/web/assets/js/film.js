@@ -90,7 +90,8 @@
       entries.forEach(function (entry) {
         if (!entry.isIntersecting) return;
         video.preload = "auto";
-        video.load();
+        // A jump straight to the film can start it first; load() would cancel that.
+        if (video.paused) video.load();
         self.disconnect();
       });
     },
