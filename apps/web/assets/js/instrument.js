@@ -20,6 +20,10 @@
  * Plain WebGL2, no library: the security policy allows scripts from this origin
  * only. It draws only when there is something to see. With reduced motion it
  * holds one composed pose for each section.
+ *
+ * A browser can take WebGL away: a driver resets, or it blocks 3D for one address.
+ * Then turntable() takes over, showing the same instrument from drawings of it at
+ * 32 angles (examination-turn.webp), and start() is tried again behind it.
  */
 (function () {
   "use strict";
@@ -273,8 +277,12 @@
 
   var sim = { at: 0, clock: 0, to: [0, 0], moved: -1e9, touch: false, s: [2.2, 3.0, 3.8, 4.8, 6.2].map(function (r) { return { r: r, v: [0, 0, 0, 0] }; }) };
   function step(now) {
-    var dt = Math.min(0.05, Math.max(0, (now - sim.at) / 1000));
+    // A slow device shows fewer frames, not slower movement.
+    var left = Math.min(0.3, Math.max(0, (now - sim.at) / 1000));
     sim.at = now;
+    for (; left > 0.0001; left -= 0.02) move(Math.min(left, 0.02), now);
+  }
+  function move(dt, now) {
     sim.clock += dt;
     // A lifted finger points nowhere; a resting mouse still does.
     if (sim.touch && now - sim.moved > 1200) { var f = Math.exp(-dt * 1.2); sim.to[0] *= f; sim.to[1] *= f; }
@@ -292,12 +300,71 @@
     sim.touch = touch;
   }
 
+  /* The same instrument without WebGL: two neighbouring angles, one over the other. */
+  var turn = { on: false, sheet: null, raf: 0 };
+  function turntable() {
+    root.classList.add("no-exam");
+    if (turn.on) return;
+    turn.on = true;
+    if (turn.sheet) { turn.wake(); return; }
+    var COLS = 8, ALL = 32, FW = 560, FH = 680, FROM = -0.86, SPAN = 0.88;
+    var places = spots.filter(function (e) { return !/^(film|vision)$/.test(e.dataset.exam); }).map(function (e) {
+      var c = document.createElement("canvas");
+      c.className = "exam-turning";
+      c.width = FW; c.height = FH;
+      c.setAttribute("aria-hidden", "true");
+      e.insertBefore(c, e.firstChild);
+      return { c: c, g: c.getContext("2d"), film: e.dataset.exam === "inner" && document.querySelector('[data-film-video="inner"]') };
+    });
+    var flatFilm = document.querySelector("#film [data-film-video]");
+    function spin(now) {
+      turn.raf = 0;
+      if (!turn.on || document.hidden) return;
+      if (!still.matches) step(now);
+      var s = sim.s, yaw = clamp(-0.42 + s[1].v[0] * 0.34 + Math.sin(sim.clock * 0.5) * 0.10, FROM, FROM + SPAN), tilt = s[1].v[1] * -11 + Math.sin(sim.clock * 0.37 + 1) * 1.6;
+      var f = (yaw - FROM) / SPAN * (ALL - 1), a = Math.min(ALL - 2, Math.floor(f)), t = f - a;
+      places.forEach(function (q) {
+        var b = q.c.parentNode.getBoundingClientRect();
+        if (b.bottom < 0 || b.top > window.innerHeight) return;
+        q.g.clearRect(0, 0, FW, FH);
+        [[a, 1], [a + 1, t]].forEach(function (k) {
+          q.g.globalAlpha = k[1];
+          q.g.drawImage(turn.sheet, k[0] % COLS * FW, Math.floor(k[0] / COLS) * FH, FW, FH, 0, 0, FW, FH);
+        });
+        q.g.globalAlpha = 1;
+        // The second film, inside the chest: light only, so its dark ground adds nothing.
+        if (q.film && q.film.readyState > 1 && q.film.currentTime > 0) {
+          var w = 760 * Math.cos(yaw), h = 428;
+          q.g.globalCompositeOperation = "screen";
+          q.g.drawImage(q.film, 200, 60, 880, 600, FW / 2 - w * 0.344 + yaw * -50, FH * 0.47 - h / 2, w * 0.688, h * 0.833);
+          q.g.globalCompositeOperation = "source-over";
+        }
+        q.c.style.transform = "perspective(1400px) rotateX(" + tilt.toFixed(2) + "deg) translateY(" + (Math.sin(sim.clock * 0.6) * 5).toFixed(1) + "px)";
+      });
+      if (flatFilm) flatFilm.style.transform = "perspective(1400px) rotateY(" + ((yaw + 0.42) * 24).toFixed(2) + "deg) rotateX(" + tilt.toFixed(2) + "deg)";
+      if (!still.matches) turn.wake();
+    }
+    turn.wake = function () { if (turn.on && !turn.raf) turn.raf = requestAnimationFrame(spin); };
+    var im = new Image();
+    im.onload = function () { turn.sheet = im; root.classList.add("exam-turn"); turn.wake(); };
+    im.src = document.querySelector(".nav .brand img").src.replace(/[^\/]*$/, "examination-turn.webp");
+    ["scroll", "resize", "pageshow"].forEach(function (n) { window.addEventListener(n, function () { turn.wake(); }, { passive: true }); });
+    document.addEventListener("visibilitychange", function () { turn.wake(); });
+  }
+
+  var tries = 0;
+  function again() {
+    if (tries > 4) return;
+    setTimeout(function () { if (document.hidden) { document.addEventListener("visibilitychange", again, { once: true }); return; } start(); }, 1500 * Math.pow(2, tries++));
+  }
+
   function start() {
     var canvas = document.createElement("canvas");
     canvas.className = "exam-canvas";
     canvas.setAttribute("aria-hidden", "true");
-    var gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" });
-    if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return root.classList.add("no-exam");
+    var gl = canvas.getContext("webgl2", { alpha: true, antialias: tries < 3, premultipliedAlpha: true, powerPreference: tries ? "default" : "high-performance" });
+    if (!gl) { turntable(); if (tries) again(); return; }
+    if (!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return turntable();
 
     function program(v, f) {
       var p = gl.createProgram();
@@ -314,7 +381,7 @@
       return { p: p, u: u };
     }
     var metal = program(VERT, METAL), film = program(VERT, FILM), sheet = program(VERT, SHEET), shade = program(VERT, SHADE), thick = program(TVERT, TFRAG);
-    if (!metal || !film || !sheet || !shade || !thick) return root.classList.add("no-exam");
+    if (!metal || !film || !sheet || !shade || !thick) { turntable(); if (gl.isContextLost()) again(); return; }
 
     function mesh(m, sizes) {
       var a = gl.createVertexArray(), off = 0, stride = sizes.reduce(function (x, y) { return x + y; }, 0) * 4;
@@ -553,7 +620,7 @@
 
     var track = document.querySelector("[data-exam-track]"), vision = track && track.querySelector("[data-exam-stage]");
     var names = Array.prototype.slice.call(document.querySelectorAll("[data-exam-name]"));
-    var pan = 0, prev = 0, slow = 0, count = 0, quality = 1, raf = 0, born = 0, first = true;
+    var pan = 0, prev = 0, slow = 0, count = 0, quality = Math.pow(0.75, tries), raf = 0, born = 0, first = true;
 
     /* How one section places the instrument now: middle, scale, and its STATE. */
     function place(el) {
@@ -581,9 +648,13 @@
       if (!w || !h || document.hidden) return;
       var dt = prev ? Math.min(0.05, (now - prev) / 1000) : 0.016;
       // If this device cannot keep up, draw fewer pixels rather than fewer frames.
-      if (prev && !quiet && now - prev < 400) {
+      if (prev && !quiet && now - prev < 2000) {
         slow = mix(slow, (now - prev) / 1000, 0.08);
-        if (++count > 40 && slow > 0.026 && quality > 0.5) { quality *= 0.82; count = 0; }
+        if (++count > (slow > 0.06 ? 10 : 40) && slow > 0.026) {
+          if (quality > 0.5) { quality *= slow > 0.06 ? 0.7 : 0.82; count = 0; }
+          // Under about eight a second even so: the drawn angles are smoother.
+          else if (slow > 0.125 && count > 24) { drop(); return; }
+        }
       }
       prev = now;
       if (!born) born = now;
@@ -639,7 +710,7 @@
 
       views.forEach(function (o) { scene(o, w, h, dpr, age, V, quiet); });
       first = false;
-      if (!canvas.hasAttribute("data-on")) { canvas.setAttribute("data-on", ""); root.classList.add("exam-on"); }
+      if (!canvas.hasAttribute("data-on")) { canvas.setAttribute("data-on", ""); turn.on = false; if (video) video.style.transform = ""; root.classList.remove("no-exam", "exam-turn"); root.classList.add("exam-on"); }
       if (!quiet) wake();
     }
 
@@ -703,18 +774,25 @@
 
     function wake() { if (!raf) raf = requestAnimationFrame(draw); }
 
-    window.addEventListener("pointermove", function (e) { onPoint(e.clientX, e.clientY, e.pointerType !== "mouse"); }, { passive: true });
-    // A finger that scrolls has its pointer taken away; the touch still says where.
-    window.addEventListener("touchmove", function (e) { if (e.touches[0]) onPoint(e.touches[0].clientX, e.touches[0].clientY, true); }, { passive: true });
-    root.addEventListener("pointerleave", function () { sim.to[0] = sim.to[1] = 0; });
     window.addEventListener("scroll", wake, { passive: true });
     window.addEventListener("resize", wake);
     document.addEventListener("visibilitychange", function () { prev = 0; wake(); });
     if (still.addEventListener) still.addEventListener("change", wake);
-    canvas.addEventListener("webglcontextlost", function () { canvas.remove(); root.classList.remove("exam-on"); root.classList.add("no-exam"); wake = function () {}; });
+    window.addEventListener("pageshow", function () { prev = 0; wake(); });
+    function drop() {
+      canvas.remove();
+      root.classList.remove("exam-on");
+      wake = draw = function () {};
+      turntable();
+    }
+    canvas.addEventListener("webglcontextlost", function () { if (canvas.parentNode) { drop(); again(); } });
     subject("chest");
     wake();
   }
 
+  window.addEventListener("pointermove", function (e) { onPoint(e.clientX, e.clientY, e.pointerType !== "mouse"); }, { passive: true });
+  // A finger that scrolls has its pointer taken away; the touch still says where.
+  window.addEventListener("touchmove", function (e) { if (e.touches[0]) onPoint(e.touches[0].clientX, e.touches[0].clientY, true); }, { passive: true });
+  root.addEventListener("pointerleave", function () { sim.to[0] = sim.to[1] = 0; });
   start();
 })();

@@ -98,12 +98,56 @@ main .wrap > .exam,
 
 /* Without WebGL2 the first image stays, and the words take the room. */
 .no-js .exam-still,
-.no-exam .exam-still {
+.no-exam:not(.exam-turn) .exam-still {
   display: block;
 }
 
+/* Without WebGL2, the same instrument from drawings at many angles. */
+.exam-turning {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  will-change: transform;
+}
+
+.exam-turn .exam-turning {
+  display: block;
+}
+
+.exam-turn .exam[data-exam="vision"],
+.exam-turn .film-spot[data-exam="film"] {
+  display: none;
+}
+
+.exam-turn #result .film-stage {
+  height: min(74svh, 640px);
+}
+
+.exam-turn #result .film-stage video {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+  opacity: 0;
+}
+
+.exam-turn #film .film-stage video {
+  box-sizing: border-box;
+  border: 10px solid #3A4862;
+  border-radius: 14px;
+  outline: 2px solid #C9A45C;
+  outline-offset: -11px;
+}
+
+.exam-turn .exam[data-exam="report"] .exam-turning {
+  height: calc(100% - 84px);
+}
+
 .no-js .exam:not(.open-spot, [data-exam="report"]),
-.no-exam .exam:not(.open-spot, [data-exam="report"]) {
+.no-exam:not(.exam-turn) .exam:not(.open-spot, [data-exam="report"]) {
   display: none;
 }
 
@@ -119,7 +163,7 @@ main .wrap > .exam,
 }
 
 .no-js .exam-note,
-.no-exam .exam-note {
+.no-exam:not(.exam-turn) .exam-note {
   display: none;
 }
 
@@ -729,7 +773,8 @@ main .wrap > .exam,
     height: min(70vw, 560px);
   }
 
-  .exam-on #result .film-stage {
+  .exam-on #result .film-stage,
+  .exam-turn #result .film-stage {
     height: min(112vw, 620px);
   }
 
