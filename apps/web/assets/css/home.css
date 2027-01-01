@@ -117,7 +117,6 @@ main .wrap > .exam,
   display: block;
 }
 
-.exam-turn .exam[data-exam="vision"],
 .exam-turn .film-spot[data-exam="film"] {
   display: none;
 }
@@ -140,6 +139,51 @@ main .wrap > .exam,
   border-radius: 14px;
   outline: 2px solid #C9A45C;
   outline-offset: -11px;
+}
+
+.exam-turn .vision-spot {
+  width: min(100% - 48px, 1180px);
+  max-width: none;
+  height: auto;
+  margin: var(--nav-h) auto 0;
+  aspect-ratio: 16 / 5;
+}
+
+.exam-turn .vision-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 0;
+  width: min(100% - 48px, 1180px);
+  margin: 0 auto;
+  padding: 0 0 24px;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .exam-turn .vision-spot {
+    aspect-ratio: 4 / 5;
+  }
+
+  .exam-turn .vision-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Shown only when the system asks for less motion. */
+.motion-btn {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  z-index: 60;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(10, 19, 37, 0.16);
+  border-radius: 22px;
+  background: #FFFFFF;
+  color: #0A1325;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
 }
 
 .exam-turn .exam[data-exam="report"] .exam-turning {

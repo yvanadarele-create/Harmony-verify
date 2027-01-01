@@ -18,12 +18,13 @@
  * the brand film is on, the frame turns on its side and shows the film instead.
  *
  * Plain WebGL2, no library: the security policy allows scripts from this origin
- * only. It draws only when there is something to see. With reduced motion it
- * holds one composed pose for each section.
+ * only. It draws only when there is something to see. With reduced motion the
+ * page keeps its plain layout, and film.js gives the visitor a button to hold
+ * everything still (held()).
  *
  * A browser can take WebGL away: a driver resets, or it blocks 3D for one address.
  * Then turntable() takes over, showing the same instrument from drawings of it at
- * 32 angles (examination-turn.webp), and start() is tried again behind it.
+ * many angles (examination-*.webp), and start() is tried again behind it.
  */
 (function () {
   "use strict";
@@ -34,6 +35,7 @@
   var still = window.matchMedia("(prefers-reduced-motion: reduce)");
   var narrow = window.matchMedia("(max-width: 900px)");
   var root = document.documentElement;
+  function held() { return root.classList.contains("motion-off"); }
   var DIST = 10, TALL = [1.0, 1.25], PAD = 0.062, WIDE = [1.62, 0.93];
   var OPEN = 5;    // the segment of the seal that did not close
 
@@ -300,55 +302,131 @@
     sim.touch = touch;
   }
 
-  /* The same instrument without WebGL: two neighbouring angles, one over the other. */
-  var turn = { on: false, sheet: null, raf: 0 };
+  /* The same instrument without WebGL: each section has drawings of itself at many
+     angles, and two neighbours are laid one over the other. from and span are the
+     first angle and how far they turn; the gantry is drawn live where it moves. */
+  var SHEETS = {
+    turn: { n: 32, cols: 8, w: 560, h: 680, from: -0.86, span: 0.88 },
+    problem: { n: 24, cols: 6, w: 560, h: 680, from: -0.04, span: 0.76 },
+    checks: { n: 24, cols: 6, w: 600, h: 640, from: -0.82, span: 0.76 },
+    seal: { n: 24, cols: 6, w: 560, h: 680, from: -0.70, span: 0.78 },
+    trust: { n: 24, cols: 6, w: 600, h: 640, from: 0.62, span: 0.76 },
+    four: { n: 16, cols: 2, w: 1280, h: 400, from: -0.42, span: 0.84 }
+  };
+  var DRAWN = { hero: "turn", problem: "problem", inner: "turn", checks: "checks", how: "turn", report: "seal", trust: "trust", more: "turn", vision: "four", cta: "seal" };
+  var turn = { on: false, raf: 0 };
   function turntable() {
     root.classList.add("no-exam");
     if (turn.on) return;
     turn.on = true;
-    if (turn.sheet) { turn.wake(); return; }
-    var COLS = 8, ALL = 32, FW = 560, FH = 680, FROM = -0.86, SPAN = 0.88;
-    var places = spots.filter(function (e) { return !/^(film|vision)$/.test(e.dataset.exam); }).map(function (e) {
-      var c = document.createElement("canvas");
+    if (turn.wake) { root.classList.add("exam-turn"); turn.wake(); return; }
+    var folder = document.querySelector(".nav .brand img").src.replace(/[^\/]*$/, "");
+    function fetchSheet(t, then) {
+      if (t.im) return;
+      t.im = new Image();
+      t.im.onload = function () { t.ok = true; if (then) then(); turn.wake(); };
+      t.im.src = folder + "examination-" + t.name + ".webp";
+    }
+    var places = spots.filter(function (e) { return DRAWN[e.dataset.exam]; }).map(function (e) {
+      var c = document.createElement("canvas"), key = e.dataset.exam, t = SHEETS[DRAWN[key]];
+      t.name = DRAWN[key];
       c.className = "exam-turning";
-      c.width = FW; c.height = FH;
       c.setAttribute("aria-hidden", "true");
       e.insertBefore(c, e.firstChild);
-      return { c: c, g: c.getContext("2d"), film: e.dataset.exam === "inner" && document.querySelector('[data-film-video="inner"]') };
+      return { c: c, g: c.getContext("2d"), t: t, key: key, st: STATE[key], film: key === "inner" && document.querySelector('[data-film-video="inner"]') };
     });
     var flatFilm = document.querySelector("#film [data-film-video]");
+
+    /* The gantry's bar, set where the drawing's own lens would put it. */
+    function gantry(g, t, m, at, lit) {
+      var k = t.w / 2.95;
+      function dot(x, y, z) { var v = app(m, [x, y, z]), n = DIST / (DIST - v[2]); return [t.w / 2 + v[0] * n * k, t.h / 2 - v[1] * n * k, n]; }
+      if (lit > 0.01) {
+        // Its light on the glass.
+        var q = [[-1, TALL[1]], [1, TALL[1]], [1, -TALL[1]], [-1, -TALL[1]]].map(function (c) { return dot(c[0], c[1], 0.05); }), mid = dot(0, at, 0.05)[1];
+        g.save();
+        g.beginPath();
+        q.forEach(function (c, i) { g[i ? "lineTo" : "moveTo"](c[0], c[1]); });
+        g.clip();
+        g.globalCompositeOperation = "screen";
+        var l = g.createLinearGradient(0, mid - 90, 0, mid + 90);
+        l.addColorStop(0, "rgba(120,160,210,0)"); l.addColorStop(0.44, "rgba(150,185,230," + 0.20 * lit + ")"); l.addColorStop(0.5, "rgba(255,214,150," + 0.55 * lit + ")"); l.addColorStop(0.56, "rgba(150,185,230," + 0.20 * lit + ")"); l.addColorStop(1, "rgba(120,160,210,0)");
+        g.fillStyle = l;
+        g.fillRect(0, mid - 90, t.w, 180);
+        g.restore();
+      }
+      var a = dot(-TALL[0] - 0.28, at, 0.245), b = dot(TALL[0] + 0.28, at, 0.245), dx = b[0] - a[0], dy = b[1] - a[1], len = Math.sqrt(dx * dx + dy * dy);
+      g.save();
+      g.transform(dx / len, dy / len, -dy / len, dx / len, a[0], a[1]);
+      [0, len].forEach(function (x, i) {
+        var z = (i ? b : a)[2] * k, steel = g.createLinearGradient(x - 0.055 * z, 0, x + 0.055 * z, 0);
+        steel.addColorStop(0, "#5B6B86"); steel.addColorStop(0.5, "#3A4862"); steel.addColorStop(1, "#1F2A40");
+        g.fillStyle = steel;
+        g.fillRect(x - 0.055 * z, -0.095 * z, 0.11 * z, 0.19 * z);
+      });
+      var gold = g.createLinearGradient(0, -0.036 * k, 0, 0.036 * k);
+      gold.addColorStop(0, "#8A6A2E"); gold.addColorStop(0.28, "#F3DFA6"); gold.addColorStop(0.55, "#C79E50"); gold.addColorStop(1, "#5E4519");
+      g.fillStyle = gold;
+      g.fillRect(0, -0.036 * k, len, 0.072 * k);
+      g.restore();
+    }
+
     function spin(now) {
       turn.raf = 0;
       if (!turn.on || document.hidden) return;
-      if (!still.matches) step(now);
-      var s = sim.s, yaw = clamp(-0.42 + s[1].v[0] * 0.34 + Math.sin(sim.clock * 0.5) * 0.10, FROM, FROM + SPAN), tilt = s[1].v[1] * -11 + Math.sin(sim.clock * 0.37 + 1) * 1.6;
-      var f = (yaw - FROM) / SPAN * (ALL - 1), a = Math.min(ALL - 2, Math.floor(f)), t = f - a;
+      if (!held()) step(now);
+      var s = sim.s, clock = sim.clock, vh = window.innerHeight, sway = Math.sin(clock * 0.5) * 0.085;
+      var tilt = s[1].v[1] * -11 + Math.sin(clock * 0.37 + 1) * 1.6;
       places.forEach(function (q) {
-        var b = q.c.parentNode.getBoundingClientRect();
-        if (b.bottom < 0 || b.top > window.innerHeight) return;
-        q.g.clearRect(0, 0, FW, FH);
-        [[a, 1], [a + 1, t]].forEach(function (k) {
-          q.g.globalAlpha = k[1];
-          q.g.drawImage(turn.sheet, k[0] % COLS * FW, Math.floor(k[0] / COLS) * FH, FW, FH, 0, 0, FW, FH);
+        var t = q.t, b = q.c.parentNode.getBoundingClientRect();
+        if (b.top < vh * 2 && b.bottom > -vh) fetchSheet(t);
+        if (b.bottom < 0 || b.top > vh || !t.ok) return;
+        var four = t.name === "four", two = four && b.width < b.height * 1.9, W = two ? t.w / 2 : t.w, H = two ? t.h * 2 : t.h, g = q.g;
+        if (q.c.width !== W || q.c.height !== H) { q.c.width = W; q.c.height = H; }
+        var yaw = clamp((four ? 0 : q.st.yaw) + s[1].v[0] * 0.30 + sway, t.from, t.from + t.span);
+        if (q.key === "how" || q.key === "more") yaw = clamp(-0.36 + s[1].v[0] * 0.30 + sway, t.from, t.from + t.span);
+        var f = (yaw - t.from) / t.span * (t.n - 1), a = Math.min(t.n - 2, Math.floor(f));
+        g.globalAlpha = 1;
+        g.clearRect(0, 0, W, H);
+        [[a, 1], [a + 1, f - a]].forEach(function (k) {
+          var x = k[0] % t.cols * t.w, y = Math.floor(k[0] / t.cols) * t.h;
+          g.globalAlpha = k[1];
+          if (two) { g.drawImage(t.im, x, y, W, t.h, 0, 0, W, t.h); g.drawImage(t.im, x + W, y, W, t.h, 0, t.h, W, t.h); }
+          else g.drawImage(t.im, x, y, t.w, t.h, 0, 0, t.w, t.h);
         });
-        q.g.globalAlpha = 1;
+        g.globalAlpha = 1;
+        // The daylight drawings stop where their shadow is still faintly there: fade it out.
+        if (q.st.day && t.name !== "turn") {
+          g.globalCompositeOperation = "destination-out";
+          [[W * 0.94, 0, W, 0], [0, H * 0.93, 0, H], [W * 0.04, 0, 0, 0]].forEach(function (e) {
+            var l = g.createLinearGradient(e[0], e[1], e[2], e[3]);
+            l.addColorStop(0, "rgba(0,0,0,0)"); l.addColorStop(1, "#000");
+            g.fillStyle = l;
+            g.fillRect(0, 0, W, H);
+          });
+          g.globalCompositeOperation = "source-over";
+        }
         // The second film, inside the chest: light only, so its dark ground adds nothing.
         if (q.film && q.film.readyState > 1 && q.film.currentTime > 0) {
           var w = 760 * Math.cos(yaw), h = 428;
-          q.g.globalCompositeOperation = "screen";
-          q.g.drawImage(q.film, 200, 60, 880, 600, FW / 2 - w * 0.344 + yaw * -50, FH * 0.47 - h / 2, w * 0.688, h * 0.833);
-          q.g.globalCompositeOperation = "source-over";
+          g.globalCompositeOperation = "screen";
+          g.drawImage(q.film, 200, 60, 880, 600, W / 2 - w * 0.344 + yaw * -50, H * 0.47 - h / 2, w * 0.688, h * 0.833);
+          g.globalCompositeOperation = "source-over";
         }
-        q.c.style.transform = "perspective(1400px) rotateX(" + tilt.toFixed(2) + "deg) translateY(" + (Math.sin(sim.clock * 0.6) * 5).toFixed(1) + "px)";
+        if (t.name === "turn") {
+          var self = mix(1.02, -1.02, 0.5 - 0.5 * Math.cos(((clock * 0.115 + 0.12) % 1) * Math.PI * 2)) * TALL[1];
+          var bar = q.st.auto ? self : q.st.bar ? mix(1.06, -1.02, clamp((vh * 0.72 - b.top) / Math.max(1, b.height * 0.9))) * TALL[1] : TALL[1] + 0.09;
+          gantry(g, t, pose(yaw, 0.10, 0.035), bar, q.st.auto || q.st.bar ? 1 : 0);
+        }
+        q.c.style.transform = "perspective(1400px) rotateX(" + (four ? tilt * 0.6 : tilt).toFixed(2) + "deg) translateY(" + (Math.sin(clock * 0.6) * 5).toFixed(1) + "px)";
       });
-      if (flatFilm) flatFilm.style.transform = "perspective(1400px) rotateY(" + ((yaw + 0.42) * 24).toFixed(2) + "deg) rotateX(" + tilt.toFixed(2) + "deg)";
-      if (!still.matches) turn.wake();
+      if (flatFilm) flatFilm.style.transform = "perspective(1400px) rotateY(" + ((s[1].v[0] * 0.30 + sway) * 24).toFixed(2) + "deg) rotateX(" + tilt.toFixed(2) + "deg)";
+      if (!held()) turn.wake();
     }
     turn.wake = function () { if (turn.on && !turn.raf) turn.raf = requestAnimationFrame(spin); };
-    var im = new Image();
-    im.onload = function () { turn.sheet = im; root.classList.add("exam-turn"); turn.wake(); };
-    im.src = document.querySelector(".nav .brand img").src.replace(/[^\/]*$/, "examination-turn.webp");
-    ["scroll", "resize", "pageshow"].forEach(function (n) { window.addEventListener(n, function () { turn.wake(); }, { passive: true }); });
+    SHEETS.turn.name = "turn";
+    fetchSheet(SHEETS.turn, function () { if (turn.on) root.classList.add("exam-turn"); });
+    ["scroll", "resize", "pageshow", "harmony:motion"].forEach(function (n) { window.addEventListener(n, function () { turn.wake(); }, { passive: true }); });
     document.addEventListener("visibilitychange", function () { turn.wake(); });
   }
 
@@ -475,7 +553,7 @@
     im.src = document.querySelector(".nav .brand img").src;
     var shown = -1, lit = -1;
     // The mark is not given away before its film runs, unless nothing will move.
-    if (inner && still.matches) {
+    if (inner && held()) {
       var last = new Image();
       last.onload = function () { if (lit < 0) { put(3, light, last); wake(); } };
       last.src = inner.poster;
@@ -563,7 +641,7 @@
       gl.uniform1f(film.u.inner, e.inner || 0);
       gl.uniform1i(film.u.light, 3);
       gl.uniform2fv(film.u.deep, s.deep);
-      gl.uniform1f(film.u.seed, still.matches ? 0 : Math.floor(sim.clock * 9) % 7);
+      gl.uniform1f(film.u.seed, held() ? 0 : Math.floor(sim.clock * 9) % 7);
       piece("face");
 
       // Seven sheets, furthest first.
@@ -644,7 +722,7 @@
 
     function draw(now) {
       raf = 0;
-      var w = canvas.clientWidth, h = canvas.clientHeight, quiet = still.matches;
+      var w = canvas.clientWidth, h = canvas.clientHeight, quiet = held(), plain = still.matches;
       if (!w || !h || document.hidden) return;
       var dt = prev ? Math.min(0.05, (now - prev) / 1000) : 0.016;
       // If this device cannot keep up, draw fewer pixels rather than fewer frames.
@@ -658,7 +736,7 @@
       }
       prev = now;
       if (!born) born = now;
-      var age = quiet ? 99 : (now - born) / 1000;
+      var age = plain ? 99 : (now - born) / 1000;
       var dpr = clamp((window.devicePixelRatio || 1) * quality, 0.75, w > 900 ? 1.75 : 2), W = Math.round(w * dpr), H = Math.round(h * dpr);
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       if (!quiet) step(now);
@@ -669,7 +747,7 @@
         place7[i] = mix(place7[i], 6 - (i - chosen + 7) % 7, go);
       }
 
-      inside = narrow.matches || quiet;
+      inside = narrow.matches || plain;
       var vh = window.innerHeight, all = spots.map(place), views = [];
       if (inside) {
         // One in each section on screen, going by with the page.
@@ -697,12 +775,12 @@
       var V = 0;
       if (track) {
         var tb = track.getBoundingClientRect();
-        var want = quiet ? 0.42 : clamp(-tb.top / Math.max(1, tb.height - vh));
-        pan = quiet || first ? want : mix(pan, want, 1 - Math.exp(-dt * 7));
+        var want = plain ? 0.42 : clamp(-tb.top / Math.max(1, tb.height - vh));
+        pan = plain || first ? want : mix(pan, want, 1 - Math.exp(-dt * 7));
         V = pan;
         if (vision) {
-          vision.style.setProperty("--say", quiet ? 1 : (smooth((V - 0.26) / 0.10) * (1 - smooth((V - 0.60) / 0.07))).toFixed(3));
-          vision.style.setProperty("--name", quiet ? 1 : soft((V - 0.68) / 0.16).toFixed(3));
+          vision.style.setProperty("--say", plain ? 1 : (smooth((V - 0.26) / 0.10) * (1 - smooth((V - 0.60) / 0.07))).toFixed(3));
+          vision.style.setProperty("--name", plain ? 1 : soft((V - 0.68) / 0.16).toFixed(3));
         }
       }
       if (video && video.readyState > 1 && video.currentTime !== shown) { shown = video.currentTime; put(1, reel, video); }
@@ -777,6 +855,7 @@
     window.addEventListener("scroll", wake, { passive: true });
     window.addEventListener("resize", wake);
     document.addEventListener("visibilitychange", function () { prev = 0; wake(); });
+    window.addEventListener("harmony:motion", function () { prev = 0; sim.at = performance.now(); wake(); });
     if (still.addEventListener) still.addEventListener("change", wake);
     window.addEventListener("pageshow", function () { prev = 0; wake(); });
     function drop() {

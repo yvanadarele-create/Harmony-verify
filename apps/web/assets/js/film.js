@@ -12,14 +12,36 @@
  *   - Download megabytes that nobody asked for. preload is "none" in the markup and
  *     is raised to "auto" only when the section is one screen away, so a visitor
  *     who never scrolls past the hero never pays for the video.
- *   - Move when the visitor has asked for stillness. prefers-reduced-motion means
- *     the poster stays and the play button waits; motion becomes a choice.
+ *   - Move when the visitor has held the page still (the button below).
  *   - Assume autoplay worked. Browsers refuse muted autoplay in low-power mode
  *     and under some settings, and a silently dead video looks like a broken one,
  *     so a rejected play() puts the button back rather than hiding the failure.
  */
 (function () {
   "use strict";
+
+  /* A visitor whose system asks for less motion still sees the page move, gently,
+     and gets one button that holds all of it still, the films included. */
+  var root = document.documentElement;
+  var less = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (less && less.matches && document.querySelector("[data-exam]")) {
+    var hold = document.createElement("button");
+    var word = window.HarmonyText || function (_k, english) { return english; };
+    var set = function (off) {
+      root.classList.toggle("motion-off", off);
+      hold.textContent = off ? word("film.play", "Play") : word("film.pause", "Pause");
+      try { window.sessionStorage.setItem("harmony_motion", off ? "off" : "on"); } catch (e) { /* this page only */ }
+      if (off) document.querySelectorAll("[data-film-video]").forEach(function (v) { v.pause(); });
+      window.dispatchEvent(new Event("harmony:motion"));
+    };
+    hold.type = "button";
+    hold.className = "motion-btn";
+    hold.addEventListener("click", function () { set(!root.classList.contains("motion-off")); });
+    document.body.appendChild(hold);
+    var before = null;
+    try { before = window.sessionStorage.getItem("harmony_motion"); } catch (e) { /* none kept */ }
+    set(before === "off");
+  }
 
   Array.prototype.forEach.call(document.querySelectorAll("[data-film]"), function (stage) {
   var here = stage.closest("section");
@@ -28,7 +50,6 @@
   var label = here.querySelector("[data-film-label]");
   if (!video || !button) return;
 
-  var stillPlease = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
   var played = false;
 
   function setState(state) {
@@ -98,12 +119,10 @@
     { rootMargin: "400px 0px" }
   ).observe(stage);
 
-  if (stillPlease && stillPlease.matches) return;
-
   new IntersectionObserver(
     function (entries, self) {
       entries.forEach(function (entry) {
-        if (!entry.isIntersecting || played) return;
+        if (!entry.isIntersecting || played || root.classList.contains("motion-off")) return;
         start();
         self.disconnect();
       });
